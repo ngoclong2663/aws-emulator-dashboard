@@ -23,7 +23,8 @@ pub fn build(state: AppState, config: &AppConfig) -> anyhow::Result<Router> {
         .route("/health", get(health::handler))
         .nest("/s3", s3::router())
         .nest("/dynamodb", dynamodb::router())
-        .nest("/iam", iam::router());
+        .nest("/iam", iam::router())
+        .nest("/sqs", sqs::router());
 
     // Protects the emulator (2 GiB of memory) from runaway loops: 100 requests/s per client, bursts of 300.
     let governor = Arc::new(

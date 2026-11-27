@@ -6,6 +6,7 @@ use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
 use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
 use s3::{S3State, S3UseCases, adapters::AwsS3Store};
 use shared::aws::AwsClients;
+use sqs::{SqsState, SqsUseCases, adapters::AwsQueueStore};
 
 use crate::{config::AppConfig, state::AppState};
 
@@ -16,6 +17,7 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let object_store = Arc::new(AwsS3Store::new(aws.clone()));
     let table_store = Arc::new(AwsTableStore::new(aws.clone()));
     let identity_store = Arc::new(AwsIdentityStore::new(aws.clone()));
+    let queue_store = Arc::new(AwsQueueStore::new(aws.clone()));
 
     AppState {
         s3: S3State {
@@ -26,6 +28,9 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         iam: IamState {
             use_cases: IamUseCases::new(identity_store),
+        },
+        sqs: SqsState {
+            use_cases: SqsUseCases::new(queue_store),
         },
         aws,
     }

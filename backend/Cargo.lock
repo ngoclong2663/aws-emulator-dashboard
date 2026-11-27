@@ -35,6 +35,7 @@ dependencies = [
  "s3",
  "serde",
  "shared",
+ "sqs",
  "tokio",
  "tower",
  "tower-http 0.7.1",
@@ -261,6 +262,29 @@ dependencies = [
  "sha2",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "aws-sdk-sqs"
+version = "1.123.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96cd4bf1c8592987accb4e66e6078c382fead13e59ab199a54a0b3e59d96d45e"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
 ]
 
 [[package]]
@@ -2764,6 +2788,7 @@ dependencies = [
  "aws-sdk-dynamodb",
  "aws-sdk-iam",
  "aws-sdk-s3",
+ "aws-sdk-sqs",
  "aws-sdk-sts",
  "aws-smithy-http-client",
  "aws-smithy-runtime-api",
@@ -2870,6 +2895,25 @@ checksum = "7ef958a98b9d5da290cfc78946e9f3e61e1e62a18db0d92cac0b83cc161491a9"
 dependencies = [
  "base64ct",
  "der",
+]
+
+[[package]]
+name = "sqs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "aws-sdk-sqs",
+ "axum",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "validator",
 ]
 
 [[package]]

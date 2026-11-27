@@ -20,6 +20,7 @@ pub struct Clients {
     pub dynamodb: aws_sdk_dynamodb::Client,
     pub iam: aws_sdk_iam::Client,
     pub sts: aws_sdk_sts::Client,
+    pub sqs: aws_sdk_sqs::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -129,6 +130,7 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         dynamodb: aws_sdk_dynamodb::Client::new(&config),
         iam: aws_sdk_iam::Client::from_conf(iam),
         sts: aws_sdk_sts::Client::new(&config),
+        sqs: aws_sdk_sqs::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

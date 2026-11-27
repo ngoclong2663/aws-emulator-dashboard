@@ -110,7 +110,7 @@ impl AppError {
             if first.is_none() {
                 first = messages.first().cloned();
             }
-            fields.insert(field.to_string(), json!(messages));
+            fields.insert(camel_case(field.as_ref()), json!(messages));
         }
         Self::bad_request(
             "VALIDATION_FAILED",
@@ -118,6 +118,23 @@ impl AppError {
         )
         .with_details(json!({ "fields": fields }))
     }
+}
+
+/// Rust field names are snake_case; the JSON contract is camelCase.
+fn camel_case(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut upper = false;
+    for c in field.chars() {
+        if c == '_' {
+            upper = true;
+        } else if upper {
+            out.extend(c.to_uppercase());
+            upper = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 impl std::fmt::Display for AppError {
@@ -141,5 +158,16 @@ impl IntoResponse for AppError {
             },
         };
         (self.status, Json(body)).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::camel_case;
+
+    #[test]
+    fn field_names_are_camel_case() {
+        assert_eq!(camel_case("receipt_handles"), "receiptHandles");
+        assert_eq!(camel_case("name"), "name");
     }
 }

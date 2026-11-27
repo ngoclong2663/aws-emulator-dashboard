@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam"]
+members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam", "crates/sqs"]
 
 [workspace.package]
 edition = "2024"
@@ -43,6 +43,7 @@ aws-sdk-s3 = "1"
 aws-sdk-dynamodb = "1"
 aws-sdk-iam = "1"
 aws-sdk-sts = "1"
+aws-sdk-sqs = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Workspace crates
@@ -50,6 +51,7 @@ shared = { path = "crates/shared" }
 s3 = { path = "crates/s3" }
 dynamodb = { path = "crates/dynamodb" }
 iam = { path = "crates/iam" }
+sqs = { path = "crates/sqs" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.

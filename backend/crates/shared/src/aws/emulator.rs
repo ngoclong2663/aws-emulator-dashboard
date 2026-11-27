@@ -143,6 +143,12 @@ async fn ping(endpoint: &str, ca_pem: &[u8]) -> bool {
 }
 
 /// Current time as RFC 3339 with milliseconds, like JavaScript's toISOString().
+/// Milliseconds since the Unix epoch as RFC 3339 with milliseconds.
+pub fn iso_from_millis(millis: i64) -> String {
+    aws_smithy_types_iso(Duration::from_millis(millis.max(0) as u64))
+}
+
+/// Current time as RFC 3339 with milliseconds.
 pub fn now_iso() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

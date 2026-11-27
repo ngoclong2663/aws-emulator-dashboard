@@ -21,7 +21,7 @@ import { formatDateTime } from "@/lib/format";
 import { useDeletePolicy, useDeleteRole, useDeleteUser } from "../hooks/use-iam-mutations";
 import { usePolicy, useRole, useUser } from "../hooks/use-iam-queries";
 import { AccessKeysPanel } from "./AccessKeysPanel";
-import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { ConfirmDeleteDialog } from "@/components/console/ConfirmDeleteDialog";
 import { IamEvaluationNotice } from "./IamEvaluationNotice";
 import { JsonBlock } from "./JsonBlock";
 import { PermissionsPanel } from "./PermissionsPanel";

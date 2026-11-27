@@ -71,6 +71,21 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(409, "CONDITION_FAILED", "The condition on this write was not met");
     case "TransactionCanceledException":
       return new ApiError(409, "TRANSACTION_CANCELED", message);
+    case "QueueDoesNotExist":
+    case "AWS.SimpleQueueService.NonExistentQueue":
+      return new ApiError(404, "QUEUE_NOT_FOUND", "The queue does not exist");
+    case "QueueNameExists":
+    case "QueueAlreadyExists":
+      return new ApiError(409, "QUEUE_ALREADY_EXISTS", message);
+    case "PurgeQueueInProgress":
+    case "AWS.SimpleQueueService.PurgeQueueInProgress":
+      return new ApiError(409, "PURGE_IN_PROGRESS", "A queue can be purged once every 60 seconds");
+    case "InvalidParameterValue":
+      if (/message must be shorter/i.test(message)) return new ApiError(400, "MESSAGE_TOO_LARGE", "A message can be at most 1 MiB");
+      if (/dead letter queue/i.test(message)) return new ApiError(400, "NOT_A_DEAD_LETTER_QUEUE", "This queue isn't a dead-letter queue for any queue");
+      return new ApiError(400, "AWS_VALIDATION_ERROR", message);
+    case "MissingParameter":
+      return new ApiError(400, "AWS_VALIDATION_ERROR", message);
     case "NoSuchEntity":
     case "NoSuchEntityException":
       return new ApiError(404, "IAM_NOT_FOUND", message);

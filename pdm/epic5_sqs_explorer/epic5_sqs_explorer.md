@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Planned. Awaiting approval |
+| **Status** | Built (M1–M3) in both APIs and the UI |
 | **Goal** | A developer can see the queues their app uses in the emulator, send test messages, inspect what's waiting or stuck in a dead-letter queue, and move failed messages back, from a browser |
 | **Depends on** | Epic 1 foundation (shell, `/api/v1`), Epic 4 (the Rust API must stay at parity) |
 | **Background** | [docs/aws-emulator/sqs.md](../../docs/aws-emulator/sqs.md) |
@@ -82,3 +82,13 @@ New error codes: `QUEUE_NOT_FOUND` (404), `QUEUE_ALREADY_EXISTS` (409), `PURGE_I
 
 ## Open questions
 - Should "Poll for messages" default to a 0 s visibility timeout (look without hiding), with a clear note that it still counts a receive? The AWS console defaults to the queue's own timeout. **Proposal:** default to the queue's timeout, like AWS, with 0 s as a one-click option.
+
+## Built
+- **Both APIs:** Next.js (`web/src/server/sqs`, `web/src/app/api/v1/sqs`) and Rust (`backend/crates/sqs`). The 26 SQS steps in `scripts/api-parity.py` match: the whole scenario is 75 of 75 steps.
+- **UI** (`/sqs`, `/sqs/:name`):
+  - **Queue list:** live counts, dead-letter links, Purge with a 60 s cool-down, Delete, and Create queue (type, timeouts, optional DLQ of the same type).
+  - **Queue page, details:** counts, settings in human units, a copyable URL and ARN, tags.
+  - **Send message:** FIFO group and dedup IDs, delay, typed attributes.
+  - **Receive messages:** the "Polling is not read-only" warning, plus visibility, wait and max options, a message viewer, and delete.
+  - **Dead-letter queue:** its source queues, "Start DLQ redrive", and the task status.
+- **Decision:** Poll defaults to the queue's own visibility timeout (as AWS does), with "0 seconds: return at once" one choice away.

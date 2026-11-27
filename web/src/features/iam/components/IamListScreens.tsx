@@ -24,7 +24,7 @@ import { useFilteredSelection } from "../hooks/use-filtered-selection";
 import { useDeletePolicy, useDeleteRole, useDeleteUser } from "../hooks/use-iam-mutations";
 import { usePolicies, useRoles, useUsers } from "../hooks/use-iam-queries";
 import type { TPolicyScope, TPolicySummary, TRoleSummary, TUserSummary } from "../types";
-import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { ConfirmDeleteDialog } from "@/components/console/ConfirmDeleteDialog";
 import { CreatePolicyDialog, CreateRoleDialog, CreateUserDialog } from "./CreateDialogs";
 import { IamEvaluationNotice } from "./IamEvaluationNotice";
 import { policyHref } from "./PermissionsPanel";

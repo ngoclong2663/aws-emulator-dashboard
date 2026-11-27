@@ -6,6 +6,7 @@ mod failure;
 
 pub use clients::{AwsClients, Clients};
 pub use emulator::{
-    EmulatorFilesError, EmulatorSettings, Health, HealthStatus, check_health, now_iso,
+    EmulatorFilesError, EmulatorSettings, Health, HealthStatus, check_health, iso_from_millis,
+    now_iso,
 };
 pub use failure::{AwsFailure, aws_failure};

@@ -102,6 +102,30 @@ impl From<AwsFailure> for AppError {
             "UnmodifiableEntity" | "UnmodifiableEntityException" => {
                 AppError::conflict("IAM_UNMODIFIABLE", msg)
             }
+            "QueueDoesNotExist" | "AWS.SimpleQueueService.NonExistentQueue" => {
+                AppError::not_found("QUEUE_NOT_FOUND", "The queue does not exist")
+            }
+            "QueueNameExists" | "QueueAlreadyExists" => {
+                AppError::conflict("QUEUE_ALREADY_EXISTS", msg)
+            }
+            "PurgeQueueInProgress" | "AWS.SimpleQueueService.PurgeQueueInProgress" => {
+                AppError::conflict(
+                    "PURGE_IN_PROGRESS",
+                    "A queue can be purged once every 60 seconds",
+                )
+            }
+            "InvalidParameterValue" if msg.to_lowercase().contains("message must be shorter") => {
+                AppError::bad_request("MESSAGE_TOO_LARGE", "A message can be at most 1 MiB")
+            }
+            "InvalidParameterValue" if msg.to_lowercase().contains("dead letter queue") => {
+                AppError::bad_request(
+                    "NOT_A_DEAD_LETTER_QUEUE",
+                    "This queue isn't a dead-letter queue for any queue",
+                )
+            }
+            "InvalidParameterValue" | "MissingParameter" => {
+                AppError::bad_request("AWS_VALIDATION_ERROR", msg)
+            }
             "NotImplemented" => AppError::new(
                 StatusCode::NOT_IMPLEMENTED,
                 "NOT_IMPLEMENTED_IN_EMULATOR",
