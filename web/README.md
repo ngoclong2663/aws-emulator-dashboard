@@ -1,0 +1,33 @@
+# Emulator Console (web)
+
+A local web console for [AWS Emulator](https://github.com/aws/aws-emulator), styled like the AWS Management Console (Cloudscape tokens on shadcn/ui).
+
+## Run it
+
+```bash
+# 1. Start the emulator (from the repo root)
+cd infra/aws-emulator && docker build -t aws-emulator . && ./run.sh
+
+# 2. Start the console
+cd web
+cp .env.example .env.local   # optional: defaults already point at 127.0.0.1:9297
+pnpm install
+pnpm dev                     # http://localhost:3000
+```
+
+The console reads the emulator's keys and certificate from `~/.aws/emulator/<port>/`, and reloads them when the emulator restarts.
+
+## How it is built
+
+| Part | Where |
+|---|---|
+| API contract `/api/v1/...` (Route Handlers, thin) | `src/app/api/v1/` |
+| AWS SDK calls (server only) | `src/server/` |
+| Feature modules (API calls, hooks, components, schemas) | `src/features/{emulator,s3}/` |
+| Cloudscape-style primitives on shadcn | `src/components/console/` |
+| Shell: top navigation, side navigation | `src/components/app-shell/` |
+| Design tokens | `src/app/globals.css` |
+
+The browser only calls `NEXT_PUBLIC_API_BASE_URL` (default `/api/v1`), so the Rust backend planned in `pdm/epic4_rust_backend` can replace `src/app/api` and `src/server` without frontend changes.
+
+See `pdm/epic1_s3_explorer` for scope and `docs/aws-emulator/s3.md` for how S3 behaves in the emulator.

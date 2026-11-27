@@ -1,0 +1,98 @@
+import "server-only";
+
+import { readFile, stat } from "node:fs/promises";
+import { Agent } from "node:https";
+
+import { S3Client } from "@aws-sdk/client-s3";
+import { STSClient } from "@aws-sdk/client-sts";
+import { NodeHttpHandler } from "@smithy/node-http-handler";
+
+import { ApiError } from "@/server/http/api-error";
+
+import { getEmulatorConfig, type TEmulatorConfig } from "./config";
+
+type TClients = {
+  stamp: string;
+  config: TEmulatorConfig;
+  s3: S3Client;
+  sts: STSClient;
+  ca: Buffer;
+};
+
+// Survives hot reloads in `next dev`.
+const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
+
+function readIniValue(ini: string, key: string): string | undefined {
+  const match = ini.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, "m"));
+  return match?.[1];
+}
+
+function notRunning(config: TEmulatorConfig): ApiError {
+  return new ApiError(503, "EMULATOR_NOT_RUNNING", "AWS Emulator is not running", {
+    endpoint: config.endpoint,
+    filesDir: config.filesDir,
+  });
+}
+
+/**
+ * Returns SDK clients for the running emulator.
+ *
+ * The emulator writes new access keys and a new certificate on every start, so the
+ * clients are rebuilt whenever those files change. Never falls back to the default
+ * credential chain: that could silently pick up real AWS credentials.
+ */
+export async function getClients(): Promise<TClients> {
+  const config = getEmulatorConfig();
+
+  let stamp: string;
+  try {
+    const [cred, ca] = await Promise.all([stat(config.credentialsFile), stat(config.caFile)]);
+    stamp = `${config.endpoint}|${cred.mtimeMs}|${ca.mtimeMs}`;
+  } catch {
+    throw notRunning(config);
+  }
+
+  const cached = store.__emulatorClients;
+  if (cached?.stamp === stamp) return cached;
+
+  const [ini, ca] = await Promise.all([
+    readFile(config.credentialsFile, "utf8"),
+    readFile(config.caFile),
+  ]).catch(() => {
+    throw notRunning(config);
+  });
+
+  const accessKeyId = readIniValue(ini, "aws_access_key_id");
+  const secretAccessKey = readIniValue(ini, "aws_secret_access_key");
+  if (!accessKeyId || !secretAccessKey) {
+    throw new ApiError(503, "EMULATOR_CREDENTIALS_INVALID", "The emulator credentials file is malformed", {
+      file: config.credentialsFile,
+    });
+  }
+
+  const requestHandler = new NodeHttpHandler({
+    httpsAgent: new Agent({ ca, keepAlive: true }),
+    connectionTimeout: 2_000,
+    requestTimeout: 60_000,
+  });
+  const base = {
+    region: config.region,
+    endpoint: config.endpoint,
+    credentials: { accessKeyId, secretAccessKey },
+    requestHandler,
+    maxAttempts: 1,
+  };
+
+  cached?.s3.destroy();
+  cached?.sts.destroy();
+
+  const clients: TClients = {
+    stamp,
+    config,
+    ca,
+    s3: new S3Client({ ...base, forcePathStyle: true }),
+    sts: new STSClient(base),
+  };
+  store.__emulatorClients = clients;
+  return clients;
+}

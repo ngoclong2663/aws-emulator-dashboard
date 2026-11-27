@@ -1,0 +1,39 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Secrets and local env (keep examples)
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+emulator_credentials
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Node / Next.js (web/ has its own .gitignore too)
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Rust (future backend)
+target/
+
+# Design-check output (taste-skill screenshots)
+.taste-skill/inspect*/
+
+# Logs
+*.log

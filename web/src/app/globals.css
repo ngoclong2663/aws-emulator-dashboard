@@ -1,0 +1,234 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-open-sans), "Helvetica Neue", Roboto, Arial, sans-serif;
+  --font-mono: Monaco, Menlo, Consolas, "Courier Prime", Courier, "Courier New", monospace;
+  --font-heading: var(--font-open-sans), "Helvetica Neue", Roboto, Arial, sans-serif;
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-active: var(--active);
+  --color-rule: var(--rule);
+  --color-control: var(--control);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-pill-positive: var(--pill-positive-bg);
+  --color-pill-positive-ink: var(--pill-positive-ink);
+  --color-pill-negative: var(--pill-negative-bg);
+  --color-pill-negative-ink: var(--pill-negative-ink);
+  --color-pill-warning: var(--pill-warning-bg);
+  --color-pill-warning-ink: var(--pill-warning-ink);
+  --color-pill-warning-border: var(--pill-warning-border);
+  --color-pill-neutral: var(--pill-neutral-bg);
+  --color-pill-neutral-ink: var(--pill-neutral-ink);
+  --color-pill-info: var(--pill-info-bg);
+  --color-pill-info-ink: var(--pill-info-ink);
+  --color-pill-info-border: var(--pill-info-border);
+  --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-interactive: var(--interactive);
+  --color-counter: var(--counter);
+  --color-info: var(--info);
+  --color-topnav: var(--topnav);
+  --color-topnav-text: var(--topnav-text);
+  --color-topnav-title: var(--topnav-title);
+  --color-topnav-border: var(--topnav-border);
+  --color-topnav-positive: var(--topnav-positive);
+  --color-topnav-negative: var(--topnav-negative);
+  --color-progress-track: var(--progress-track);
+  --radius-sheet: 16px;
+  --radius-container: 16px;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Design tokens: Cloudscape (AWS's open-source design system, Apache-2.0), "visual refresh"
+ * values from @cloudscape-design/design-tokens 3.0.120. They give the console the look and
+ * behaviour of the AWS Management Console, without AWS logos or trademarks.
+ */
+:root {
+  /* Cloudscape roles */
+  --ground: #ffffff;              /* color-background-layout-main */
+  --surface: #ffffff;             /* color-background-container-content */
+  --raised: #f6f6f9;              /* color-background-cell-shaded */
+  --active: #f0fbff;              /* color-background-item-selected */
+  --rule: #ebebf0;                /* color-border-divider-secondary */
+  --control: #8c8c94;             /* color-border-input-default */
+  --link: #006ce0;                /* color-text-link-default */
+  --link-hover: #002b66;
+  --interactive: #424650;         /* color-text-interactive-default */
+  --counter: #656871;             /* color-text-counter */
+  --topnav: #161d26;              /* top-navigation context */
+  --topnav-text: #dedee3;
+  --topnav-title: #f9f9fa;
+  --topnav-border: #424650;
+  --topnav-positive: #2bb534;
+  --topnav-negative: #ff7a7a;
+  --positive: #00802f;            /* color-text-status-success */
+  --negative: #db0000;            /* color-text-status-error */
+  --warning: #855900;             /* color-text-status-warning */
+  --info: #006ce0;
+  --pill-positive-bg: #effff1; --pill-positive-ink: #00802f;
+  --pill-negative-bg: #fff5f5; --pill-negative-ink: #db0000;
+  --pill-warning-bg: #fffef0;  --pill-warning-ink: #855900; --pill-warning-border: #855900;
+  --pill-info-bg: #f0fbff;     --pill-info-ink: #006ce0;    --pill-info-border: #006ce0;
+  --pill-neutral-bg: #ebebf0;  --pill-neutral-ink: #424650;
+  --progress-track: #ebebf0;      /* color-background-progress-bar-default */
+
+  /* shadcn roles mapped onto Cloudscape */
+  --background: var(--surface);
+  --foreground: #0f141a;          /* color-text-body-default */
+  --card: var(--surface);
+  --card-foreground: #0f141a;
+  --popover: #ffffff;
+  --popover-foreground: #0f141a;
+  --primary: #006ce0;             /* color-background-button-primary-default */
+  --primary-foreground: #ffffff;
+  --secondary: #f3f3f7;
+  --secondary-foreground: #0f141a;
+  --muted: var(--raised);
+  --muted-foreground: #656871;    /* color-text-form-secondary */
+  --accent: #f3f3f7;              /* color-background-dropdown-item-hover */
+  --accent-foreground: #0f141a;
+  --destructive: var(--negative);
+  --border: #c6c6cd;              /* color-border-divider-default */
+  --input: var(--control);
+  --ring: #006ce0;                /* color-border-item-focused */
+  --chart-1: #006ce0;
+  --chart-2: #00802f;
+  --chart-3: #855900;
+  --chart-4: #656871;
+  --chart-5: #c6c6cd;
+  --radius: 0.5rem;               /* border-radius-input / item: 8px */
+  --sidebar: #ffffff;
+  --sidebar-foreground: #424650;
+  --sidebar-primary: #006ce0;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: transparent;  /* side nav active item: blue bold text, no fill */
+  --sidebar-accent-foreground: #006ce0;
+  --sidebar-border: #c6c6cd;      /* color-border-layout-side-navigation */
+  --sidebar-ring: #006ce0;
+}
+
+.dark {
+  --ground: #161d26;
+  --surface: #161d26;
+  --raised: #1b232d;
+  --active: #001129;
+  --rule: #232b37;
+  --control: #656871;
+  --link: #42b4ff;
+  --link-hover: #75cfff;
+  --interactive: #dedee3;
+  --counter: #a4a4ad;
+  --topnav: #0f141a;
+  --topnav-text: #dedee3;
+  --topnav-title: #f9f9fa;
+  --topnav-border: #424650;
+  --topnav-positive: #2bb534;
+  --topnav-negative: #ff7a7a;
+  --positive: #2bb534;
+  --negative: #ff7a7a;
+  --warning: #fbd332;
+  --info: #42b4ff;
+  --pill-positive-bg: #001401; --pill-positive-ink: #2bb534;
+  --pill-negative-bg: #1f0000; --pill-negative-ink: #ff7a7a;
+  --pill-warning-bg: #191100;  --pill-warning-ink: #fbd332; --pill-warning-border: #fbd332;
+  --pill-info-bg: #001129;     --pill-info-ink: #42b4ff;    --pill-info-border: #42b4ff;
+  --pill-neutral-bg: #333843;  --pill-neutral-ink: #dedee3;
+  --progress-track: #333843;
+
+  --background: var(--surface);
+  --foreground: #c6c6cd;
+  --card: var(--surface);
+  --card-foreground: #c6c6cd;
+  --popover: #1b232d;
+  --popover-foreground: #dedee3;
+  --primary: #42b4ff;
+  --primary-foreground: #0f141a;
+  --secondary: #1b232d;
+  --secondary-foreground: #dedee3;
+  --muted: var(--raised);
+  --muted-foreground: #a4a4ad;
+  --accent: #131920;
+  --accent-foreground: #dedee3;
+  --destructive: var(--negative);
+  --border: #424650;
+  --input: var(--control);
+  --ring: #42b4ff;
+  --chart-1: #42b4ff;
+  --chart-2: #2bb534;
+  --chart-3: #fbd332;
+  --chart-4: #a4a4ad;
+  --chart-5: #424650;
+  --sidebar: #161d26;
+  --sidebar-foreground: #dedee3;
+  --sidebar-primary: #42b4ff;
+  --sidebar-primary-foreground: #0f141a;
+  --sidebar-accent: transparent;
+  --sidebar-accent-foreground: #42b4ff;
+  --sidebar-border: #424650;
+  --sidebar-ring: #42b4ff;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
