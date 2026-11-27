@@ -1,0 +1,59 @@
+[workspace]
+resolver = "3"
+members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+# HTTP
+axum = { version = "0.8", features = ["multipart", "macros"] }
+tokio = { version = "1", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["trace", "cors", "timeout", "limit", "request-id", "util"] }
+tower_governor = { version = "0.8", features = ["axum"] }
+tokio-util = { version = "0.7", features = ["io"] }
+futures-util = "0.3"
+bytes = "1"
+
+# Data
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+validator = { version = "0.21", features = ["derive"] }
+percent-encoding = "2"
+regex = "1"
+
+# Errors, logging, config
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+figment = { version = "0.10", features = ["env"] }
+async-trait = "0.1"
+
+# AWS
+aws-config = { version = "1", features = ["behavior-version-latest"] }
+aws-credential-types = "1"
+aws-smithy-types = { version = "1", features = ["rt-tokio"] }
+aws-smithy-runtime-api = "1"
+aws-smithy-http-client = { version = "1", features = ["rustls-aws-lc"] }
+aws-sdk-s3 = "1"
+aws-sdk-dynamodb = "1"
+aws-sdk-iam = "1"
+aws-sdk-sts = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+# Workspace crates
+shared = { path = "crates/shared" }
+s3 = { path = "crates/s3" }
+dynamodb = { path = "crates/dynamodb" }
+iam = { path = "crates/iam" }
+
+[profile.dev]
+# Faster builds of the many AWS SDK crates; our own code stays debuggable.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1

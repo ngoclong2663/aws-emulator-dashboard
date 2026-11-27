@@ -1,0 +1,164 @@
+use aws_sdk_s3::error::{DisplayErrorContext, ProvideErrorMetadata};
+use aws_smithy_runtime_api::client::{orchestrator::HttpResponse, result::SdkError};
+use axum::http::StatusCode;
+use serde_json::json;
+
+use crate::error::AppError;
+
+/// What went wrong in one AWS SDK call, independent of the operation's error type.
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct AwsFailure {
+    pub code: Option<String>,
+    pub status: Option<u16>,
+    pub message: String,
+    pub network: bool,
+}
+
+/// Converts any SDK error into an [`AwsFailure`].
+pub fn aws_failure<E>(err: SdkError<E, HttpResponse>) -> AwsFailure
+where
+    E: ProvideErrorMetadata + std::error::Error + Send + Sync + 'static,
+{
+    let network = matches!(
+        err,
+        SdkError::DispatchFailure(_) | SdkError::TimeoutError(_)
+    );
+    let status = err.raw_response().map(|r| r.status().as_u16());
+    let code = err.code().map(str::to_owned);
+    let message = err
+        .message()
+        .map(str::to_owned)
+        .unwrap_or_else(|| DisplayErrorContext(&err).to_string());
+    AwsFailure {
+        code,
+        status,
+        message,
+        network,
+    }
+}
+
+/// One mapping for every service, the same codes as the Next.js layer's `api-error.ts`.
+impl From<AwsFailure> for AppError {
+    fn from(f: AwsFailure) -> Self {
+        let msg = f.message.clone();
+        if f.network {
+            if msg.to_lowercase().contains("certificate") {
+                return AppError::unavailable(
+                    "EMULATOR_TLS_ERROR",
+                    "The emulator certificate was rejected",
+                )
+                .with_source(f);
+            }
+            return AppError::unavailable("EMULATOR_UNREACHABLE", "AWS Emulator did not answer")
+                .with_source(f);
+        }
+        let code = f.code.as_deref().unwrap_or("");
+        let e = match code {
+            "NoSuchBucket" => AppError::not_found("BUCKET_NOT_FOUND", "The bucket does not exist"),
+            "NoSuchKey" | "NotFound" => {
+                AppError::not_found("OBJECT_NOT_FOUND", "The object does not exist")
+            }
+            "BucketNotEmpty" => AppError::conflict(
+                "BUCKET_NOT_EMPTY",
+                "The bucket still holds objects or versions",
+            ),
+            "BucketAlreadyExists" | "BucketAlreadyOwnedByYou" => AppError::conflict(
+                "BUCKET_ALREADY_EXISTS",
+                "A bucket with this name already exists",
+            ),
+            "InvalidBucketName" => AppError::bad_request("INVALID_BUCKET_NAME", msg),
+            "AccessDenied" => AppError::new(
+                StatusCode::FORBIDDEN,
+                "ACCESS_DENIED",
+                "A policy denied this request. Check the bucket policy.",
+            )
+            .with_details(json!({ "awsMessage": msg })),
+            "MalformedPolicy" | "MalformedPolicyDocument" | "MalformedPolicyDocumentException" => {
+                AppError::bad_request("MALFORMED_POLICY", msg)
+            }
+            "NoSuchBucketPolicy" | "NoSuchTagSet" | "NoSuchCORSConfiguration" => {
+                AppError::not_found("NOT_CONFIGURED", msg)
+            }
+            "ResourceNotFoundException" => {
+                AppError::not_found("TABLE_NOT_FOUND", "The table does not exist")
+            }
+            "ResourceInUseException" => AppError::conflict("TABLE_IN_USE", msg),
+            "ConditionalCheckFailedException" => AppError::conflict(
+                "CONDITION_FAILED",
+                "The condition on this write was not met",
+            ),
+            "TransactionCanceledException" => AppError::conflict("TRANSACTION_CANCELED", msg),
+            "NoSuchEntity" | "NoSuchEntityException" => AppError::not_found("IAM_NOT_FOUND", msg),
+            "EntityAlreadyExists" | "EntityAlreadyExistsException" => {
+                AppError::conflict("IAM_ALREADY_EXISTS", msg)
+            }
+            "DeleteConflict" | "DeleteConflictException" => {
+                AppError::conflict("IAM_DELETE_CONFLICT", msg)
+            }
+            "LimitExceeded" | "LimitExceededException" => {
+                AppError::conflict("IAM_LIMIT_EXCEEDED", msg)
+            }
+            "UnmodifiableEntity" | "UnmodifiableEntityException" => {
+                AppError::conflict("IAM_UNMODIFIABLE", msg)
+            }
+            "NotImplemented" => AppError::new(
+                StatusCode::NOT_IMPLEMENTED,
+                "NOT_IMPLEMENTED_IN_EMULATOR",
+                "AWS Emulator does not support this operation yet",
+            ),
+            "InvalidAccessKeyId" | "SignatureDoesNotMatch" | "UnrecognizedClientException" => {
+                AppError::unavailable(
+                    "EMULATOR_AUTH_ERROR",
+                    "The emulator rejected the console's credentials. It may have restarted.",
+                )
+            }
+            "ValidationException" if msg.contains("maximum of") && msg.contains("objects") => {
+                AppError::conflict(
+                    "BUCKET_OBJECT_LIMIT",
+                    "The bucket is full: the emulator keeps at most 1,000 objects per bucket",
+                )
+                .with_details(json!({ "awsMessage": msg }))
+            }
+            "ValidationException" if msg.to_lowercase().contains("item size has exceeded") => {
+                AppError::bad_request("ITEM_TOO_LARGE", "An item can be at most 400 KB")
+            }
+            "ValidationException" => AppError::bad_request("AWS_VALIDATION_ERROR", msg),
+            _ => match f.status {
+                Some(413) => AppError::new(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "PAYLOAD_TOO_LARGE",
+                    "The emulator accepts at most 16 MiB per request",
+                ),
+                Some(s) if (400..500).contains(&s) => AppError::new(
+                    StatusCode::from_u16(s).unwrap_or(StatusCode::BAD_REQUEST),
+                    "AWS_CLIENT_ERROR",
+                    msg,
+                )
+                .with_details(json!({ "awsCode": code })),
+                Some(_) => AppError::new(StatusCode::BAD_GATEWAY, "AWS_SERVER_ERROR", msg)
+                    .with_details(json!({ "awsCode": code })),
+                None => AppError::internal(anyhow::anyhow!(msg.clone())),
+            },
+        };
+        e.with_source(f)
+    }
+}
+
+impl From<super::EmulatorFilesError> for AppError {
+    fn from(err: super::EmulatorFilesError) -> Self {
+        match &err {
+            super::EmulatorFilesError::Missing(dir) => {
+                AppError::unavailable("EMULATOR_NOT_RUNNING", "AWS Emulator is not running")
+                    .with_details(json!({ "filesDir": dir.display().to_string() }))
+            }
+            super::EmulatorFilesError::Malformed => {
+                AppError::unavailable("EMULATOR_CREDENTIALS_INVALID", err.to_string())
+            }
+            super::EmulatorFilesError::Tls(_) => {
+                AppError::unavailable("EMULATOR_TLS_ERROR", err.to_string())
+            }
+        }
+        .with_source(anyhow::anyhow!(err.to_string()))
+    }
+}

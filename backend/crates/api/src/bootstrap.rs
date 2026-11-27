@@ -1,0 +1,32 @@
+//! The composition root: the only place that names concrete adapters.
+
+use std::sync::Arc;
+
+use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
+use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
+use s3::{S3State, S3UseCases, adapters::AwsS3Store};
+use shared::aws::AwsClients;
+
+use crate::{config::AppConfig, state::AppState};
+
+pub fn build_state(config: &AppConfig) -> AppState {
+    let aws = AwsClients::new(config.emulator.clone());
+
+    // Adapters
+    let object_store = Arc::new(AwsS3Store::new(aws.clone()));
+    let table_store = Arc::new(AwsTableStore::new(aws.clone()));
+    let identity_store = Arc::new(AwsIdentityStore::new(aws.clone()));
+
+    AppState {
+        s3: S3State {
+            use_cases: S3UseCases::new(object_store, config.emulator.max_upload_bytes()),
+        },
+        dynamodb: DynamoDbState {
+            use_cases: DynamoDbUseCases::new(table_store),
+        },
+        iam: IamState {
+            use_cases: IamUseCases::new(identity_store),
+        },
+        aws,
+    }
+}

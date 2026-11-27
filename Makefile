@@ -1,17 +1,24 @@
 # Emulator Console: one command to run AWS Emulator and the console UI.
-#   make web     start the emulator (if needed) and the console at http://localhost:3000
-#   make help    list every target
+#   make web        start the emulator (if needed) and the console at http://localhost:3000
+#   make web-rust   same, with the Rust API (backend/) serving /api/v1 instead of Next.js
+#   make help       list every target
 
 EMULATOR_PORT ?= 9297
 WEB_PORT      ?= 3000
+BACKEND_PORT  ?= 8080
 CONTAINER     := aws-emulator-$(EMULATOR_PORT)
+API_CONTAINER := emulator-console-api
+RUST_IMAGE    := emulator-console-rust-dev
+# Cargo runs in Docker (no Rust on the host). Named volumes keep the registry and build cache.
+CARGO         := docker run --rm -v $(CURDIR)/backend:/work -v emulator-console-cargo:/usr/local/cargo/registry -v emulator-console-target:/work/target $(RUST_IMAGE) cargo
 IMAGE         := aws-emulator
 EMULATOR_DIR  := $(HOME)/.aws/emulator/$(EMULATOR_PORT)
 # Apple silicon reports arm64; the emulator package calls it aarch64.
 ARCH          := $(shell uname -m | sed -e 's/arm64/aarch64/')
 
 .DEFAULT_GOAL := help
-.PHONY: help web emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build
+.PHONY: help web web-rust emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build \
+	backend backend-image backend-build backend-stop backend-logs backend-test backend-check
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -19,6 +26,10 @@ help: ## List the targets
 web: emulator install ## Start the emulator (if needed) and the console UI; Ctrl+C stops the UI only
 	@echo "Console: http://localhost:$(WEB_PORT)  (the emulator keeps running; stop it with: make emulator-stop)"
 	cd web && EMULATOR_PORT=$(EMULATOR_PORT) pnpm dev --port $(WEB_PORT)
+
+web-rust: backend install ## Like web, but the console calls the Rust API on port 8080
+	@echo "Console: http://localhost:$(WEB_PORT)  ->  Rust API http://127.0.0.1:$(BACKEND_PORT)/api/v1"
+	cd web && NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:$(BACKEND_PORT)/api/v1 pnpm dev --port $(WEB_PORT)
 
 emulator: ## Start the emulator in the background if it isn't running, then wait until it's healthy
 	@if docker ps --format '{{.Names}}' | grep -qx '$(CONTAINER)'; then \
@@ -40,7 +51,7 @@ emulator: ## Start the emulator in the background if it isn't running, then wait
 emulator-build: ## Build the emulator image (AWS publishes none)
 	docker build -t $(IMAGE) --build-arg ARCH=$(ARCH) infra/aws-emulator
 
-emulator-stop: ## Stop the emulator (all buckets, tables and data are lost)
+emulator-stop: backend-stop ## Stop the emulator (all buckets, tables and data are lost)
 	@docker stop $(CONTAINER) >/dev/null 2>&1 && echo "Stopped $(CONTAINER)" || echo "$(CONTAINER) is not running"
 
 emulator-restart: emulator-stop emulator ## Restart the emulator with empty data
@@ -63,3 +74,40 @@ check: install ## Typecheck and lint the console
 
 build: install ## Production build of the console
 	cd web && pnpm build
+
+# --- Rust API (pdm/epic4_rust_backend) -------------------------------------------------------
+
+backend-image:
+	@docker image inspect $(RUST_IMAGE) >/dev/null 2>&1 || docker build -t $(RUST_IMAGE) -f backend/Dockerfile.dev backend
+
+backend-build: backend-image ## Build the Rust API (in Docker)
+	$(CARGO) build -p api
+
+backend: emulator backend-build backend-stop ## Start the Rust API on 127.0.0.1:8080 with the latest build
+	@if ! docker port $(CONTAINER) $(BACKEND_PORT) >/dev/null 2>&1; then \
+		echo "The emulator was started without port $(BACKEND_PORT). Run: make emulator-restart (its data is lost)"; exit 1; \
+	fi
+	@docker run -d --rm --name $(API_CONTAINER) --network container:$(CONTAINER) \
+		-e HOME=$(HOME) -v $(HOME)/.aws/emulator:$(HOME)/.aws/emulator:ro \
+		-v emulator-console-target:/work/target \
+		-e BACKEND_BIND=0.0.0.0 -e BACKEND_PORT=$(BACKEND_PORT) -e EMULATOR_PORT=$(EMULATOR_PORT) \
+		-e CORS_ORIGIN=http://localhost:$(WEB_PORT) \
+		$(RUST_IMAGE) /work/target/debug/emulator-console-api >/dev/null
+	@printf "Waiting for the Rust API"; \
+	for i in $$(seq 30); do \
+		if curl -sf http://127.0.0.1:$(BACKEND_PORT)/api/v1/health >/dev/null; then echo " ready on http://127.0.0.1:$(BACKEND_PORT)"; exit 0; fi; \
+		printf "."; sleep 1; \
+	done; echo " not ready. Check: make backend-logs"; exit 1
+
+backend-stop: ## Stop the Rust API
+	@if docker ps -q --filter name=^$(API_CONTAINER)$$ | grep -q .; then docker stop $(API_CONTAINER) >/dev/null && echo "Stopped $(API_CONTAINER)"; fi
+
+backend-logs: ## Follow the Rust API logs
+	docker logs -f $(API_CONTAINER)
+
+backend-test: backend-image ## Run the Rust unit tests
+	$(CARGO) test --workspace
+
+backend-check: backend-image ## cargo fmt --check and clippy -D warnings
+	$(CARGO) fmt --all --check
+	$(CARGO) clippy --workspace --all-targets -- -D warnings

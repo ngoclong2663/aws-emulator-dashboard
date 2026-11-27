@@ -1,0 +1,68 @@
+use async_trait::async_trait;
+
+use crate::{
+    domain::{
+        AccessKey, AttachedPolicy, InlinePolicy, NewAccessKey, Policy, PolicyEntities, PolicyScope,
+        PolicyVersion, Role, User,
+    },
+    error::IamError,
+};
+
+/// What the IAM module needs: granular IAM calls. Cleanup rules live in the use cases.
+#[async_trait]
+pub trait IdentityStore: Send + Sync + 'static {
+    // Users
+    async fn list_users(&self) -> Result<Vec<User>, IamError>;
+    async fn get_user(&self, name: &str) -> Result<User, IamError>;
+    async fn user_groups(&self, name: &str) -> Result<Vec<String>, IamError>;
+    async fn user_attached(&self, name: &str) -> Result<Vec<AttachedPolicy>, IamError>;
+    async fn user_inline(&self, name: &str) -> Result<Vec<InlinePolicy>, IamError>;
+    async fn access_keys(&self, name: &str) -> Result<Vec<AccessKey>, IamError>;
+    async fn create_user(&self, name: &str, path: &str) -> Result<(), IamError>;
+    async fn delete_user(&self, name: &str) -> Result<(), IamError>;
+    async fn remove_user_from_group(&self, name: &str, group: &str) -> Result<(), IamError>;
+    async fn attach_user_policy(&self, name: &str, arn: &str) -> Result<(), IamError>;
+    async fn detach_user_policy(&self, name: &str, arn: &str) -> Result<(), IamError>;
+    async fn delete_user_inline(&self, name: &str, policy: &str) -> Result<(), IamError>;
+    async fn delete_login_profile(&self, name: &str) -> Result<(), IamError>;
+    async fn create_access_key(&self, name: &str) -> Result<NewAccessKey, IamError>;
+    async fn update_access_key(
+        &self,
+        name: &str,
+        key_id: &str,
+        active: bool,
+    ) -> Result<(), IamError>;
+    async fn delete_access_key(&self, name: &str, key_id: &str) -> Result<(), IamError>;
+    // Roles
+    async fn list_roles(&self) -> Result<Vec<Role>, IamError>;
+    async fn get_role(&self, name: &str) -> Result<Role, IamError>;
+    async fn role_attached(&self, name: &str) -> Result<Vec<AttachedPolicy>, IamError>;
+    async fn role_inline(&self, name: &str) -> Result<Vec<InlinePolicy>, IamError>;
+    async fn role_instance_profiles(&self, name: &str) -> Result<Vec<String>, IamError>;
+    async fn create_role(
+        &self,
+        name: &str,
+        trust_policy: &str,
+        description: Option<&str>,
+    ) -> Result<(), IamError>;
+    async fn delete_role(&self, name: &str) -> Result<(), IamError>;
+    async fn attach_role_policy(&self, name: &str, arn: &str) -> Result<(), IamError>;
+    async fn detach_role_policy(&self, name: &str, arn: &str) -> Result<(), IamError>;
+    async fn delete_role_inline(&self, name: &str, policy: &str) -> Result<(), IamError>;
+    async fn remove_role_from_profile(&self, name: &str, profile: &str) -> Result<(), IamError>;
+    // Policies
+    async fn list_policies(&self, scope: PolicyScope) -> Result<Vec<Policy>, IamError>;
+    async fn get_policy(&self, arn: &str) -> Result<Policy, IamError>;
+    async fn policy_document(&self, arn: &str, version_id: &str) -> Result<String, IamError>;
+    async fn policy_entities(&self, arn: &str) -> Result<PolicyEntities, IamError>;
+    async fn policy_versions(&self, arn: &str) -> Result<Vec<PolicyVersion>, IamError>;
+    async fn delete_policy_version(&self, arn: &str, version_id: &str) -> Result<(), IamError>;
+    async fn detach_group_policy(&self, group: &str, arn: &str) -> Result<(), IamError>;
+    async fn create_policy(
+        &self,
+        name: &str,
+        document: &str,
+        description: Option<&str>,
+    ) -> Result<String, IamError>;
+    async fn delete_policy(&self, arn: &str) -> Result<(), IamError>;
+}

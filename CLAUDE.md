@@ -7,6 +7,7 @@ Emulator Console: a local web console for [AWS Emulator](https://github.com/aws/
 | Path | What |
 |---|---|
 | `web/` | Next.js 16 app (console UI + `/api/v1` Route Handlers) |
+| `backend/` | Rust (Axum) API: the same `/api/v1` contract, at parity with the Route Handlers |
 | `Makefile` | `make web` runs the emulator + console; `make help` lists targets |
 | `infra/aws-emulator/` | Dockerfile and `run.sh` for the emulator (AWS publishes no image) |
 | `docs/aws-emulator/<service>.md` | How each AWS service behaves in the emulator, with measured limits |
@@ -17,9 +18,12 @@ Emulator Console: a local web console for [AWS Emulator](https://github.com/aws/
 
 ```bash
 make web               # start the emulator (if needed) + the console at http://localhost:3000
+make web-rust          # same, with the Rust API (backend/) serving /api/v1 on :8080
 make emulator-stop     # stop the emulator (all data is lost: it lives in memory)
 make emulator-restart  # restart with empty data
 make check             # typecheck + lint the console
+make backend-check     # cargo fmt --check + clippy -D warnings (cargo runs in Docker)
+make backend-test      # Rust unit tests
 make build             # production build
 make help              # every target
 ```
@@ -32,7 +36,7 @@ Use `pnpm` / `pnpx` only, never `npm`, `npx` or `yarn`.
 
 - **Read the project skills first.** Read `.agents/skills/nextjs-skills/SKILL.md` before frontend work and `.agents/skills/rust-skills/SKILL.md` before backend work. Claude Code doesn't load them automatically.
 - **Next.js 16 has breaking changes.** Check `web/node_modules/next/dist/docs/` before using a Next.js API. `params` is a Promise. Read `params`, `searchParams` and `usePathname()` inside `<Suspense>`.
-- **API contract.** The browser calls only `NEXT_PUBLIC_API_BASE_URL` (default `/api/v1`) through `web/src/lib/api-client.ts`. Route Handlers stay thin and go through `route()` in `src/server/http/handler.ts`. AWS SDK code lives in `src/server/` behind `server-only`. Every error has the shape `{ error: { code, message, details } }`. A Rust backend (`pdm/epic4_rust_backend`) will replace this layer, so keep the contract stable.
+- **API contract.** The browser calls only `NEXT_PUBLIC_API_BASE_URL` (default `/api/v1`) through `web/src/lib/api-client.ts`. Route Handlers stay thin and go through `route()` in `src/server/http/handler.ts`. AWS SDK code lives in `src/server/` behind `server-only`. Every error has the shape `{ error: { code, message, details } }`. The Rust API in `backend/` implements the same contract: **change both together** and keep them at parity.
 - **UI looks like the AWS console.** Use Cloudscape tokens (`src/app/globals.css`) and the primitives in `src/components/console/` (ConsoleButton, ConsoleContainer, ConsoleBreadcrumbs, ConsoleAlert, StatusIndicator, TextFilter) on top of shadcn/ui. Never edit `src/components/ui/`. No AWS logos or trademark branding: the product is "Emulator Console".
 - **Design checks.** Run them on live pages after UI changes:
   - taste-skill: `node ~/.cache/ui-generation-agent/taste-skill/v2.1.5/skills/taste-skill/scripts/inspect.mjs --app <url>`
