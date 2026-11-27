@@ -4,6 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { Agent } from "node:https";
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { IAMClient } from "@aws-sdk/client-iam";
 import { S3Client } from "@aws-sdk/client-s3";
 import { STSClient } from "@aws-sdk/client-sts";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
@@ -18,11 +19,12 @@ type TClients = {
   s3: S3Client;
   sts: STSClient;
   dynamodb: DynamoDBClient;
+  iam: IAMClient;
   ca: Buffer;
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 2;
+const CLIENTS_VERSION = 3;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -89,7 +91,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -98,6 +100,8 @@ export async function getClients(): Promise<TClients> {
     s3: new S3Client({ ...base, forcePathStyle: true }),
     sts: new STSClient(base),
     dynamodb: new DynamoDBClient(base),
+    // IAM is global: always signed for us-east-1.
+    iam: new IAMClient({ ...base, region: "us-east-1" }),
   };
   store.__emulatorClients = clients;
   return clients;

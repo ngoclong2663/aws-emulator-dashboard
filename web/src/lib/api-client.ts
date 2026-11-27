@@ -88,5 +88,8 @@ export const apiClient = {
       query: options?.query,
       body: options?.body === undefined ? undefined : JSON.stringify(options.body),
     }),
+  /** Any method with an optional JSON body, e.g. PATCH. */
+  request: <TResult>(path: string, method: string, body?: unknown) =>
+    request<TResult>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }),
   upload,
 };

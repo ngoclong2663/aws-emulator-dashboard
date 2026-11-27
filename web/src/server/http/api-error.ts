@@ -71,6 +71,24 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(409, "CONDITION_FAILED", "The condition on this write was not met");
     case "TransactionCanceledException":
       return new ApiError(409, "TRANSACTION_CANCELED", message);
+    case "NoSuchEntity":
+    case "NoSuchEntityException":
+      return new ApiError(404, "IAM_NOT_FOUND", message);
+    case "EntityAlreadyExists":
+    case "EntityAlreadyExistsException":
+      return new ApiError(409, "IAM_ALREADY_EXISTS", message);
+    case "DeleteConflict":
+    case "DeleteConflictException":
+      return new ApiError(409, "IAM_DELETE_CONFLICT", message);
+    case "MalformedPolicyDocument":
+    case "MalformedPolicyDocumentException":
+      return new ApiError(400, "MALFORMED_POLICY", message);
+    case "LimitExceeded":
+    case "LimitExceededException":
+      return new ApiError(409, "IAM_LIMIT_EXCEEDED", message);
+    case "UnmodifiableEntity":
+    case "UnmodifiableEntityException":
+      return new ApiError(409, "IAM_UNMODIFIABLE", message);
     case "NotImplemented":
       return new ApiError(501, "NOT_IMPLEMENTED_IN_EMULATOR", "AWS Emulator does not support this operation yet");
     case "InvalidAccessKeyId":
