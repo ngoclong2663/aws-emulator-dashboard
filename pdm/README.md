@@ -17,6 +17,9 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 7 | [VPC Viewer](epic7_vpc_viewer/epic7_vpc_viewer.md) | Approved | See the network your IaC created: topology, subnet types, routes, security rules |
 | 8 | [EC2 Instances](epic8_ec2_instances/epic8_ec2_instances.md) | Approved | Instances, launch, key pairs, launch templates; shown inside the VPC topology (no VM runs) |
 
+## Terraform
+Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
+
 ## Candidates (measured on emulator 1.0.635, not planned yet)
 
 | Service | Finding |

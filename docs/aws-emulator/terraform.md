@@ -1,0 +1,61 @@
+# Terraform with AWS Emulator
+
+> Tested on 2026-11-27 with **AWS Emulator 1.0.635**, Terraform (`hashicorp/terraform:latest` in Docker) and the AWS provider **5.x**.
+
+You can apply Terraform to the emulator, then look at the result in the Emulator Console. The example in [`infra/terraform-example/`](../../infra/terraform-example/main.tf) creates the following and is fully idempotent (a second `plan` says "No changes"):
+- a VPC, 2 public + 2 private subnets, an internet gateway, a route table and associations, and a security group;
+- an EC2 instance (AMI from the public SSM parameter);
+- an S3 bucket, an SQS queue, a DynamoDB table, an SSM parameter and an IAM role.
+
+```bash
+make tf-apply     # create the example stack in the emulator
+make tf-plan      # should print "No changes"
+make tf-destroy   # remove it
+```
+
+## Provider configuration
+
+```hcl
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 5.0" }   # not 6.x, see below
+  }
+}
+
+variable "emulator" { default = "https://127.0.0.1:9297" }
+
+provider "aws" {
+  region                   = "us-east-1"
+  shared_credentials_files = [pathexpand("~/.aws/emulator/9297/emulator_credentials")]
+  skip_metadata_api_check  = true
+  s3_use_path_style        = true
+  endpoints {
+    ec2      = var.emulator
+    s3       = var.emulator
+    iam      = var.emulator
+    sts      = var.emulator
+    sqs      = var.emulator
+    ssm      = var.emulator
+    dynamodb = var.emulator
+    # add every service your configuration uses
+  }
+}
+```
+
+Set `AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem` so the provider trusts the emulator's certificate.
+
+## What we measured
+
+| Check | Result |
+|---|---|
+| Apply (16 resources: VPC, subnets, IGW, route table, security group, EC2 instance, S3, SQS, DynamoDB, SSM, IAM) | **All created** with provider 5.x |
+| Second `plan` | **No changes**: no drift |
+| `destroy` | All 16 destroyed |
+| The console after apply | Shows the S3 bucket, SQS queue, DynamoDB table and IAM role (trusted entity `ec2.amazonaws.com`). VPC, EC2 and SSM pages are epics 6–8 |
+| **Provider 6.x** | **`aws_s3_bucket` hangs at "Still creating…"**: v6 reads bucket tags through the S3 Control API at `000000000000.s3-control.us-east-1.amazonaws.com`. Even with an `s3control` endpoint, v6 puts the account ID in the host (`000000000000.127.0.0.1`), which can't resolve. The emulator docs list S3 Control as unreachable for this reason. Use 5.x, or keep S3 buckets out of v6 configurations |
+
+## Tips
+- **Run Terraform where `127.0.0.1:9297` is the emulator.** The make targets run it in Docker on the emulator container's network; on Linux you can also run it on the host.
+- **State is local** (`infra/terraform-example/terraform.tfstate`, git-ignored). The emulator forgets everything when it stops, so after `make emulator-restart` delete the state file (or run `terraform apply` again) instead of trusting the old state.
+- Only resources are emulated: an `aws_instance` reaches `running` with IPs, but no machine boots and `user_data` never runs. See [ec2.md](ec2.md).
+- To check what your real modules produce, point the same provider block at the emulator in a separate workspace, with `terraform workspace` or a separate backend.

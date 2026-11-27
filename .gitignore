@@ -37,3 +37,8 @@ target/
 
 # Logs
 *.log
+
+# Terraform (example stack against the emulator)
+.terraform/
+*.tfstate
+*.tfstate.backup

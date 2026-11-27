@@ -1,0 +1,115 @@
+# A small three-tier-style stack applied to AWS Emulator, to see in the Emulator Console.
+# Run it with `make tf-apply` / `make tf-destroy` from the repository root (Terraform runs in Docker).
+#
+# Provider v5 on purpose: v6 reads S3 bucket tags through the S3 Control API, whose host name
+# starts with the account ID (000000000000.s3-control...), which can't reach the emulator.
+
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 5.0" }
+  }
+}
+
+variable "emulator" { default = "https://127.0.0.1:9297" }
+
+# Everything points at the emulator. The CA comes from AWS_CA_BUNDLE (set by the make targets).
+provider "aws" {
+  region                      = "us-east-1"
+  shared_credentials_files    = [pathexpand("~/.aws/emulator/9297/emulator_credentials")]
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  s3_use_path_style           = true
+  endpoints {
+    ec2      = var.emulator
+    s3       = var.emulator
+    iam      = var.emulator
+    sts      = var.emulator
+    sqs      = var.emulator
+    ssm      = var.emulator
+    dynamodb = var.emulator
+  }
+}
+
+data "aws_ssm_parameter" "al2023" { name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64" }
+data "aws_availability_zones" "azs" {}
+
+resource "aws_vpc" "main" {
+  cidr_block = "10.30.0.0/16"
+  tags       = { Name = "tf-demo" }
+}
+resource "aws_subnet" "public" {
+  count                   = 2
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = cidrsubnet(aws_vpc.main.cidr_block, 8, count.index)
+  availability_zone       = data.aws_availability_zones.azs.names[count.index]
+  map_public_ip_on_launch = true
+  tags                    = { Name = "tf-public-${count.index}" }
+}
+resource "aws_subnet" "private" {
+  count             = 2
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = cidrsubnet(aws_vpc.main.cidr_block, 8, count.index + 10)
+  availability_zone = data.aws_availability_zones.azs.names[count.index]
+  tags              = { Name = "tf-private-${count.index}" }
+}
+resource "aws_internet_gateway" "igw" { vpc_id = aws_vpc.main.id }
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.igw.id
+  }
+}
+resource "aws_route_table_association" "public" {
+  count          = 2
+  subnet_id      = aws_subnet.public[count.index].id
+  route_table_id = aws_route_table.public.id
+}
+resource "aws_security_group" "web" {
+  name   = "tf-web"
+  vpc_id = aws_vpc.main.id
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+resource "aws_instance" "web" {
+  ami                    = data.aws_ssm_parameter.al2023.value
+  instance_type          = "t3.micro"
+  subnet_id              = aws_subnet.public[0].id
+  vpc_security_group_ids = [aws_security_group.web.id]
+  tags                   = { Name = "tf-web" }
+}
+resource "aws_s3_bucket" "assets" { bucket = "tf-demo-assets" }
+resource "aws_sqs_queue" "jobs" { name = "tf-demo-jobs" }
+resource "aws_dynamodb_table" "orders" {
+  name         = "tf-demo-orders"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "id"
+  attribute {
+    name = "id"
+    type = "S"
+  }
+}
+resource "aws_ssm_parameter" "api_url" {
+  name  = "/tf-demo/api-url"
+  type  = "String"
+  value = "https://api.local"
+}
+resource "aws_iam_role" "app" {
+  name = "tf-demo-app"
+  assume_role_policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" }, Action = "sts:AssumeRole" }]
+  })
+}
+
+output "instance" { value = "${aws_instance.web.id} ${aws_instance.web.private_ip} ${aws_instance.web.public_ip}" }

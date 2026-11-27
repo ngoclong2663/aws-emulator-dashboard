@@ -18,7 +18,7 @@ ARCH          := $(shell uname -m | sed -e 's/arm64/aarch64/')
 
 .DEFAULT_GOAL := help
 .PHONY: help web web-rust emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build \
-	backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity
+	backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-init tf-plan tf-apply tf-destroy
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -114,3 +114,22 @@ backend-check: backend-image ## cargo fmt --check and clippy -D warnings
 
 parity: ## Compare the Next.js and Rust APIs step by step (needs both running, e.g. make web-rust)
 	python3 scripts/api-parity.py
+
+# --- Terraform against the emulator (infra/terraform-example) --------------------------------
+# Terraform runs in Docker on the emulator container's network, so 127.0.0.1:9297 is the emulator.
+TF := docker run --rm --network container:$(CONTAINER) -e HOME=$(HOME) \
+	-e AWS_CA_BUNDLE=$(EMULATOR_DIR)/ca.pem -e TF_PLUGIN_CACHE_DIR=/plugins -v tf-plugin-cache:/plugins \
+	-v $(HOME)/.aws/emulator:$(HOME)/.aws/emulator:ro -v $(CURDIR)/infra/terraform-example:/work -w /work \
+	hashicorp/terraform:latest
+
+tf-init: emulator
+	$(TF) init -input=false
+
+tf-plan: tf-init ## Terraform plan of the example stack against the emulator
+	$(TF) plan -input=false
+
+tf-apply: tf-init ## Apply the example stack (VPC, subnets, EC2, S3, SQS, DynamoDB, SSM, IAM) to the emulator
+	$(TF) apply -auto-approve -input=false
+
+tf-destroy: tf-init ## Destroy the example stack
+	$(TF) destroy -auto-approve -input=false
