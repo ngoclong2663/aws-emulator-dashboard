@@ -4,15 +4,17 @@ A local web console for [AWS Emulator](https://github.com/aws/aws-emulator), sty
 
 ## Run it
 
-```bash
-# 1. Start the emulator (from the repo root)
-cd infra/aws-emulator && docker build -t aws-emulator . && ./run.sh
+From the repository root:
 
-# 2. Start the console
-cd web
-cp .env.example .env.local   # optional: defaults already point at 127.0.0.1:9297
-pnpm install
-pnpm dev                     # http://localhost:3000
+```bash
+make web    # starts AWS Emulator in Docker (if needed) and this console at http://localhost:3000
+```
+
+Or by hand:
+
+```bash
+cd infra/aws-emulator && docker build -t aws-emulator . && ./run.sh   # terminal 1
+cd web && pnpm install && pnpm dev                                    # terminal 2
 ```
 
 The console reads the emulator's keys and certificate from `~/.aws/emulator/<port>/`, and reloads them when the emulator restarts.
