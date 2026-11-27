@@ -63,6 +63,14 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
     case "NoSuchTagSet":
     case "NoSuchCORSConfiguration":
       return new ApiError(404, "NOT_CONFIGURED", message);
+    case "ResourceNotFoundException":
+      return new ApiError(404, "TABLE_NOT_FOUND", "The table does not exist");
+    case "ResourceInUseException":
+      return new ApiError(409, "TABLE_IN_USE", message);
+    case "ConditionalCheckFailedException":
+      return new ApiError(409, "CONDITION_FAILED", "The condition on this write was not met");
+    case "TransactionCanceledException":
+      return new ApiError(409, "TRANSACTION_CANCELED", message);
     case "NotImplemented":
       return new ApiError(501, "NOT_IMPLEMENTED_IN_EMULATOR", "AWS Emulator does not support this operation yet");
     case "InvalidAccessKeyId":
@@ -73,6 +81,9 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
         return new ApiError(409, "BUCKET_OBJECT_LIMIT", "The bucket is full: the emulator keeps at most 1,000 objects per bucket", {
           awsMessage: message,
         });
+      }
+      if (/item size has exceeded/i.test(message)) {
+        return new ApiError(400, "ITEM_TOO_LARGE", "An item can be at most 400 KB");
       }
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
   }

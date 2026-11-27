@@ -11,6 +11,8 @@ import { useEmulatorHealth } from "../hooks/use-emulator-health";
 
 type ConnectPanelProps = {
   limits?: { maxObjectsPerBucket: number; maxRequestBytes: number; maxUploadBytes: number };
+  /** Limit rows for a service other than S3; replaces the S3 rows. */
+  rows?: [string, string][];
 };
 
 function useCopy() {
@@ -24,7 +26,7 @@ function useCopy() {
 }
 
 /** Reference data beside a short list: how to point code at this emulator, and its limits. */
-export function ConnectPanel({ limits }: ConnectPanelProps) {
+export function ConnectPanel({ limits, rows: customRows }: ConnectPanelProps) {
   const { data } = useEmulatorHealth();
   const { copied, copy } = useCopy();
   const dir = data?.filesDir ?? "~/.aws/emulator/9297";
@@ -42,7 +44,7 @@ export function ConnectPanel({ limits }: ConnectPanelProps) {
   ].join("\n");
 
   const mib = (bytes: number) => `${formatCount(bytes / 1024 / 1024)} MiB`;
-  const rows: [string, string][] = [
+  const rows: [string, string][] = customRows ?? [
     ["Objects per bucket", limits ? formatCount(limits.maxObjectsPerBucket) : "1,000"],
     ["Request body", limits ? mib(limits.maxRequestBytes) : "16 MiB"],
     ["Upload in this console", limits ? mib(limits.maxUploadBytes) : "64 MiB"],

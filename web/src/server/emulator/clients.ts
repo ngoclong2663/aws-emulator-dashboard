@@ -3,6 +3,7 @@ import "server-only";
 import { readFile, stat } from "node:fs/promises";
 import { Agent } from "node:https";
 
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { S3Client } from "@aws-sdk/client-s3";
 import { STSClient } from "@aws-sdk/client-sts";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
@@ -16,8 +17,12 @@ type TClients = {
   config: TEmulatorConfig;
   s3: S3Client;
   sts: STSClient;
+  dynamodb: DynamoDBClient;
   ca: Buffer;
 };
+
+/** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
+const CLIENTS_VERSION = 2;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -47,7 +52,7 @@ export async function getClients(): Promise<TClients> {
   let stamp: string;
   try {
     const [cred, ca] = await Promise.all([stat(config.credentialsFile), stat(config.caFile)]);
-    stamp = `${config.endpoint}|${cred.mtimeMs}|${ca.mtimeMs}`;
+    stamp = `${CLIENTS_VERSION}|${config.endpoint}|${cred.mtimeMs}|${ca.mtimeMs}`;
   } catch {
     throw notRunning(config);
   }
@@ -83,8 +88,8 @@ export async function getClients(): Promise<TClients> {
     maxAttempts: 1,
   };
 
-  cached?.s3.destroy();
-  cached?.sts.destroy();
+  // An older cache (before a client was added) may lack some clients.
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -92,6 +97,7 @@ export async function getClients(): Promise<TClients> {
     ca,
     s3: new S3Client({ ...base, forcePathStyle: true }),
     sts: new STSClient(base),
+    dynamodb: new DynamoDBClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

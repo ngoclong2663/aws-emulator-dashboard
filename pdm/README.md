@@ -8,8 +8,8 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 
 | # | Epic | Status | Summary |
 |---|---|---|---|
-| 1 | [S3 Explorer](epic1_s3_explorer/epic1_s3_explorer.md) | In progress | App foundation (shell, emulator connection, API layer) and a full S3 bucket and object browser |
-| 2 | [DynamoDB Explorer](epic2_dynamodb_explorer/epic2_dynamodb_explorer.md) | Planned | Tables, items, query and scan |
+| 1 | [S3 Explorer](epic1_s3_explorer/epic1_s3_explorer.md) | M1–M3 built | App foundation (shell, emulator connection, API layer) and a full S3 bucket and object browser |
+| 2 | [DynamoDB Explorer](epic2_dynamodb_explorer/epic2_dynamodb_explorer.md) | In progress | Tables, items, query and scan |
 | 3 | [IAM Viewer](epic3_iam_viewer/epic3_iam_viewer.md) | Planned | Users, roles and policies, clearly marked "not enforced locally" |
 | 4 | [Rust Backend](epic4_rust_backend/epic4_rust_backend.md) | Future | Move the API layer from Next.js Route Handlers into a separate Rust (Axum) service |
 
