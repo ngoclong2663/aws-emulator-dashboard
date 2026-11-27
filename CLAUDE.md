@@ -1,0 +1,59 @@
+# CLAUDE.md
+
+Emulator Console: a local web console for [AWS Emulator](https://github.com/aws/aws-emulator), the official AWS tool that answers AWS API calls on your own machine. The console is styled like the AWS Management Console.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `web/` | Next.js 16 app (console UI + `/api/v1` Route Handlers) |
+| `Makefile` | `make web` runs the emulator + console; `make help` lists targets |
+| `infra/aws-emulator/` | Dockerfile and `run.sh` for the emulator (AWS publishes no image) |
+| `docs/aws-emulator/<service>.md` | How each AWS service behaves in the emulator, with measured limits |
+| `pdm/epic<N>_<name>/epic<N>_<name>.md` | Product epics: scope, user stories, API contract, milestones |
+| `.agents/skills/` | Project skills: `nextjs-skills` (frontend rules), `rust-skills` (future backend) |
+
+## Commands
+
+```bash
+make web               # start the emulator (if needed) + the console at http://localhost:3000
+make emulator-stop     # stop the emulator (all data is lost: it lives in memory)
+make emulator-restart  # restart with empty data
+make check             # typecheck + lint the console
+make build             # production build
+make help              # every target
+```
+
+`make web` builds the emulator image on first use, runs the emulator in the background, waits for its health check, then runs `pnpm dev`. Ctrl+C stops only the UI.
+
+Use `pnpm` / `pnpx` only, never `npm`, `npx` or `yarn`.
+
+## Rules
+
+- **Read the project skills first.** Read `.agents/skills/nextjs-skills/SKILL.md` before frontend work and `.agents/skills/rust-skills/SKILL.md` before backend work. Claude Code doesn't load them automatically.
+- **Next.js 16 has breaking changes.** Check `web/node_modules/next/dist/docs/` before using a Next.js API. `params` is a Promise. Read `params`, `searchParams` and `usePathname()` inside `<Suspense>`.
+- **API contract.** The browser calls only `NEXT_PUBLIC_API_BASE_URL` (default `/api/v1`) through `web/src/lib/api-client.ts`. Route Handlers stay thin and go through `route()` in `src/server/http/handler.ts`. AWS SDK code lives in `src/server/` behind `server-only`. Every error has the shape `{ error: { code, message, details } }`. A Rust backend (`pdm/epic4_rust_backend`) will replace this layer, so keep the contract stable.
+- **UI looks like the AWS console.** Use Cloudscape tokens (`src/app/globals.css`) and the primitives in `src/components/console/` (ConsoleButton, ConsoleContainer, ConsoleBreadcrumbs, ConsoleAlert, StatusIndicator, TextFilter) on top of shadcn/ui. Never edit `src/components/ui/`. No AWS logos or trademark branding: the product is "Emulator Console".
+- **Design checks.** Run them on live pages after UI changes:
+  - taste-skill: `node ~/.cache/ui-generation-agent/taste-skill/v2.1.5/skills/taste-skill/scripts/inspect.mjs --app <url>`
+  - impeccable: `~/.impeccable/bin/0.1.31/impeccable detect <url>`
+
+  Warnings about Open Sans and the divider colour are expected, because they come from Cloudscape.
+- **Emulator facts** (measured on 1.0.635; details in `docs/aws-emulator/s3.md`):
+  - Use `127.0.0.1`, never `localhost`, and S3 path style.
+  - A request body is at most 16 MiB; use multipart for anything larger.
+  - A bucket holds at most 1,000 objects.
+  - Keys and the CA certificate in `~/.aws/emulator/<port>/` change on every emulator start.
+- **Docs.** When you add a service, write `docs/aws-emulator/<service>.md` (what the emulator supports, how the API works, usage, measured limits) and keep its epic in `pdm/` up to date.
+
+## Git conventions
+
+- **Conventional Commits:** `<type>(<scope>): <summary>`
+  - Types: `feat`, `fix`, `refactor`, `style`, `docs`, `test`, `chore`, `build`, `ci`, `perf`.
+  - Scopes: `web`, `api`, `s3`, `dynamodb`, `iam`, `ui`, `infra`, `docs`, `pdm`, `skills`.
+  - Summary in the imperative, lowercase, no period, at most 72 characters. Example: `fix(ui): keep white text on primary button hover`.
+  - Add a body when the why isn't obvious: what changed and why, wrapped at 72 characters.
+- **No watermark.** Commit messages and PR descriptions have no `Co-Authored-By: Claude …` trailer, no "Generated with Claude Code" line, and no emoji signature or other AI attribution.
+- One logical change per commit. Run typecheck and lint before committing.
+- Never commit secrets: `.env*` (except `.env.example`), `*.pem`, `*.p12`, `emulator_credentials`.
+- `main` is the default branch. Commit and push only when asked.
