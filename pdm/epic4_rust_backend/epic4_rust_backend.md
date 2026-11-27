@@ -51,6 +51,6 @@
 | Next.js Route Handlers stay for now | `make web` still works without the Rust API. Remove them (step 4 of the approach) once the Rust API is the daily driver |
 
 ## Next
-- Move the parity scenario into the repository (`backend/tests/` or `scripts/`) and run it in CI.
+- ~~Move the parity scenario into the repository~~: done, `scripts/api-parity.py` (`make parity`). Next: run it in CI.
 - Integration tests with `aws-emulator-embedded` (or a shared test emulator container).
 - Then remove `web/src/app/api` and `web/src/server`.

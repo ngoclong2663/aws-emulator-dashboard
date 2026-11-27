@@ -18,7 +18,7 @@ ARCH          := $(shell uname -m | sed -e 's/arm64/aarch64/')
 
 .DEFAULT_GOAL := help
 .PHONY: help web web-rust emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build \
-	backend backend-image backend-build backend-stop backend-logs backend-test backend-check
+	backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -111,3 +111,6 @@ backend-test: backend-image ## Run the Rust unit tests
 backend-check: backend-image ## cargo fmt --check and clippy -D warnings
 	$(CARGO) fmt --all --check
 	$(CARGO) clippy --workspace --all-targets -- -D warnings
+
+parity: ## Compare the Next.js and Rust APIs step by step (needs both running, e.g. make web-rust)
+	python3 scripts/api-parity.py

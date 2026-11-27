@@ -27,7 +27,8 @@ backend/
     ├── shared/           # AppError contract, ValidatedJson/Query, emulator clients, SDK error mapping
     ├── s3/               # domain · ports · application (one use case per file) · adapters · http
     ├── dynamodb/         # same layers; AttrValue serializes exactly as DynamoDB JSON
-    └── iam/              # same layers; cleanup rules (delete user/role/policy) in the use cases
+    ├── iam/              # same layers; cleanup rules (delete user/role/policy) in the use cases
+    └── sqs/              # same layers; queues by name, DLQ redrive via message move tasks
 ```
 
 ## How it connects to the emulator
@@ -49,4 +50,4 @@ backend/
 
 ## Parity with the Next.js API
 
-A scenario of 49 requests (S3, DynamoDB, IAM, including errors) gives the same status, error code and JSON shape from both APIs. Uploads stream: a 20 MiB file goes up as three parts and downloads byte for byte.
+`make parity` runs `scripts/api-parity.py`: 75 requests over S3, DynamoDB, IAM and SQS, errors included. Both APIs give the same status, error code and JSON shape for every step. Uploads stream: a 20 MiB file goes up as three parts and downloads byte for byte.
