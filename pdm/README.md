@@ -12,6 +12,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 2 | [DynamoDB Explorer](epic2_dynamodb_explorer/epic2_dynamodb_explorer.md) | In progress | Tables, items, query and scan |
 | 3 | [IAM Viewer](epic3_iam_viewer/epic3_iam_viewer.md) | In progress | Users, roles, policies and access keys, with how the emulator evaluates policies |
 | 4 | [Rust Backend](epic4_rust_backend/epic4_rust_backend.md) | M1 built | The `/api/v1` contract in Rust (Axum), at full parity with the Next.js handlers |
+| 5 | [SQS Explorer](epic5_sqs_explorer/epic5_sqs_explorer.md) | Planned | Queues with live counts, send and poll messages, dead-letter redrive |
 
 ## Architecture decisions
 
