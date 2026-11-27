@@ -13,6 +13,17 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 3 | [IAM Viewer](epic3_iam_viewer/epic3_iam_viewer.md) | In progress | Users, roles, policies and access keys, with how the emulator evaluates policies |
 | 4 | [Rust Backend](epic4_rust_backend/epic4_rust_backend.md) | M1 built | The `/api/v1` contract in Rust (Axum), at full parity with the Next.js handlers |
 | 5 | [SQS Explorer](epic5_sqs_explorer/epic5_sqs_explorer.md) | M1–M3 built | Queues with live counts, send and poll messages, dead-letter redrive |
+| 6 | [Parameter Store and Secrets Manager](epic6_parameter_store/epic6_parameter_store.md) | Approved | App configuration by path (SecureString, versions, labels, export as .env) and secrets (versions, stages, recovery and restore) |
+| 7 | [VPC Viewer](epic7_vpc_viewer/epic7_vpc_viewer.md) | Approved | See the network your IaC created: topology, subnet types, routes, security rules |
+| 8 | [EC2 Instances](epic8_ec2_instances/epic8_ec2_instances.md) | Approved | Instances, launch, key pairs, launch templates; shown inside the VPC topology (no VM runs) |
+
+## Candidates (measured on emulator 1.0.635, not planned yet)
+
+| Service | Finding |
+|---|---|
+| **RDS** | `CreateDBInstance` (postgres) is `available` in about 2 s with a **real endpoint** (`0.0.0.0:<port>` inside the emulator). It speaks the PostgreSQL wire protocol (psql connects, reports 18.3, checks passwords) but supports only simple SQL: `serial`, `numeric(p,s)` and `jsonb` functions fail. To reach it from the host, start the emulator with `EMULATOR_LISTENER_PORT_RANGE` published |
+| ELBv2 | 90% fidelity, configuration only (no traffic), like VPC |
+| ECS / EKS | Control plane only: ECS containers never run; EKS has no Kubernetes API server |
 
 ## Architecture decisions
 
@@ -21,7 +32,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
    - the emulator uses a self-signed HTTPS certificate;
    - the emulator doesn't send CORS headers.
 2. **Build it ready for a separate backend.** The frontend only calls `/api/v1/...` through `src/lib/api-client.ts`, and the base URL comes from `NEXT_PUBLIC_API_BASE_URL`. AWS SDK calls live in `src/server/` behind `server-only`. Epic 4 can replace the API layer without changing the UI.
-3. **Only list services that work in the emulator.** EC2 is out of scope because the emulator runs no instances. IAM policies are evaluated for users' own keys, but not exactly like AWS, so the IAM pages say so.
+3. **Only list services that work in the emulator, and say what isn't real.** EC2 (Epic 8) and VPC (Epic 7) are configuration only: no instance boots and no traffic flows, so their pages say so. IAM policies are evaluated for users' own keys, but not exactly like AWS, so the IAM pages say so.
 4. **No AWS branding.** The layout is familiar (service sidebar, resource tables, detail panels), but the product has its own name, colors and logo.
 
 ## Folder convention

@@ -1,0 +1,56 @@
+# Amazon VPC in AWS Emulator
+
+> Tested against **AWS Emulator 1.0.635** (2026-11-27) in Docker on macOS, with the AWS SDK for JavaScript v3. Lines marked **measured** come from our own probes. Fidelity numbers come from that release's `scores.json.gz`.
+
+## 1. What a VPC is, in one minute
+
+A VPC is your private network in AWS:
+
+- a **CIDR range** (for example `10.20.0.0/16`), split into **subnets**, each in one Availability Zone;
+- **route tables** decide where traffic leaves a subnet. A subnet with a `0.0.0.0/0` route to an **internet gateway** is *public*; one that routes through a **NAT gateway** (or nowhere) is *private*;
+- **security groups** are stateful firewalls on resources (allow rules only). **Network ACLs** are stateless allow and deny rules on subnets;
+- **VPC endpoints** reach AWS services (such as S3) without the internet.
+
+A classic three-tier layout: public subnets for the load balancer, private subnets for the app, isolated subnets for the database, across two or three Availability Zones.
+
+## 2. How the API works
+
+VPC is part of the **EC2 API** (query protocol, XML): `CreateVpc`, `CreateSubnet`, `CreateRouteTable`, `CreateRoute`, `AssociateRouteTable`, `CreateInternetGateway` + `AttachInternetGateway`, `CreateNatGateway`, `CreateSecurityGroup` + `AuthorizeSecurityGroupIngress`, `CreateVpcEndpoint`, and the matching `Describe*` calls, which take `Filters` such as `vpc-id`. Deleting goes in reverse order. `DeleteVpc` fails with `DependencyViolation` while anything is still inside.
+
+## 3. What AWS Emulator gives you
+
+- **Fidelity:** about **75%** of VPC-related EC2 checks pass (513 of 682). For EC2 as a whole, 1,298 of 1,816 pass. Failures: default-VPC setup details, VPC peering, network interfaces, IPAM, and error precedence.
+- **Nothing runs and no traffic flows.** VPC resources are records: rules and routes are stored and returned, never enforced.
+
+| Area | Result (measured) |
+|---|---|
+| Starting state | A default VPC `172.31.0.0/16` (`IsDefault: true`) and six Availability Zones `us-east-1a`–`f` |
+| CIDR validation | **Real**: an overlapping subnet → `InvalidSubnet.Conflict`; outside the VPC → `InvalidSubnet.Range` |
+| Subnets | Created in the AZ you choose; `AvailableIpAddressCount` is realistic (251 in a /24) |
+| Defaults on CreateVpc | Main route table with the `local` route, a `default` security group, and a network ACL |
+| Routing | Internet gateway attach, custom route tables, `0.0.0.0/0 → igw-…`, and subnet associations work |
+| Security groups | Ingress and egress rules stored; `DescribeSecurityGroupRules` lists them (the default egress allow-all included) |
+| NAT gateway, Elastic IP | Created; the NAT reports `pending` |
+| VPC endpoint (S3 gateway) | Created as `available` |
+| Delete with dependencies | `DependencyViolation`, as on AWS; deleting in reverse order works |
+| IDs | Predictable: `vpc-000000000000000a9`, `subnet-…b1` |
+
+## 4. Using it
+
+```bash
+VPC=$(aws ec2 create-vpc --cidr-block 10.20.0.0/16 --query Vpc.VpcId --output text)
+aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.20.1.0/24 --availability-zone us-east-1a
+aws ec2 describe-route-tables --filters Name=vpc-id,Values=$VPC
+```
+
+Terraform, CDK and CloudFormation can create the same resources against the emulator: point their AWS endpoint at `https://127.0.0.1:9297`.
+
+## 5. Practical rules
+1. Use the emulator to check that your network code produces the subnets, routes and rules you expect, not to test connectivity.
+2. Test reachability (security groups, NACLs, NAT) on real AWS.
+3. Delete in reverse order: endpoints → NAT gateways (then release their Elastic IPs) → custom route tables → security groups → internet gateways → subnets → VPC.
+
+## Sources
+- [AWS Emulator repository](https://github.com/aws/aws-emulator)
+- [Amazon VPC user guide](https://docs.aws.amazon.com/vpc/latest/userguide/)
+- Our probe script (JS SDK v3, emulator 1.0.635), 2026-11-27
