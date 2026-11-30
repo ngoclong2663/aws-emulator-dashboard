@@ -6,15 +6,18 @@ import { toast } from "sonner";
 
 import { DataHead, DataRow } from "@/components/app-shell/data-table";
 import { ConsoleButton } from "@/components/console/ConsoleButton";
+import { ConfirmDeleteDialog } from "@/components/console/ConfirmDeleteDialog";
 import { ConsoleContainer } from "@/components/console/ConsoleContainer";
+import { RowAction } from "@/components/console/SimpleTable";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiClientError } from "@/lib/api-client";
 
-import type { TEntityKind } from "../api/iam-api";
-import { useDetachPolicy } from "../hooks/use-iam-mutations";
+import { deleteInlineApi, putInlineApi, type TEntityKind } from "../api/iam-api";
+import { useDetachPolicy, useIamMutation } from "../hooks/use-iam-mutations";
 import type { TAttachedPolicy, TInlinePolicy } from "../types";
 import { AttachPoliciesDialog } from "./AttachPoliciesDialog";
 import { JsonBlock } from "./JsonBlock";
+import { PolicyEditorDialog } from "./PolicyEditorDialog";
 
 type PermissionsPanelProps = {
   kind: TEntityKind;
@@ -31,6 +34,10 @@ export function PermissionsPanel({ kind, name, attached, inline, readOnly }: Per
   const [selected, setSelected] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const detach = useDetachPolicy(kind, name);
+  const [editing, setEditing] = useState<TInlinePolicy | "new" | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const save = useIamMutation((body: { name: string; document: string }) => putInlineApi(kind, name, body));
+  const drop = useIamMutation((policy: string) => deleteInlineApi(kind, name, policy));
   const current = attached.find((p) => p.arn === selected) ?? null;
 
   const remove = async () => {
@@ -56,6 +63,7 @@ export function PermissionsPanel({ kind, name, attached, inline, readOnly }: Per
               <ConsoleButton disabled={!current || detach.isPending} onClick={remove}>
                 {detach.isPending ? "Removing…" : "Remove"}
               </ConsoleButton>
+              <ConsoleButton onClick={() => setEditing("new")}>Create inline policy</ConsoleButton>
               <ConsoleButton variant="primary" onClick={() => setAttachOpen(true)}>
                 Add permissions
               </ConsoleButton>
@@ -105,8 +113,20 @@ export function PermissionsPanel({ kind, name, attached, inline, readOnly }: Per
             ) : null}
             {inline.map((p) => (
               <div key={p.name} className="flex flex-col gap-1.5">
-                <p className="font-bold">
-                  {p.name} <span className="font-normal text-counter">(inline)</span>
+                <p className="flex flex-wrap items-center gap-x-4 font-bold">
+                  <span>
+                    {p.name} <span className="font-normal text-counter">(inline)</span>
+                  </span>
+                  {readOnly ? null : (
+                    <>
+                      <RowAction label={`Edit inline policy ${p.name}`} onClick={() => setEditing(p)}>
+                        Edit
+                      </RowAction>
+                      <RowAction label={`Delete inline policy ${p.name}`} onClick={() => setDeleting(p.name)}>
+                        Delete
+                      </RowAction>
+                    </>
+                  )}
                 </p>
                 <JsonBlock text={p.document} label={`Inline policy ${p.name}`} />
               </div>
@@ -114,6 +134,38 @@ export function PermissionsPanel({ kind, name, attached, inline, readOnly }: Per
           </div>
         )}
       </ConsoleContainer>
+      {editing ? (
+        <PolicyEditorDialog
+          title={editing === "new" ? "Create inline policy" : "Edit inline policy"}
+          description={`Embedded in ${name}, and deleted with it.`}
+          submitLabel="Save policy"
+          name={editing === "new" ? { value: "", locked: false } : { value: editing.name, locked: true }}
+          document={editing === "new" ? undefined : editing.document}
+          onSave={async (body) => {
+            await save.mutateAsync(body);
+            toast.success(`Saved inline policy ${body.name}`);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+      <ConfirmDeleteDialog
+        key={deleting}
+        open={deleting !== null}
+        title="Delete inline policy"
+        description={<>Deletes {deleting} from {name}. There is no undo.</>}
+        confirmText={deleting ?? ""}
+        pending={drop.isPending}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        onConfirm={async () => {
+          try {
+            await drop.mutateAsync(deleting ?? "");
+            toast.success(`Deleted inline policy ${deleting}`);
+            setDeleting(null);
+          } catch (err) {
+            toast.error(err instanceof ApiClientError ? err.message : "The policy could not be deleted");
+          }
+        }}
+      />
       <AttachPoliciesDialog open={attachOpen} onOpenChange={setAttachOpen} kind={kind} name={name} alreadyAttached={attached.map((p) => p.arn)} />
     </>
   );

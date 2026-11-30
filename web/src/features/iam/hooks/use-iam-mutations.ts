@@ -69,3 +69,9 @@ export function useDeleteAccessKey(user: string) {
   const invalidate = useInvalidateIam();
   return useMutation({ mutationFn: (keyId: string) => deleteAccessKeyApi(user, keyId), onSuccess: invalidate });
 }
+
+/** Any other IAM write. */
+export function useIamMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
+  const invalidate = useInvalidateIam();
+  return useMutation({ mutationFn, onSuccess: invalidate });
+}

@@ -35,6 +35,7 @@ const NAV: TNavSection[] = [
     service: "IAM",
     links: [
       { label: "Users", href: "/iam/users" },
+      { label: "User groups", href: "/iam/groups" },
       { label: "Roles", href: "/iam/roles" },
       { label: "Policies", href: "/iam/policies" },
     ],

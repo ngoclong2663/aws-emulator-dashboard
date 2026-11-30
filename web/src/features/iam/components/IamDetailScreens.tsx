@@ -1,71 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { PageContent } from "@/components/app-shell/AppShell";
 import { ConsoleAlert } from "@/components/console/ConsoleAlert";
-import { ConsoleBreadcrumbs, type TCrumb } from "@/components/console/ConsoleBreadcrumbs";
 import { ConsoleButton } from "@/components/console/ConsoleButton";
 import { ConsoleContainer } from "@/components/console/ConsoleContainer";
 import { CopyText } from "@/components/console/CopyText";
 import { KeyValueGrid } from "@/components/console/KeyValueGrid";
-import { Skeleton } from "@/components/ui/skeleton";
-import { EmulatorUnavailable } from "@/features/emulator/components/EmulatorUnavailable";
 import { ApiClientError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 
 import { useDeletePolicy, useDeleteRole, useDeleteUser } from "../hooks/use-iam-mutations";
 import { usePolicy, useRole, useUser } from "../hooks/use-iam-queries";
+import { AccessCheckPanel } from "./AccessCheckPanel";
 import { AccessKeysPanel } from "./AccessKeysPanel";
+import { DetailFrame } from "./DetailFrame";
 import { ConfirmDeleteDialog } from "@/components/console/ConfirmDeleteDialog";
 import { ResetOnLeave } from "@/components/console/ResetOnLeave";
 import { IamEvaluationNotice } from "./IamEvaluationNotice";
 import { JsonBlock } from "./JsonBlock";
 import { PermissionsPanel } from "./PermissionsPanel";
-
-type DetailFrameProps = {
-  crumbs: TCrumb[];
-  title: string;
-  query: { error: Error | null; isError: boolean; isFetching: boolean; refetch: () => unknown; data?: unknown };
-  backHref: string;
-  backLabel: string;
-  deleteButton?: ReactNode;
-  children: ReactNode;
-};
-
-/** Breadcrumbs, title and the not-found / unavailable / loading states shared by the detail pages. */
-function DetailFrame({ crumbs, title, query, backHref, backLabel, deleteButton, children }: DetailFrameProps) {
-  const router = useRouter();
-  const err = query.error;
-  return (
-    <PageContent>
-      <ConsoleBreadcrumbs items={crumbs} />
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="min-w-0 truncate text-2xl leading-8 font-bold">{title}</h1>
-        {deleteButton}
-      </div>
-      {err instanceof ApiClientError && err.code === "IAM_NOT_FOUND" ? (
-        <ConsoleAlert type="error" title={`${title} doesn't exist`} action={<ConsoleButton onClick={() => router.push(backHref)}>{backLabel}</ConsoleButton>}>
-          It may have been deleted, or the emulator restarted and lost its data.
-        </ConsoleAlert>
-      ) : err instanceof ApiClientError && err.status === 503 ? (
-        <EmulatorUnavailable message={err.message} onRetry={() => query.refetch()} isRetrying={query.isFetching} />
-      ) : query.isError ? (
-        <ConsoleAlert type="error" title="Couldn't load">
-          {err?.message}
-        </ConsoleAlert>
-      ) : !query.data ? (
-        <Skeleton className="h-48 w-full rounded-container" />
-      ) : (
-        children
-      )}
-    </PageContent>
-  );
-}
+import { VersionsPanel } from "./VersionsPanel";
 
 const fail = (err: unknown, fallback: string) => toast.error(err instanceof ApiClientError ? err.message : fallback);
 
@@ -100,11 +58,25 @@ export function UserScreen({ name }: { name: string }) {
                 { label: "ARN", value: <CopyText value={u.arn} label="user ARN" /> },
                 { label: "Path", value: <span className="font-mono text-[13px]">{u.path}</span> },
                 { label: "Created", value: u.isEmulatorUser ? "-" : (formatDateTime(u.createdAt) ?? "-") },
-                { label: "Groups", value: u.groups.length ? u.groups.join(", ") : "-" },
+                {
+                  label: "Groups",
+                  value: u.groups.length ? (
+                    <span className="flex flex-wrap gap-x-3">
+                      {u.groups.map((g) => (
+                        <Link key={g} href={`/iam/groups/${encodeURIComponent(g)}`} className="font-bold text-link hover:text-link-hover hover:underline">
+                          {g}
+                        </Link>
+                      ))}
+                    </span>
+                  ) : (
+                    "-"
+                  ),
+                },
               ]}
             />
           </ConsoleContainer>
           <PermissionsPanel kind="users" name={name} attached={u.attached} inline={u.inline} readOnly={u.isEmulatorUser} />
+          {u.isEmulatorUser ? null : <AccessCheckPanel arn={u.arn} />}
           {/* A new key's secret is shown once: it must not come back with the page. */}
           <ResetOnLeave>
             <AccessKeysPanel user={name} keys={u.accessKeys} readOnly={u.isEmulatorUser} />
@@ -171,6 +143,7 @@ export function RoleScreen({ name }: { name: string }) {
             <JsonBlock text={r.trustPolicy} label="Trust policy" />
           </ConsoleContainer>
           <PermissionsPanel kind="roles" name={name} attached={r.attached} inline={r.inline} readOnly={r.serviceLinked} />
+          <AccessCheckPanel arn={r.arn} />
         </>
       ) : null}
       <ConfirmDeleteDialog
@@ -230,9 +203,7 @@ export function PolicyScreen({ arn }: { arn: string }) {
               ]}
             />
           </ConsoleContainer>
-          <ConsoleContainer title="Permissions defined in this policy" description={`Version ${p.defaultVersionId ?? "-"} (default)`}>
-            <JsonBlock text={p.document} label="Policy document" />
-          </ConsoleContainer>
+          <VersionsPanel arn={arn} readOnly={p.awsManaged} />
           <ConsoleContainer title="Entities attached" counter={`(${p.attachedUsers.length + p.attachedRoles.length + p.attachedGroups.length})`}>
             {p.attachedUsers.length + p.attachedRoles.length + p.attachedGroups.length === 0 ? (
               <p className="py-4 text-center text-muted-foreground">Not attached to any user, role or group.</p>
@@ -241,7 +212,7 @@ export function PolicyScreen({ arn }: { arn: string }) {
                 items={[
                   { label: "Users", value: p.attachedUsers.length ? <span className="flex flex-wrap gap-x-3">{p.attachedUsers.map((u) => entityLink(`/iam/users/${encodeURIComponent(u)}`, u))}</span> : "-" },
                   { label: "Roles", value: p.attachedRoles.length ? <span className="flex flex-wrap gap-x-3">{p.attachedRoles.map((r) => entityLink(`/iam/roles/${encodeURIComponent(r)}`, r))}</span> : "-" },
-                  { label: "Groups", value: p.attachedGroups.join(", ") || "-" },
+                  { label: "Groups", value: p.attachedGroups.length ? <span className="flex flex-wrap gap-x-3">{p.attachedGroups.map((g) => entityLink(`/iam/groups/${encodeURIComponent(g)}`, g))}</span> : "-" },
                 ]}
               />
             )}
