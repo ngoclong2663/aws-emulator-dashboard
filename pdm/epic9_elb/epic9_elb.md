@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 and M2 built (2026-11-30), in both APIs and the console. M3 next |
+| **Status** | M1–M3 built (2026-11-30), in both APIs and the console |
 | **Goal** | A developer can see the load balancers their IaC created, understand which rule answers a request, and manage them, like in the AWS console |
 | **Depends on** | Epic 7 (VPC Viewer) and Epic 8 (EC2 instances are targets) |
 | **Background** | [docs/aws-emulator/elbv2.md](../../docs/aws-emulator/elbv2.md) |
@@ -27,6 +27,10 @@ Listeners answer, but nothing is forwarded. Every load balancer page says so:
 | A target group outlives its load balancer, and can't be deleted while used | The delete dialog lists the groups that stay; "used by" on each group |
 | Creating an identical resource succeeds and returns the existing one | Look up the name (or port) first: 409 instead of a silent success |
 | A load balancer is made before its listener | If the listener is refused, the load balancer is deleted again: nothing half-made stays, and the form can be sent again |
+| Condition values are almost unchecked | Both APIs enforce AWS's documented syntax, and the form says what is wrong with each condition |
+| Header and query values are compared with their case, unlike on AWS | The form says so on those conditions |
+| A page can be out of date when its rules are reordered | The whole order is sent. If it isn't exactly the listener's rules, nothing changes: 409 `RULES_CHANGED`. The rules share out the priorities they have, so numbers from Terraform stay |
+| Regular expressions, transforms, rules without conditions | Shown as they are, and not editable: 409 `RULE_NOT_EDITABLE` |
 | Stickiness isn't on the listener form | An edit keeps it. A listener that the form can't show completely (HTTPS, authentication) isn't editable: 409 `LISTENER_NOT_EDITABLE` |
 | Network interfaces block deleting the VPC | The VPC delete dialog links to the load balancer |
 | `active` within 2 s | Poll every 2 s while `provisioning` |
@@ -67,14 +71,14 @@ ARNs contain `/` and `:`, so they travel in the query string, as for IAM policie
 | PUT | `/elb/load-balancers/protection?arn=` | `ModifyLoadBalancerAttributes` (body `{ enabled }`) |
 | POST / PUT / DELETE | `/elb/listeners[?arn=]` | `CreateListener`, `ModifyListener`, `DeleteListener` |
 | POST / PUT / DELETE | `/elb/rules[?arn=]` | `CreateRule`, `ModifyRule`, `DeleteRule` |
-| PUT | `/elb/rules/priorities?listener=` | `SetRulePriorities` (the whole order at once) |
+| PUT | `/elb/rules/priorities?listener=` | `SetRulePriorities` (body `{ order }`: the ARNs of every rule except the default one) |
 | GET / POST | `/elb/target-groups[?vpc=][&instance=]` | `DescribeTargetGroups` (`instance`: also `DescribeTargetHealth`, only the groups it is registered in), `CreateTargetGroup` |
 | GET / PUT / DELETE | `/elb/target-groups/detail?arn=` | `DescribeTargetHealth`, attributes, users; `ModifyTargetGroup`; `DeleteTargetGroup` |
 | POST / DELETE | `/elb/target-groups/targets?arn=` | `RegisterTargets`, `DeregisterTargets` |
 
 `GET /vpc/vpcs/:id` gains `loadBalancers`, and a blocker that belongs to one gains its ARN.
 
-New error codes: `LOAD_BALANCER_NOT_FOUND`, `TARGET_GROUP_NOT_FOUND`, `LISTENER_NOT_FOUND`, `RULE_NOT_FOUND` (404); `LOAD_BALANCER_ALREADY_EXISTS`, `TARGET_GROUP_ALREADY_EXISTS`, `LISTENER_ALREADY_EXISTS`, `PRIORITY_IN_USE`, `TARGET_GROUP_IN_USE`, `LISTENER_NOT_EDITABLE` (409). `DELETION_PROTECTED` is reused.
+New error codes: `LOAD_BALANCER_NOT_FOUND`, `TARGET_GROUP_NOT_FOUND`, `LISTENER_NOT_FOUND`, `RULE_NOT_FOUND` (404); `LOAD_BALANCER_ALREADY_EXISTS`, `TARGET_GROUP_ALREADY_EXISTS`, `LISTENER_ALREADY_EXISTS`, `PRIORITY_IN_USE`, `TARGET_GROUP_IN_USE`, `LISTENER_NOT_EDITABLE`, `RULE_NOT_EDITABLE`, `DEFAULT_RULE`, `RULES_CHANGED`, `TOO_MANY_RULES` (409). `DELETION_PROTECTED` is reused.
 
 ## Build plan
 1. **Measure the Rust SDK first** (`aws-sdk-elasticloadbalancingv2`). Done: 22 s and 1 GB on this Mac, so it needs no special profile.
@@ -105,9 +109,11 @@ New error codes: `LOAD_BALANCER_NOT_FOUND`, `TARGET_GROUP_NOT_FOUND`, `LISTENER_
 - **Target groups:** create, edit the health check, register running instances or IP addresses, deregister, delete (disabled while a rule uses it).
 - **Parity:** 662 steps. The VPC delete protection is tested for good: with the protection removed on purpose, three of them fail.
 
-## To measure while building
-- Reordering all rules in one call, and how many rules and conditions are accepted.
-- Deleting a load balancer with an instance target, and the target group's state after it.
+## Built (M3)
+- **Rules on the load balancer page:** add (conditions, action, optional priority), edit, delete, and move up and down. The new order counts at once.
+- **Conditions:** path, host, HTTP header, method, query string and source IP, with several values each.
+- Checked against the **real listener**: every rule written in the browser test is called, before and after each reorder and edit.
+- **Parity:** 754 steps.
 
 ## Decision left to the user: reaching listeners from the Mac
 Publishing a small port range (`EMULATOR_LISTENER_PORT_RANGE`, off by default, for example `ELB_PORTS=9400-9409 make emulator-restart`) would allow a "Send a request" panel that shows the real answer. It means **one emulator restart, which loses all data**. It is not part of this epic unless asked for, and nothing above depends on it.
