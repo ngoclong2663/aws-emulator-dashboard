@@ -86,6 +86,12 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
     case "MissingParameter":
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
+    case "ParameterNotFound":
+      return new ApiError(404, "PARAMETER_NOT_FOUND", "The parameter does not exist");
+    case "ParameterVersionNotFound":
+      return new ApiError(404, "PARAMETER_VERSION_NOT_FOUND", "The parameter has no such version or label");
+    case "ParameterAlreadyExists":
+      return new ApiError(409, "PARAMETER_ALREADY_EXISTS", "A parameter with this name already exists");
     case "NoSuchEntity":
     case "NoSuchEntityException":
       return new ApiError(404, "IAM_NOT_FOUND", message);
@@ -117,6 +123,9 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       }
       if (/item size has exceeded/i.test(message)) {
         return new ApiError(400, "ITEM_TOO_LARGE", "An item can be at most 400 KB");
+      }
+      if (/support a maximum parameter value of/i.test(message)) {
+        return new ApiError(400, "PARAMETER_TOO_LARGE", "A value can be at most 4 KB (Standard tier) or 8 KB (Advanced tier)");
       }
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
   }

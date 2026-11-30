@@ -6,7 +6,9 @@ import { Agent } from "node:https";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { IAMClient } from "@aws-sdk/client-iam";
 import { S3Client } from "@aws-sdk/client-s3";
+import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { SQSClient } from "@aws-sdk/client-sqs";
+import { SSMClient } from "@aws-sdk/client-ssm";
 import { STSClient } from "@aws-sdk/client-sts";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 
@@ -22,11 +24,13 @@ type TClients = {
   dynamodb: DynamoDBClient;
   iam: IAMClient;
   sqs: SQSClient;
+  ssm: SSMClient;
+  secrets: SecretsManagerClient;
   ca: Buffer;
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 4;
+const CLIENTS_VERSION = 5;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -93,7 +97,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -105,6 +109,8 @@ export async function getClients(): Promise<TClients> {
     // IAM is global: always signed for us-east-1.
     iam: new IAMClient({ ...base, region: "us-east-1" }),
     sqs: new SQSClient(base),
+    ssm: new SSMClient(base),
+    secrets: new SecretsManagerClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

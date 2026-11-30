@@ -2,8 +2,10 @@ use axum::extract::FromRef;
 use dynamodb::DynamoDbState;
 use iam::IamState;
 use s3::S3State;
+use secrets::SecretsState;
 use shared::aws::AwsClients;
 use sqs::SqsState;
+use ssm::SsmState;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -12,6 +14,8 @@ pub struct AppState {
     pub dynamodb: DynamoDbState,
     pub iam: IamState,
     pub sqs: SqsState,
+    pub ssm: SsmState,
+    pub secrets: SecretsState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -35,5 +39,17 @@ impl FromRef<AppState> for IamState {
 impl FromRef<AppState> for SqsState {
     fn from_ref(app: &AppState) -> Self {
         app.sqs.clone()
+    }
+}
+
+impl FromRef<AppState> for SsmState {
+    fn from_ref(app: &AppState) -> Self {
+        app.ssm.clone()
+    }
+}
+
+impl FromRef<AppState> for SecretsState {
+    fn from_ref(app: &AppState) -> Self {
+        app.secrets.clone()
     }
 }

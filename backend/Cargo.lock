@@ -33,9 +33,11 @@ dependencies = [
  "figment",
  "iam",
  "s3",
+ "secrets",
  "serde",
  "shared",
  "sqs",
+ "ssm",
  "tokio",
  "tower",
  "tower-http 0.7.1",
@@ -265,10 +267,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-secretsmanager"
+version = "1.130.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c853bdc5488c19fbb6ee9de8c22d203b9deb9fdd6f36b6759c3e79aae151a43"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-sqs"
 version = "1.123.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "96cd4bf1c8592987accb4e66e6078c382fead13e59ab199a54a0b3e59d96d45e"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-ssm"
+version = "1.140.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b21055c95b64ad48792307e579637329ba1217bc392255118c9444b2b8846e47"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -2632,6 +2680,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "secrets"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-secretsmanager",
+ "aws-smithy-types",
+ "axum",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tracing",
+ "validator",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2788,7 +2852,9 @@ dependencies = [
  "aws-sdk-dynamodb",
  "aws-sdk-iam",
  "aws-sdk-s3",
+ "aws-sdk-secretsmanager",
  "aws-sdk-sqs",
+ "aws-sdk-ssm",
  "aws-sdk-sts",
  "aws-smithy-http-client",
  "aws-smithy-runtime-api",
@@ -2912,6 +2978,21 @@ dependencies = [
  "shared",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
+ "validator",
+]
+
+[[package]]
+name = "ssm"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-ssm",
+ "axum",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
  "tracing",
  "validator",
 ]

@@ -24,3 +24,5 @@ tracing-subscriber = { workspace = true }
 dynamodb = { workspace = true }
 iam = { workspace = true }
 sqs = { workspace = true }
+ssm = { workspace = true }
+secrets = { workspace = true }

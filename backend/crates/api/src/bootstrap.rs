@@ -5,8 +5,10 @@ use std::sync::Arc;
 use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
 use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
 use s3::{S3State, S3UseCases, adapters::AwsS3Store};
+use secrets::{SecretsState, SecretsUseCases, adapters::AwsSecretStore};
 use shared::aws::AwsClients;
 use sqs::{SqsState, SqsUseCases, adapters::AwsQueueStore};
+use ssm::{SsmState, SsmUseCases, adapters::AwsParameterStore};
 
 use crate::{config::AppConfig, state::AppState};
 
@@ -18,6 +20,8 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let table_store = Arc::new(AwsTableStore::new(aws.clone()));
     let identity_store = Arc::new(AwsIdentityStore::new(aws.clone()));
     let queue_store = Arc::new(AwsQueueStore::new(aws.clone()));
+    let parameter_store = Arc::new(AwsParameterStore::new(aws.clone()));
+    let secret_store = Arc::new(AwsSecretStore::new(aws.clone()));
 
     AppState {
         s3: S3State {
@@ -31,6 +35,12 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         sqs: SqsState {
             use_cases: SqsUseCases::new(queue_store),
+        },
+        ssm: SsmState {
+            use_cases: SsmUseCases::new(parameter_store),
+        },
+        secrets: SecretsState {
+            use_cases: SecretsUseCases::new(secret_store),
         },
         aws,
     }

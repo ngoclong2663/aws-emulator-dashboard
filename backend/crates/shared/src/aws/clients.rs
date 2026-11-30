@@ -21,6 +21,8 @@ pub struct Clients {
     pub iam: aws_sdk_iam::Client,
     pub sts: aws_sdk_sts::Client,
     pub sqs: aws_sdk_sqs::Client,
+    pub ssm: aws_sdk_ssm::Client,
+    pub secrets: aws_sdk_secretsmanager::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -131,6 +133,8 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         iam: aws_sdk_iam::Client::from_conf(iam),
         sts: aws_sdk_sts::Client::new(&config),
         sqs: aws_sdk_sqs::Client::new(&config),
+        ssm: aws_sdk_ssm::Client::new(&config),
+        secrets: aws_sdk_secretsmanager::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

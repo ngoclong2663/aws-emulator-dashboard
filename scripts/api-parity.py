@@ -1,6 +1,8 @@
 """API parity check: runs one scenario against the Next.js and Rust APIs and compares them.
 
 Both APIs must give the same HTTP status, error code and JSON shape (keys and value types) for every step.
+Steps marked exact=True must also return the same values; steps with expect= must have that status, so the
+two APIs can't agree on a wrong answer.
 Each API gets its own resource names, so the runs don't interfere.
 
 Usage: make parity   (needs the console on :3000 and the Rust API on :8080, for example `make web-rust`)
@@ -64,9 +66,9 @@ def shape(value):
 def scenario(base, sfx):
     steps = []
 
-    def step(label, method, path, body=None, form=None):
+    def step(label, method, path, body=None, form=None, exact=False, expect=None):
         status, payload = call(base, method, path, body, form)
-        steps.append((label, status, payload))
+        steps.append((label, status, payload, exact, expect))
         return status, payload
 
     # --- S3
@@ -158,6 +160,96 @@ def scenario(base, sfx):
     step("sqs missing queue", "GET", "/sqs/queues/parity-no-such-queue")
     for name in (q, dlq, fifo):
         step(f"sqs delete {name.split('-')[1]}", "DELETE", f"/sqs/queues/{name}")
+
+    # --- Parameter Store
+    root = f"/parity-{sfx}"
+    url, secure, odd, big = (f"{root}/{n}" for n in ("db-url", "pw", "1st", "big"))
+    one = f"/ssm/parameter?name={url}"
+    step("ssm create", "POST", "/ssm/parameters", {"name": url, "value": "postgres://u:p@h/db", "description": "d", "tags": [{"key": "env", "value": "dev"}]})
+    step("ssm create secure", "POST", "/ssm/parameters", {"name": secure, "type": "SecureString", "value": 'a"b$c`d\\e\nf é'})
+    step("ssm create odd name", "POST", "/ssm/parameters", {"name": odd, "type": "StringList", "value": "a,b"})
+    step("ssm create duplicate", "POST", "/ssm/parameters", {"name": url, "value": "x"})
+    step("ssm too large", "POST", "/ssm/parameters", {"name": big, "value": "a" * 4097})
+    step("ssm too large in bytes", "POST", "/ssm/parameters", {"name": big, "value": "\u20ac" * 1366}, expect=400)
+    step("ssm advanced", "POST", "/ssm/parameters", {"name": big, "tier": "Advanced", "value": "a" * 5000})
+    for label, name in (("space", "/a b"), ("no slash", "a/b"), ("trailing", "/a/"), ("reserved", "/aws/x"), ("empty", "")):
+        step(f"ssm bad name {label}", "POST", "/ssm/parameters", {"name": name, "value": "x"})
+    step("ssm empty value", "POST", "/ssm/parameters", {"name": f"{root}/e", "value": ""})
+    step("ssm missing value", "POST", "/ssm/parameters", {"name": f"{root}/e"})
+    step("ssm bad tag", "POST", "/ssm/parameters", {"name": f"{root}/e", "value": "x", "tags": [{"key": "", "value": "x"}]})
+    step("ssm no body", "POST", "/ssm/parameters")
+    step("ssm list path", "GET", f"/ssm/parameters?path={root}")
+    step("ssm list one level", "GET", f"/ssm/parameters?path={root}&recursive=false")
+    step("ssm list all", "GET", "/ssm/parameters")
+    step("ssm list bad path", "GET", "/ssm/parameters?path=x")
+    step("ssm get", "GET", one)
+    step("ssm get without name", "GET", "/ssm/parameter")
+    step("ssm update", "PUT", one, {"value": "v2"})
+    step("ssm update empty", "PUT", one, {"value": ""})
+    step("ssm update missing", "PUT", "/ssm/parameter?name=/parity-none/x", {"value": "x"})
+    step("ssm downgrade tier", "PUT", f"/ssm/parameter?name={big}", {"value": "x", "tier": "Standard"})
+    step("ssm value", "GET", f"/ssm/parameter/value?name={url}")
+    step("ssm value secure hidden", "GET", f"/ssm/parameter/value?name={secure}")
+    step("ssm value secure shown", "GET", f"/ssm/parameter/value?name={secure}&decrypt=true")
+    step("ssm label", "POST", f"/ssm/parameter/labels?name={url}", {"version": 1, "labels": ["stable"]}, exact=True)
+    step("ssm label bad", "POST", f"/ssm/parameter/labels?name={url}", {"version": 1, "labels": ["1bad"]})
+    step("ssm label none", "POST", f"/ssm/parameter/labels?name={url}", {"version": 1, "labels": []})
+    step("ssm label bad version", "POST", f"/ssm/parameter/labels?name={url}", {"version": 99, "labels": ["x"]})
+    step("ssm value by label", "GET", f"/ssm/parameter/value?name={url}&selector=stable")
+    step("ssm value by version", "GET", f"/ssm/parameter/value?name={url}&selector=2")
+    step("ssm value no label", "GET", f"/ssm/parameter/value?name={url}&selector=nope")
+    step("ssm history", "GET", f"/ssm/parameter/history?name={url}")
+    step("ssm history secure", "GET", f"/ssm/parameter/history?name={secure}")
+    step("ssm export json", "GET", f"/ssm/export?path={root}&format=json", exact=True)
+    step("ssm export env", "GET", f"/ssm/export?path={root}", exact=True)
+    step("ssm create collision", "POST", "/ssm/parameters", {"name": f"{root}/db.url", "value": "x"})
+    step("ssm export collision", "GET", f"/ssm/export?path={root}&format=env", exact=True)
+    step("ssm export empty json", "GET", "/ssm/export?path=/parity-none&format=json", exact=True)
+    step("ssm public value", "GET", "/ssm/parameter/value?name=/aws/service/global-infrastructure/regions/us-east-1/longName", exact=True)
+    step("ssm delete one", "DELETE", one)
+    step("ssm delete many", "DELETE", "/ssm/parameters", {"names": [secure, odd, big, f"{root}/db.url", *(f"{root}/none{i}" for i in range(10))]})
+    step("ssm delete none", "DELETE", "/ssm/parameters", {"names": []})
+    for label, method, path in (("get", "GET", ""), ("value", "GET", "/value"), ("history", "GET", "/history"), ("delete", "DELETE", "")):
+        step(f"ssm missing {label}", method, f"/ssm/parameter{path}?name=/parity-none/x", expect=404)
+
+    # --- Secrets Manager
+    s = f"parity-{sfx}/db"
+    sec = f"/secrets/secret?id={s}"
+    val = f"/secrets/secret/value?id={s}"
+    step("sm create", "POST", "/secrets", {"name": s, "description": "d", "value": '{"user":"app"}', "tags": [{"key": "env", "value": "dev"}, {"key": "old", "value": "1"}]})
+    step("sm create duplicate", "POST", "/secrets", {"name": s, "value": "x"})
+    step("sm bad name", "POST", "/secrets", {"name": "a b", "value": "x"})
+    step("sm empty value", "POST", "/secrets", {"name": f"{s}2", "value": ""})
+    step("sm too large", "POST", "/secrets", {"name": f"{s}2", "value": "a" * 65537})
+    step("sm list", "GET", "/secrets")
+    step("sm get", "GET", sec)
+    step("sm get without id", "GET", "/secrets/secret")
+    step("sm update", "PATCH", sec, {"description": "", "tags": [{"key": "env", "value": "test"}]})
+    step("sm get updated", "GET", sec)
+    step("sm value", "GET", val)
+    step("sm value no previous", "GET", f"{val}&stage=AWSPREVIOUS")
+    step("sm put value", "PUT", val, {"value": "two"})
+    step("sm put empty", "PUT", val, {"value": ""})
+    step("sm value previous", "GET", f"{val}&stage=AWSPREVIOUS")
+    step("sm versions", "GET", f"/secrets/secret/versions?id={s}")
+    step("sm random password", "GET", "/secrets/random-password?length=20&excludePunctuation=true")
+    step("sm random too short", "GET", "/secrets/random-password?length=3")
+    step("sm bad window", "DELETE", sec, {"recoveryWindowDays": 3})
+    step("sm delete", "DELETE", sec, {"recoveryWindowDays": 7})
+    step("sm get deleted", "GET", sec, expect=200)
+    step("sm value deleted", "GET", val, expect=409)
+    step("sm put deleted", "PUT", val, {"value": "x"})
+    step("sm update deleted", "PATCH", sec, {"description": "x"})
+    step("sm create over deleted", "POST", "/secrets", {"name": s, "value": "x"})
+    step("sm list deleted", "GET", "/secrets?includeDeleted=true")
+    step("sm restore", "POST", f"/secrets/secret/restore?id={s}")
+    step("sm value restored", "GET", val, expect=200)
+    step("sm force delete", "DELETE", sec, {"force": True})
+    # Measured: for up to about 0.5 s a force-deleted secret is still described as scheduled for deletion.
+    time.sleep(1.5)
+    step("sm force delete missing", "DELETE", sec, {"force": True}, expect=404)
+    for label, method, path, body in (("get", "GET", "", None), ("value", "GET", "/value", None), ("versions", "GET", "/versions", None), ("put", "PUT", "/value", {"value": "x"}), ("update", "PATCH", "", {"description": "x"}), ("restore", "POST", "/restore", None)):
+        step(f"sm missing {label}", method, f"/secrets/secret{path}?id=parity-none/x", body, expect=404)
     return steps
 
 
@@ -165,17 +257,23 @@ def main():
     stamp = str(int(time.time()))[-6:]
     results = {name: scenario(base, f"{name}{stamp}") for name, base in BASES.items()}
     mismatches = 0
-    for (label, s1, p1), (_, s2, p2) in zip(results["next"], results["rust"]):
+    for (label, s1, p1, exact, expect), (_, s2, p2, _, _) in zip(results["next"], results["rust"]):
         same_status = s1 == s2
         same_shape = shape(p1) == shape(p2)
         same_code = (p1 or {}).get("error", {}).get("code") == (p2 or {}).get("error", {}).get("code") if isinstance(p1, dict) and isinstance(p2, dict) else True
-        ok = same_status and same_shape and same_code
+        same_values = not exact or p1 == p2
+        expected = expect is None or s1 == s2 == expect
+        ok = same_status and same_shape and same_code and same_values and expected
         mismatches += not ok
         mark = "OK  " if ok else "DIFF"
         print(f"{mark} {label:32} next={s1} rust={s2}")
         if not ok:
             print("     next:", json.dumps(shape(p1))[:400])
             print("     rust:", json.dumps(shape(p2))[:400])
+            if not expected:
+                print("     expected status:", expect)
+            if not same_values:
+                print("     values:", json.dumps(p1)[:400], "|", json.dumps(p2)[:400])
             if not same_code:
                 print("     codes:", (p1 or {}).get("error"), "|", (p2 or {}).get("error"))
     print(f"\n{len(results['next'])} steps, {mismatches} mismatches")

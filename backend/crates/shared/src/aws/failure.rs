@@ -102,6 +102,17 @@ impl From<AwsFailure> for AppError {
             "UnmodifiableEntity" | "UnmodifiableEntityException" => {
                 AppError::conflict("IAM_UNMODIFIABLE", msg)
             }
+            "ParameterNotFound" => {
+                AppError::not_found("PARAMETER_NOT_FOUND", "The parameter does not exist")
+            }
+            "ParameterVersionNotFound" => AppError::not_found(
+                "PARAMETER_VERSION_NOT_FOUND",
+                "The parameter has no such version or label",
+            ),
+            "ParameterAlreadyExists" => AppError::conflict(
+                "PARAMETER_ALREADY_EXISTS",
+                "A parameter with this name already exists",
+            ),
             "QueueDoesNotExist" | "AWS.SimpleQueueService.NonExistentQueue" => {
                 AppError::not_found("QUEUE_NOT_FOUND", "The queue does not exist")
             }
@@ -146,6 +157,16 @@ impl From<AwsFailure> for AppError {
             }
             "ValidationException" if msg.to_lowercase().contains("item size has exceeded") => {
                 AppError::bad_request("ITEM_TOO_LARGE", "An item can be at most 400 KB")
+            }
+            "ValidationException"
+                if msg
+                    .to_lowercase()
+                    .contains("support a maximum parameter value of") =>
+            {
+                AppError::bad_request(
+                    "PARAMETER_TOO_LARGE",
+                    "A value can be at most 4 KB (Standard tier) or 8 KB (Advanced tier)",
+                )
             }
             "ValidationException" => AppError::bad_request("AWS_VALIDATION_ERROR", msg),
             _ => match f.status {

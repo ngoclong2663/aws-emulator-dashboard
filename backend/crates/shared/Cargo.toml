@@ -23,3 +23,5 @@ aws-sdk-dynamodb = { workspace = true }
 aws-sdk-iam = { workspace = true }
 aws-sdk-sts = { workspace = true }
 aws-sdk-sqs = { workspace = true }
+aws-sdk-ssm = { workspace = true }
+aws-sdk-secretsmanager = { workspace = true }

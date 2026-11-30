@@ -3,9 +3,9 @@
 use axum::{
     Json,
     extract::{FromRequest, FromRequestParts, Query, Request},
-    http::request::Parts,
+    http::{header, request::Parts},
 };
-use serde::de::DeserializeOwned;
+use serde::{Deserialize, de::DeserializeOwned};
 use validator::Validate;
 
 use crate::error::AppError;
@@ -45,5 +45,28 @@ where
             .map_err(|e| AppError::form(e.body_text()))?;
         value.validate().map_err(AppError::from_validation)?;
         Ok(Self(value))
+    }
+}
+
+/// For responses that carry secret values: never stored by the browser or a proxy.
+pub const NO_STORE: [(header::HeaderName, &str); 1] = [(header::CACHE_CONTROL, "no-store")];
+
+/// A `true` / `false` query parameter.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Flag {
+    True,
+    #[default]
+    False,
+}
+
+impl Flag {
+    /// For `#[serde(default = "Flag::yes")]`.
+    pub fn yes() -> Self {
+        Self::True
+    }
+
+    pub fn is_true(self) -> bool {
+        self == Self::True
     }
 }
