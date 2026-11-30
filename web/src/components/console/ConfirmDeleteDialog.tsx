@@ -16,10 +16,13 @@ type ConfirmDeleteDialogProps = {
   confirmText: string;
   pending: boolean;
   onConfirm: () => void;
+  /** The action's name; "Delete" unless it is something else, such as "Terminate". */
+  action?: string;
+  pendingText?: string;
   onOpenChange: (open: boolean) => void;
 };
 
-export function ConfirmDeleteDialog({ open, title, description, confirmText, pending, onConfirm, onOpenChange }: ConfirmDeleteDialogProps) {
+export function ConfirmDeleteDialog({ open, title, description, confirmText, pending, onConfirm, onOpenChange, action = "Delete", pendingText = "Deleting…" }: ConfirmDeleteDialogProps) {
   const [typed, setTyped] = useState("");
   const close = (next: boolean) => {
     if (!next) setTyped("");
@@ -43,7 +46,7 @@ export function ConfirmDeleteDialog({ open, title, description, confirmText, pen
             Cancel
           </ConsoleButton>
           <ConsoleButton variant="primary" disabled={typed !== confirmText || pending} onClick={onConfirm}>
-            {pending ? "Deleting…" : "Delete"}
+            {pending ? pendingText : action}
           </ConsoleButton>
         </DialogFooter>
       </DialogContent>

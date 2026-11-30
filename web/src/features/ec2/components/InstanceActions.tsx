@@ -53,6 +53,8 @@ export function InstanceActions({ instances, onDone }: { instances: TInstance[];
         description={<>Terminates {label} and deletes the volumes set to go with it. There is no undo.</>}
         confirmText={confirm}
         pending={run.isPending}
+        action="Terminate"
+        pendingText="Terminating…"
         onOpenChange={setTerminating}
         onConfirm={() => void act("terminate")}
       />
