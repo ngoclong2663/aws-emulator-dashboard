@@ -1,5 +1,7 @@
 import "server-only";
 
+import { connection } from "next/server";
+
 import { errorResponse } from "./api-error";
 
 type TRouteContext<TParams> = { params: Promise<TParams> };
@@ -12,6 +14,8 @@ export function route<TParams = Record<string, never>>(
   handler: (request: Request, params: TParams) => Promise<Response>,
 ) {
   return async (request: Request, context: TRouteContext<TParams>): Promise<Response> => {
+    // Always per request. Outside the try: prerendering stops here by throwing, and that must not be caught.
+    await connection();
     try {
       return await handler(request, await context.params);
     } catch (err) {
