@@ -6,6 +6,7 @@ use secrets::SecretsState;
 use shared::aws::AwsClients;
 use sqs::SqsState;
 use ssm::SsmState;
+use vpc::VpcState;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -16,6 +17,7 @@ pub struct AppState {
     pub sqs: SqsState,
     pub ssm: SsmState,
     pub secrets: SecretsState,
+    pub vpc: VpcState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -51,5 +53,11 @@ impl FromRef<AppState> for SsmState {
 impl FromRef<AppState> for SecretsState {
     fn from_ref(app: &AppState) -> Self {
         app.secrets.clone()
+    }
+}
+
+impl FromRef<AppState> for VpcState {
+    fn from_ref(app: &AppState) -> Self {
+        app.vpc.clone()
     }
 }

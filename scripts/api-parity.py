@@ -250,6 +250,105 @@ def scenario(base, sfx):
     step("sm force delete missing", "DELETE", sec, {"force": True}, expect=404)
     for label, method, path, body in (("get", "GET", "", None), ("value", "GET", "/value", None), ("versions", "GET", "/versions", None), ("put", "PUT", "/value", {"value": "x"}), ("update", "PATCH", "", {"description": "x"}), ("restore", "POST", "/restore", None)):
         step(f"sm missing {label}", method, f"/secrets/secret{path}?id=parity-none/x", body, expect=404)
+
+    # --- VPC. Runs of the two APIs follow each other, so both can use the same ranges.
+    step("vpc zones", "GET", "/vpc/availability-zones", exact=True, expect=200)
+    step("vpc list", "GET", "/vpc/vpcs", exact=True, expect=200)
+    for label, cidr in (("malformed", "x"), ("octet", "300.0.0.0/16"), ("too big", "10.0.0.0/8"), ("too small", "10.0.0.0/29"), ("empty", "")):
+        step(f"vpc bad cidr {label}", "POST", "/vpc/vpcs", {"cidr": cidr}, expect=400)
+    step("vpc template too small", "POST", "/vpc/vpcs", {"cidr": "10.0.0.0/25", "template": "three-tier"}, expect=400)
+    step("vpc no body", "POST", "/vpc/vpcs", expect=400)
+    _, made = step("vpc create", "POST", "/vpc/vpcs", {"name": "parity", "cidr": "10.66.0.5/16"}, expect=201)
+    v = (made or {}).get("id", "vpc-0")
+    vpc = f"/vpc/vpcs/{v}"
+    step("vpc get", "GET", vpc, expect=200)
+    _, sub = step("vpc subnet", "POST", f"{vpc}/subnets", {"name": "a", "cidr": "10.66.1.0/24", "availabilityZone": "us-east-1b", "autoAssignPublicIp": True}, expect=201)
+    s1 = (sub or {}).get("id", "subnet-0")
+    for label, cidr, code in (("overlap", "10.66.1.0/25", "CIDR_CONFLICT"), ("outside", "10.99.0.0/24", "CIDR_OUT_OF_RANGE"), ("size", "10.66.2.0/29", "VALIDATION_FAILED"), ("missing", None, "VALIDATION_FAILED")):
+        step(f"vpc subnet {label} ({code})", "POST", f"{vpc}/subnets", {"cidr": cidr} if cidr else {}, expect=400)
+    step("vpc subnet bad zone", "POST", f"{vpc}/subnets", {"cidr": "10.66.3.0/24", "availabilityZone": "us-east-1z"}, expect=400)
+    _, gw = step("vpc igw", "POST", f"{vpc}/internet-gateway", {"name": "gw"}, expect=201)
+    igw = (gw or {}).get("id", "igw-0")
+    step("vpc second igw", "POST", f"{vpc}/internet-gateway", {}, expect=409)
+    _, rt = step("vpc route table", "POST", f"{vpc}/route-tables", {"name": "public"}, expect=201)
+    _, rt2 = step("vpc route table 2", "POST", f"{vpc}/route-tables", {}, expect=201)
+    r1, r2 = ((x or {}).get("id", "rtb-0") for x in (rt, rt2))
+    routes = f"/vpc/route-tables/{r1}/routes"
+    step("vpc route", "POST", routes, {"destination": "0.0.0.0/0", "target": igw}, expect=204)
+    step("vpc route to local range", "POST", routes, {"destination": "10.66.0.0/16", "target": igw}, expect=409)
+    step("vpc route bad target", "POST", routes, {"destination": "9.0.0.0/8", "target": "x"}, expect=400)
+    step("vpc route missing target", "POST", routes, {"destination": "9.0.0.0/8", "target": "igw-0123456789abcdef0"}, expect=404)
+    step("vpc route bad destination", "POST", routes, {"destination": "x", "target": igw}, expect=400)
+    step("vpc delete local route", "DELETE", f"{routes}?destination=10.66.0.0/16", expect=400)
+    step("vpc delete missing route", "DELETE", f"{routes}?destination=8.0.0.0/8", expect=404)
+    step("vpc delete route no destination", "DELETE", routes, expect=400)
+    own = f"/vpc/subnets/{s1}/route-table"
+    step("vpc associate", "PUT", own, {"routeTableId": r1}, expect=204)
+    _, public = step("vpc public subnet", "GET", vpc, expect=200)
+    step("vpc replace association", "PUT", own, {"routeTableId": r2}, expect=204)
+    _, isolated = step("vpc isolated subnet", "GET", vpc, expect=200)
+    step("vpc same association", "PUT", own, {"routeTableId": r2}, expect=204)
+    step("vpc delete table in use", "DELETE", f"/vpc/route-tables/{r2}", expect=409)
+    step("vpc association missing field", "PUT", own, {}, expect=400)
+    step("vpc association bad id", "PUT", own, {"routeTableId": "x"}, expect=400)
+    step("vpc back to main", "PUT", own, {"routeTableId": None}, expect=204)
+    _, main = step("vpc on main table", "GET", vpc, expect=200)
+    kinds = [((t or {}).get("subnets") or [{}])[0].get("kind") for t in (public, isolated, main)]
+    steps.append(("vpc kinds public, isolated, isolated", 200 if kinds == ["public", "isolated", "isolated"] else 0, kinds, True, 200))
+    step("vpc delete route", "DELETE", f"{routes}?destination=0.0.0.0/0", expect=204)
+    groups = f"{vpc}/security-groups"
+    _, g1 = step("vpc group", "POST", groups, {"name": "web", "description": "web servers"}, expect=201)
+    _, g2 = step("vpc group 2", "POST", groups, {"name": "app", "description": "app"}, expect=201)
+    web, app = ((x or {}).get("id", "sg-0") for x in (g1, g2))
+    step("vpc group duplicate", "POST", groups, {"name": "web", "description": "x"}, expect=409)
+    for label, name, description in (("no name", "", "x"), ("sg-", "sg-x", "x"), ("no description", "x", ""), ("bad name", "a|b", "x")):
+        step(f"vpc group {label}", "POST", groups, {"name": name, "description": description}, expect=400)
+    rules = f"/vpc/security-groups/{web}/rules"
+    https = {"direction": "inbound", "protocol": "tcp", "fromPort": 443, "toPort": 443, "peer": "0.0.0.0/0", "description": "https"}
+    _, rule = step("vpc rule", "POST", rules, https, expect=201)
+    step("vpc rule duplicate", "POST", rules, https, expect=409)
+    step("vpc rule group peer", "POST", rules, {**https, "peer": app}, expect=201)
+    step("vpc rule crossing", "POST", f"/vpc/security-groups/{app}/rules", {**https, "direction": "outbound", "peer": web}, expect=201)
+    step("vpc rule icmp", "POST", rules, {"direction": "inbound", "protocol": "icmp", "peer": "10.0.0.7/8"}, expect=201)
+    step("vpc rule all", "POST", rules, {"direction": "outbound", "protocol": "all", "peer": "10.0.0.0/8"}, expect=201)
+    for label, patch in (("port", {"toPort": 70000}), ("negative port", {"fromPort": -1}), ("order", {"fromPort": 500}), ("peer", {"peer": "anyone"}), ("cidr", {"peer": "10.0.0.300/8"})):
+        step(f"vpc rule bad {label}", "POST", rules, {**https, **patch}, expect=400)
+    step("vpc rule no ports", "POST", rules, {"direction": "inbound", "protocol": "udp", "peer": "0.0.0.0/0"}, expect=400)
+    step("vpc rule unknown group", "POST", rules, {**https, "peer": "sg-0123456789abcdef0"}, expect=404)
+    step("vpc with everything", "GET", vpc, expect=200)
+    one = f"{rules}/{(rule or {}).get('id', 'sgr-0')}"
+    step("vpc delete rule no direction", "DELETE", one, expect=400)
+    step("vpc delete rule", "DELETE", f"{one}?direction=inbound", expect=204)
+    step("vpc delete rule again", "DELETE", f"{one}?direction=inbound", expect=404)
+    step("vpc delete referenced group", "DELETE", f"/vpc/security-groups/{app}", expect=409)
+    default = next((g["id"] for g in (main or {}).get("securityGroups", []) if g["isDefault"]), "sg-0")
+    step("vpc delete default group", "DELETE", f"/vpc/security-groups/{default}", expect=409)
+    for label, method, path in (("vpc", "GET", "/vpc/vpcs/x"), ("subnet", "DELETE", "/vpc/subnets/x"), ("table", "DELETE", "/vpc/route-tables/x"), ("group", "DELETE", "/vpc/security-groups/x")):
+        step(f"vpc bad id {label}", method, path, expect=400)
+    for label, method, path in (("vpc", "GET", "/vpc/vpcs/vpc-0123456789abcdef0"), ("delete", "POST", "/vpc/vpcs/vpc-0123456789abcdef0/delete-next"), ("subnet", "DELETE", "/vpc/subnets/subnet-0123456789abcdef0"), ("table", "DELETE", "/vpc/route-tables/rtb-0123456789abcdef0"), ("group", "DELETE", "/vpc/security-groups/sg-0123456789abcdef0")):
+        step(f"vpc missing {label}", method, path, expect=404)
+
+    def teardown(label, vpc_id):
+        for i in range(12):
+            status, out = step(f"vpc delete {label} {i}", "POST", f"/vpc/vpcs/{vpc_id}/delete-next", expect=200)
+            if status != 200 or out.get("done"):
+                break
+
+    teardown("simple", v)
+    step("vpc gone", "GET", vpc, expect=404)
+    _, made = step("vpc three-tier", "POST", "/vpc/vpcs", {"name": "parity3", "cidr": "10.67.0.0/16", "template": "three-tier"}, expect=201)
+    v3 = (made or {}).get("id", "vpc-0")
+    _, t3 = step("vpc three-tier topology", "GET", f"/vpc/vpcs/{v3}", expect=200)
+    # IDs differ between runs; names, ranges, zones and kinds must not.
+    rows = sorted([s["name"], s["cidr"], s["availabilityZone"], s["kind"], s["autoAssignPublicIp"]] for s in (t3 or {}).get("subnets", []))
+    steps.append(("vpc three-tier layout", 200 if len(rows) == 6 else 0, rows, True, 200))
+    teardown("three-tier", v3)
+    vpcs = (step("vpc list after", "GET", "/vpc/vpcs", exact=True, expect=200)[1] or {}).get("vpcs", [])
+    # The default VPC, and any VPC with instances, must be refused before anything is deleted.
+    fixed = next((x["id"] for x in vpcs if x["isDefault"]), "vpc-0")
+    before = call(base, "GET", f"/vpc/vpcs/{fixed}")
+    step("vpc delete default refused", "POST", f"/vpc/vpcs/{fixed}/delete-next", exact=True, expect=409)
+    steps.append(("vpc default untouched", 200 if call(base, "GET", f"/vpc/vpcs/{fixed}") == before else 0, None, True, 200))
     return steps
 
 

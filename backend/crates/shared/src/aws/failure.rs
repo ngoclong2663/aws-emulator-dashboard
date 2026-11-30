@@ -102,6 +102,36 @@ impl From<AwsFailure> for AppError {
             "UnmodifiableEntity" | "UnmodifiableEntityException" => {
                 AppError::conflict("IAM_UNMODIFIABLE", msg)
             }
+            // EC2 (VPC)
+            "InvalidVpcID.NotFound" => {
+                AppError::not_found("VPC_NOT_FOUND", "The VPC does not exist")
+            }
+            "InvalidSubnet.Conflict" => {
+                AppError::bad_request("CIDR_CONFLICT", "This range overlaps another subnet")
+                    .with_details(json!({ "fields": { "cidr": ["Overlaps another subnet"] } }))
+            }
+            "InvalidSubnet.Range" | "InvalidVpc.Range" => AppError::bad_request(
+                "CIDR_OUT_OF_RANGE",
+                "This range isn't inside the VPC, or its size isn't allowed",
+            )
+            .with_details(
+                json!({ "fields": { "cidr": ["Not inside the VPC, or not an allowed size"] } }),
+            ),
+            "DependencyViolation" => AppError::conflict("DEPENDENCY_VIOLATION", msg),
+            "CannotDelete" => AppError::conflict("CANNOT_DELETE", msg),
+            "InvalidGroup.Duplicate" => AppError::conflict(
+                "SECURITY_GROUP_ALREADY_EXISTS",
+                "A security group with this name already exists in the VPC",
+            ),
+            "InvalidPermission.Duplicate" => AppError::conflict(
+                "RULE_ALREADY_EXISTS",
+                "The security group already has this rule",
+            ),
+            "RouteAlreadyExists" => AppError::conflict(
+                "ROUTE_ALREADY_EXISTS",
+                "The route table already has a route to this destination",
+            ),
+            "Resource.AlreadyAssociated" => AppError::conflict("ALREADY_ASSOCIATED", msg),
             "ParameterNotFound" => {
                 AppError::not_found("PARAMETER_NOT_FOUND", "The parameter does not exist")
             }
@@ -169,6 +199,10 @@ impl From<AwsFailure> for AppError {
                 )
             }
             "ValidationException" => AppError::bad_request("AWS_VALIDATION_ERROR", msg),
+            // EC2 names every missing resource its own way: InvalidRouteTableID.NotFound, InvalidGroup.NotFound...
+            other if other.starts_with("Invalid") && other.ends_with(".NotFound") => {
+                AppError::not_found("VPC_RESOURCE_NOT_FOUND", msg)
+            }
             _ => match f.status {
                 Some(413) => AppError::new(
                     StatusCode::PAYLOAD_TOO_LARGE,

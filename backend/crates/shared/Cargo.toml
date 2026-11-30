@@ -25,3 +25,4 @@ aws-sdk-sts = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 aws-sdk-ssm = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
+aws-sdk-ec2 = { workspace = true }

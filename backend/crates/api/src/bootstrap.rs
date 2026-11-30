@@ -9,6 +9,7 @@ use secrets::{SecretsState, SecretsUseCases, adapters::AwsSecretStore};
 use shared::aws::AwsClients;
 use sqs::{SqsState, SqsUseCases, adapters::AwsQueueStore};
 use ssm::{SsmState, SsmUseCases, adapters::AwsParameterStore};
+use vpc::{VpcState, VpcUseCases, adapters::AwsNetworkStore};
 
 use crate::{config::AppConfig, state::AppState};
 
@@ -21,6 +22,7 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let identity_store = Arc::new(AwsIdentityStore::new(aws.clone()));
     let queue_store = Arc::new(AwsQueueStore::new(aws.clone()));
     let parameter_store = Arc::new(AwsParameterStore::new(aws.clone()));
+    let network_store = Arc::new(AwsNetworkStore::new(aws.clone()));
     let secret_store = Arc::new(AwsSecretStore::new(aws.clone()));
 
     AppState {
@@ -41,6 +43,9 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         secrets: SecretsState {
             use_cases: SecretsUseCases::new(secret_store),
+        },
+        vpc: VpcState {
+            use_cases: VpcUseCases::new(network_store),
         },
         aws,
     }

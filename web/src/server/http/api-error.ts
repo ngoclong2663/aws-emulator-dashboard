@@ -86,6 +86,28 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
     case "MissingParameter":
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
+    // EC2 (VPC)
+    case "InvalidVpcID.NotFound":
+      return new ApiError(404, "VPC_NOT_FOUND", "The VPC does not exist");
+    case "InvalidSubnet.Conflict":
+      return new ApiError(400, "CIDR_CONFLICT", "This range overlaps another subnet", { fields: { cidr: ["Overlaps another subnet"] } });
+    case "InvalidSubnet.Range":
+    case "InvalidVpc.Range":
+      return new ApiError(400, "CIDR_OUT_OF_RANGE", "This range isn't inside the VPC, or its size isn't allowed", {
+        fields: { cidr: ["Not inside the VPC, or not an allowed size"] },
+      });
+    case "DependencyViolation":
+      return new ApiError(409, "DEPENDENCY_VIOLATION", message);
+    case "CannotDelete":
+      return new ApiError(409, "CANNOT_DELETE", message);
+    case "InvalidGroup.Duplicate":
+      return new ApiError(409, "SECURITY_GROUP_ALREADY_EXISTS", "A security group with this name already exists in the VPC");
+    case "InvalidPermission.Duplicate":
+      return new ApiError(409, "RULE_ALREADY_EXISTS", "The security group already has this rule");
+    case "RouteAlreadyExists":
+      return new ApiError(409, "ROUTE_ALREADY_EXISTS", "The route table already has a route to this destination");
+    case "Resource.AlreadyAssociated":
+      return new ApiError(409, "ALREADY_ASSOCIATED", message);
     case "ParameterNotFound":
       return new ApiError(404, "PARAMETER_NOT_FOUND", "The parameter does not exist");
     case "ParameterVersionNotFound":
@@ -130,6 +152,10 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
   }
 
+  // EC2 names every missing resource its own way: InvalidRouteTableID.NotFound, InvalidGroup.NotFound...
+  if (/^Invalid\w+\.NotFound$/.test(name)) {
+    return new ApiError(404, "VPC_RESOURCE_NOT_FOUND", message);
+  }
   if (status === 413) {
     return new ApiError(413, "PAYLOAD_TOO_LARGE", "The emulator accepts at most 16 MiB per request");
   }

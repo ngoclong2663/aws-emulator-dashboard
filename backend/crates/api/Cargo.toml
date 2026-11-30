@@ -26,3 +26,4 @@ iam = { workspace = true }
 sqs = { workspace = true }
 ssm = { workspace = true }
 secrets = { workspace = true }
+vpc = { workspace = true }

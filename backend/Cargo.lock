@@ -44,6 +44,7 @@ dependencies = [
  "tower_governor",
  "tracing",
  "tracing-subscriber",
+ "vpc",
 ]
 
 [[package]]
@@ -202,6 +203,32 @@ dependencies = [
  "regex-lite",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "aws-sdk-ec2"
+version = "1.285.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b72eb6f58421be23a3f5c43cc8c33017cd018e84cf84b3f82e24ccc0ceb1948"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-query",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-smithy-xml",
+ "aws-types",
+ "fastrand",
+ "http 1.5.0",
+ "regex-lite",
+ "tracing",
 ]
 
 [[package]]
@@ -2850,6 +2877,7 @@ dependencies = [
  "aws-config",
  "aws-credential-types",
  "aws-sdk-dynamodb",
+ "aws-sdk-ec2",
  "aws-sdk-iam",
  "aws-sdk-s3",
  "aws-sdk-secretsmanager",
@@ -3520,6 +3548,22 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vpc"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-ec2",
+ "axum",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "validator",
+]
 
 [[package]]
 name = "vsimd"

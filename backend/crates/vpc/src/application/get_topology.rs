@@ -1,0 +1,76 @@
+use super::{VpcUseCases, check_id};
+use crate::{
+    domain::{Subnet, Topology, rules},
+    error::VpcError,
+};
+
+impl VpcUseCases {
+    /// Everything in the VPC. Deleted NAT gateways and terminated instances are left out.
+    #[tracing::instrument(skip(self))]
+    pub async fn get_topology(&self, id: &str) -> Result<Topology, VpcError> {
+        check_id("id", "vpc", id)?;
+        let vpc = self.store.vpc(id).await?;
+        let (
+            raw_subnets,
+            mut route_tables,
+            mut internet_gateways,
+            mut nat_gateways,
+            mut endpoints,
+            mut security_groups,
+            mut network_acls,
+            mut instances,
+        ) = tokio::try_join!(
+            self.store.subnets(Some(id)),
+            self.store.route_tables(id),
+            self.store.internet_gateways(id),
+            self.store.nat_gateways(id),
+            self.store.endpoints(id),
+            self.store.security_groups(id),
+            self.store.network_acls(id),
+            self.store.instances(id),
+        )?;
+
+        let main = route_tables.iter().find(|t| t.main);
+        let mut subnets: Vec<Subnet> = raw_subnets
+            .into_iter()
+            .map(|s| {
+                let explicit = route_tables.iter().find(|t| t.subnet_ids.contains(&s.id));
+                let table = explicit.or(main);
+                Subnet {
+                    kind: rules::subnet_kind(table),
+                    route_table_id: table.map(|t| t.id.clone()),
+                    explicit_route_table: explicit.is_some(),
+                    id: s.id,
+                    name: s.name,
+                    cidr: s.cidr,
+                    availability_zone: s.availability_zone,
+                    available_ips: s.available_ips,
+                    auto_assign_public_ip: s.auto_assign_public_ip,
+                }
+            })
+            .collect();
+
+        subnets.sort_by(|a, b| a.id.cmp(&b.id));
+        route_tables.sort_by(|a, b| a.id.cmp(&b.id));
+        internet_gateways.sort_by(|a, b| a.id.cmp(&b.id));
+        nat_gateways.sort_by(|a, b| a.id.cmp(&b.id));
+        endpoints.sort_by(|a, b| a.id.cmp(&b.id));
+        security_groups.sort_by(|a, b| a.id.cmp(&b.id));
+        for group in &mut security_groups {
+            group.rules.sort_by(|a, b| a.id.cmp(&b.id));
+        }
+        network_acls.sort_by(|a, b| a.id.cmp(&b.id));
+        instances.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(Topology {
+            vpc,
+            subnets,
+            route_tables,
+            internet_gateways,
+            nat_gateways,
+            endpoints,
+            security_groups,
+            network_acls,
+            instances,
+        })
+    }
+}

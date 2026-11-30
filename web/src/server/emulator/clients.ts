@@ -4,6 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { Agent } from "node:https";
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { EC2Client } from "@aws-sdk/client-ec2";
 import { IAMClient } from "@aws-sdk/client-iam";
 import { S3Client } from "@aws-sdk/client-s3";
 import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
@@ -26,11 +27,12 @@ type TClients = {
   sqs: SQSClient;
   ssm: SSMClient;
   secrets: SecretsManagerClient;
+  ec2: EC2Client;
   ca: Buffer;
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 5;
+const CLIENTS_VERSION = 6;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -97,7 +99,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -111,6 +113,7 @@ export async function getClients(): Promise<TClients> {
     sqs: new SQSClient(base),
     ssm: new SSMClient(base),
     secrets: new SecretsManagerClient(base),
+    ec2: new EC2Client(base),
   };
   store.__emulatorClients = clients;
   return clients;

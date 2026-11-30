@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam", "crates/sqs", "crates/ssm", "crates/secrets"]
+members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam", "crates/sqs", "crates/ssm", "crates/secrets", "crates/vpc"]
 
 [workspace.package]
 edition = "2024"
@@ -46,6 +46,7 @@ aws-sdk-sts = "1"
 aws-sdk-sqs = "1"
 aws-sdk-ssm = "1"
 aws-sdk-secretsmanager = "1"
+aws-sdk-ec2 = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Workspace crates
@@ -56,6 +57,7 @@ iam = { path = "crates/iam" }
 sqs = { path = "crates/sqs" }
 ssm = { path = "crates/ssm" }
 secrets = { path = "crates/secrets" }
+vpc = { path = "crates/vpc" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.
@@ -63,3 +65,8 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 1
+
+# By far the largest SDK: unoptimized and without debug info, it needs much less memory to compile.
+[profile.dev.package.aws-sdk-ec2]
+opt-level = 0
+debug = false
