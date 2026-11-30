@@ -1,0 +1,23 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { fetchTopology, fetchVpcs, fetchZones } from "../api/vpc-api";
+import { vpcKeys } from "../query-keys";
+import type { TTopology } from "../types";
+
+/** A NAT gateway takes a few seconds to appear or go, so the page polls until it settles. */
+const isSettling = (t: TTopology | undefined) => t?.natGateways.some((n) => n.state === "pending" || n.state === "deleting") ?? false;
+
+export const useVpcs = () => useQuery({ queryKey: vpcKeys.list(), queryFn: fetchVpcs });
+export const useZones = () => useQuery({ queryKey: vpcKeys.zones(), queryFn: fetchZones, staleTime: Infinity });
+export const useTopology = (id: string) =>
+  useQuery({
+    queryKey: vpcKeys.topology(id),
+    queryFn: () => fetchTopology(id),
+    refetchInterval: (query) => (isSettling(query.state.data) ? 2_000 : false),
+  });
+
+/** Any change to a VPC can change its topology (and so every tab), so everything is refreshed. */
+export function useVpcMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn, onSuccess: () => queryClient.invalidateQueries({ queryKey: vpcKeys.all }) });
+}

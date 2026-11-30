@@ -1,0 +1,119 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+
+import { ConsoleAlert } from "@/components/console/ConsoleAlert";
+import { ConsoleButton } from "@/components/console/ConsoleButton";
+import { StatusIndicator } from "@/components/console/StatusIndicator";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { pluralize } from "@/lib/format";
+
+import { useDeleteVpc } from "../hooks/use-delete-vpc";
+import { useTopology } from "../hooks/use-vpc";
+import type { TTopology } from "../types";
+
+function contents(t: TTopology): string[] {
+  const addresses = t.natGateways.filter((n) => n.publicIp).length;
+  return [
+    [t.endpoints.length, "endpoint"],
+    [t.natGateways.length, "NAT gateway"],
+    [addresses, "Elastic IP"],
+    [t.routeTables.filter((r) => !r.main).length, "route table"],
+    [t.securityGroups.filter((g) => !g.isDefault).length, "security group"],
+    [t.internetGateways.length, "internet gateway"],
+    [t.subnets.length, "subnet"],
+    [t.networkAcls.filter((a) => !a.isDefault).length, "network ACL"],
+  ].flatMap(([count, noun]) => (count ? [pluralize(count as number, noun as string)] : []));
+}
+
+/** Mounted only while open. Shows what goes, then each layer as it is deleted. */
+export function DeleteVpcDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const router = useRouter();
+  const query = useTopology(id);
+  const { run, running, deleted, error } = useDeleteVpc(id);
+  const [typed, setTyped] = useState("");
+  // What the VPC held when the dialog opened: it shrinks while deleting.
+  const t = query.data;
+  const blocked = t ? (t.vpc.isDefault ? "The default VPC can't be deleted here." : t.instances.length ? `Terminate its instances first: ${t.instances.map((i) => i.name ?? i.id).join(", ")}.` : null) : null;
+  const started = running || deleted.length > 0;
+
+  const submit = async () => {
+    if (!(await run())) return;
+    toast.success(`Deleted VPC ${id}`);
+    onClose();
+    router.push("/vpc");
+  };
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && !running && onClose()}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+        <form
+          className="flex min-w-0 flex-col gap-5"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (typed === id && !blocked && !running) void submit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold">Delete VPC</DialogTitle>
+            <DialogDescription>
+              Deletes <span className="font-mono">{id}</span>
+              {t?.vpc.name ? ` (${t.vpc.name})` : ""} and everything in it. There is no undo.
+            </DialogDescription>
+          </DialogHeader>
+          {!started && !t && !query.isError ? <Skeleton className="h-16 w-full" /> : null}
+          {blocked ? <ConsoleAlert type="warning" title="This VPC can't be deleted">{blocked}</ConsoleAlert> : null}
+          {!started && t && !blocked ? (
+            <p>{contents(t).length ? `It holds ${contents(t).join(", ")}.` : "It holds nothing else."}</p>
+          ) : null}
+          {started ? (
+            <ul aria-live="polite" className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+              {deleted.map((d) => (
+                <li key={d.id}>
+                  <StatusIndicator type="success">
+                    {d.kind} <span className="font-mono text-[13px]">{d.id}</span>
+                  </StatusIndicator>
+                </li>
+              ))}
+              {running ? (
+                <li>
+                  <StatusIndicator type="pending">Deleting…</StatusIndicator>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+          {error ? (
+            <ConsoleAlert type="error" title="Stopped">
+              {error}
+              {deleted.length ? " What was deleted stays deleted; try again to continue." : ""}
+            </ConsoleAlert>
+          ) : null}
+          {!blocked && !running ? (
+            <Field>
+              <FieldLabel htmlFor="confirm-vpc">
+                To confirm, enter <span className="font-mono">{id}</span>
+              </FieldLabel>
+              <Input id="confirm-vpc" autoComplete="off" spellCheck={false} value={typed} placeholder={id} onChange={(e) => setTyped(e.target.value)} />
+            </Field>
+          ) : null}
+          <DialogFooter className="bg-transparent">
+            <ConsoleButton type="button" variant="link" disabled={running} onClick={onClose}>
+              {blocked ? "Close" : "Cancel"}
+            </ConsoleButton>
+            {blocked ? null : (
+              <ConsoleButton type="submit" variant="primary" disabled={typed !== id || running || !t}>
+                {running ? "Deleting…" : "Delete"}
+              </ConsoleButton>
+            )}
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

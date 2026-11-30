@@ -15,6 +15,7 @@ const NAV: TNavSection[] = [
   { service: "Amazon S3", links: [{ label: "Buckets", href: "/s3" }] },
   { service: "Amazon DynamoDB", links: [{ label: "Tables", href: "/dynamodb" }] },
   { service: "Amazon SQS", links: [{ label: "Queues", href: "/sqs" }] },
+  { service: "VPC", links: [{ label: "Your VPCs", href: "/vpc" }] },
   {
     service: "Configuration",
     links: [
