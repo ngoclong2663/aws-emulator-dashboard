@@ -1,0 +1,96 @@
+# Epic 10: RDS
+
+| | |
+|---|---|
+| **Status** | Approved (2026-11-30): M0 first, then M1 |
+| **Goal** | A developer who creates databases with Terraform can see them, with their network, snapshots and secrets, and manage their life cycle |
+| **Depends on** | Epic 7 (VPC), Epic 6 (Secrets Manager) |
+| **Background** | [docs/aws-emulator/rds.md](../../docs/aws-emulator/rds.md) |
+
+## Recommendation
+**Build M0 now, M1 if you use RDS in Terraform, and decide about the rest after M1.**
+
+| Milestone | Worth it? | Why |
+|---|---|---|
+| **M0: Protect databases from a VPC delete** | **Yes, whatever is decided about RDS** | Today, in both APIs, "Delete VPC" deletes a VPC under a running database. AWS refuses |
+| **M1: See** | **Yes**, if RDS is in your Terraform | The control plane is faithful (79%), Terraform has no drift, and the database tier completes the VPC map |
+| **M2: Manage** | Probably | Create, stop, start, snapshot and restore work, with data. Terraform covers most of it already |
+| **M3: SQL editor** | **Doubtful** | It works over HTTPS with no restart, but only for Aurora clusters, on an engine that can't run real migrations. A real PostgreSQL container and a database client are better |
+
+## Important limitation
+Every RDS page says so:
+
+> AWS Emulator creates databases that answer simple SQL, but not real migrations: use a PostgreSQL or MySQL container for your app. Databases aren't attached to their network.
+
+## Emulator facts this epic relies on (measured)
+| Fact | Design impact |
+|---|---|
+| A database leaves no network interface, and its VPC can be deleted | M0: the topology lists databases (by their subnet group's VPC) and EFS mount targets as blockers, and `delete-next` refuses before touching anything |
+| The endpoint is inside the container, and the requested port is ignored | Shown with a ready `docker run … psql` command, never as a link. 1.0.828 says `127.0.0.1` where 1.0.635 says `0.0.0.0`: the command uses the port only |
+| `ManageMasterUserPassword` makes a real secret | The create form uses it, and nothing else: **the console never sees or sends a password**. The page links to the secret |
+| Reserved user names, bad database names and missing security groups are accepted | Both APIs check them first |
+| States, pending changes and refusals are correct | Actions are offered by state; pending values are shown next to the current ones |
+| Restoring a snapshot makes a new instance with the data | "Restore" asks for a new identifier |
+| `available` within 2 s | Poll every 2 s while a state is changing |
+| The Data API ignores wrong passwords and answers for stopped clusters | M3 says so, and refuses a stopped cluster itself |
+| One statement per call, at most 65,536 characters | M3 checks it before sending |
+
+## Scope
+**In scope**
+- **M0:** databases and EFS mount targets as VPC blockers, in the delete dialog and in both APIs, with permanent steps in `make parity`.
+- **M1:** Databases (instances and clusters in one list, as on AWS), their pages (configuration, network, pending changes, tags, log, events), snapshots, subnet groups, parameter groups (read only). Databases on the VPC map and in a tab of the VPC page.
+- **M2:** create an instance (PostgreSQL, MySQL, MariaDB; managed password; subnet group and security groups), stop, start, reboot, change class and storage (now or later), deletion protection, snapshots, restore, delete (with or without a final snapshot).
+- **M3 (undecided):** SQL editor for Aurora clusters through the Data API.
+
+**Out of scope**
+- Connecting to a database from the console, importing or exporting data: use a database client.
+- Oracle, SQL Server, proxies, global clusters, blue/green deployments, performance insights.
+- Typing a master password: only managed ones.
+
+## User stories
+- **RDS-0:** Deleting a VPC that holds a database (or an EFS mount target) is refused, with its name, and nothing is touched.
+- **RDS-1:** List databases with engine, state, class, VPC and endpoint; clusters with their instances.
+- **RDS-2:** Open one: configuration, network, pending changes, tags, events, log file; link to its secret, subnets and security groups.
+- **RDS-3:** List snapshots, subnet groups and parameter groups.
+- **RDS-4:** See databases on the VPC map and on the VPC page.
+- **RDS-5:** Create a PostgreSQL, MySQL or MariaDB instance with a managed password.
+- **RDS-6:** Stop, start, reboot; change class or storage, now or in the next window; deletion protection.
+- **RDS-7:** Take, restore and delete snapshots. Delete an instance, with or without a final snapshot.
+- **RDS-8 (undecided):** Run one SQL statement on an Aurora cluster, with results as a table.
+
+## API contract (Next.js and Rust, at parity)
+| Method | Path | AWS operations |
+|---|---|---|
+| GET / POST | `/rds/databases[?vpc=]` | `DescribeDBInstances` + `DescribeDBClusters`; `CreateDBInstance` (managed password) |
+| GET / DELETE | `/rds/instances/:id[?finalSnapshot=]` | `DescribeDBInstances`, `DescribeEvents`, `DescribeDBLogFiles`; `DeleteDBInstance` |
+| PATCH | `/rds/instances/:id` | `ModifyDBInstance` (class, storage, protection; now or later) |
+| POST | `/rds/instances/:id/actions` | `Stop/Start/RebootDBInstance` |
+| GET | `/rds/instances/:id/log?file=` | `DownloadDBLogFilePortion` |
+| GET | `/rds/clusters/:id` | `DescribeDBClusters` |
+| GET / POST / DELETE | `/rds/snapshots[?id=]` | `DescribeDBSnapshots`, `CreateDBSnapshot`, `DeleteDBSnapshot` |
+| POST | `/rds/snapshots/restore` | `RestoreDBInstanceFromDBSnapshot` |
+| GET | `/rds/subnet-groups`, `/rds/parameter-groups[/:name]` | `DescribeDBSubnetGroups`, `DescribeDBParameterGroups`, `DescribeDBParameters` |
+| POST | `/rds/clusters/:id/sql` (M3) | `ExecuteStatement` |
+
+`GET /vpc/vpcs/:id` gains `databases`, and a blocker gains its `kind` (`interface`, `load-balancer`, `database`, `mount-target`).
+
+New error codes: `DATABASE_NOT_FOUND`, `SNAPSHOT_NOT_FOUND` (404); `DATABASE_ALREADY_EXISTS`, `SNAPSHOT_ALREADY_EXISTS`, `INVALID_DATABASE_STATE` (409). `DELETION_PROTECTED` is reused.
+
+## Build plan
+1. **M0 first, on its own.** It needs `aws-sdk-rds` and `aws-sdk-efs` in the Rust VPC crate, and no pages. Measured build cost: RDS 41 s and 2.7 GB of memory (with the `aws-sdk-ec2` profile if needed), EFS 8 s, RDS Data 4 s.
+2. Check the protection by removing it on purpose: the parity steps must fail, as for Epic 9.
+3. M1: both APIs, parity steps with their own VPC, pages under "Amazon RDS" in the side nav (`/rds/databases`, `/rds/snapshots`, `/rds/subnet-groups`, `/rds/parameter-groups`).
+4. Add a small PostgreSQL instance to `infra/terraform-example` (about 80 s longer). Its password is managed, so no secret is written in the file or the state.
+5. M2, then a decision about M3.
+
+## Milestones
+| Milestone | Stories | Done when |
+|---|---|---|
+| M0: Protect | RDS-0 | "Delete VPC" is refused under a database and under a mount target, in both APIs, and parity proves it |
+| M1: See | RDS-1 to RDS-4 | A database made by Terraform shows on its page and on the VPC map |
+| M2: Manage | RDS-5 to RDS-7 | A database can be created, stopped, snapshotted, restored and deleted from the console |
+| M3: SQL (undecided) | RDS-8 | A statement runs on an Aurora cluster and shows its rows |
+
+## Not measured yet
+- SQL on MySQL and MariaDB instances, and the console's command for them.
+- Other services without network interfaces: we tested Lambda, ElastiCache, ECS (protected), RDS and EFS (not). OpenSearch, MSK, MQ and DocumentDB weren't tested.

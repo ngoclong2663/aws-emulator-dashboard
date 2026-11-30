@@ -17,6 +17,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 7 | [VPC Viewer](epic7_vpc_viewer/epic7_vpc_viewer.md) | M1–M3 built | See the network your IaC created: topology, subnet types, routes, security rules |
 | 8 | [EC2 Instances](epic8_ec2_instances/epic8_ec2_instances.md) | M1–M3 built | Instances, launch, key pairs, launch templates; shown inside the VPC topology (no VM runs) |
 | 9 | [Load Balancers](epic9_elb/epic9_elb.md) | M1–M3 built | Load balancers, listeners, rules, target groups and targets; shown in the VPC topology (rules answer, nothing is forwarded) |
+| 10 | [RDS](epic10_rds/epic10_rds.md) | Planned | Databases, snapshots and their network from Terraform; first a fix so that deleting a VPC can't pull the network from under a database |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
@@ -25,7 +26,6 @@ Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console
 
 | Service | Finding |
 |---|---|
-| **RDS** | `CreateDBInstance` (postgres) is `available` in about 2 s with a **real endpoint** (`0.0.0.0:<port>` inside the emulator). It speaks the PostgreSQL wire protocol (psql connects, reports 18.3, checks passwords) but the SQL engine behind it is small: `default now()`, identity columns, `create schema`, functions and `\d` fail, so real migrations and ORMs do too. Instances, snapshots and clusters work as records. **Use a real PostgreSQL container for SQL**; a control-plane viewer could come later. To reach it from the host, start the emulator with `EMULATOR_LISTENER_PORT_RANGE` published |
 | ECS / EKS | Control plane only: ECS containers never run; EKS has no Kubernetes API server |
 
 ## Architecture decisions

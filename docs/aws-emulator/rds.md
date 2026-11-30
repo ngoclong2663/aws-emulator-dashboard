@@ -1,0 +1,79 @@
+# Amazon RDS in AWS Emulator
+
+> Tested against **AWS Emulator 1.0.635** (2026-11-30) in Docker on macOS, with the AWS CLI v2, psql 17 and Terraform (provider 5.x). Lines marked **measured** come from our own probes. The newer 1.0.828 was tested in a separate container: see §5.
+
+## 1. In one minute
+RDS runs relational databases. A **DB instance** is one database server (PostgreSQL, MySQL, MariaDB…). An **Aurora cluster** is a storage volume shared by one writer and up to 15 readers; its instances hold no data of their own.
+
+- A **DB subnet group** says in which subnets (at least two zones) a database may live.
+- **Security groups** say who can connect. **Parameter groups** hold engine settings.
+- **Snapshots** are copies; restoring one makes a **new** instance.
+- The **Data API** (Aurora only) runs SQL over HTTPS instead of a database connection. The password comes from a Secrets Manager secret.
+
+## 2. How the API works
+The control plane uses the query protocol with XML responses, like IAM. Instances are named by an identifier. The Data API is a separate JSON service (`rds-data`).
+
+## 3. What AWS Emulator gives you
+- **Fidelity (1.0.635):** RDS 640 of 815 checks pass (**79%**), Data API 74 of 89 (**83%**).
+- **The control plane is good. A database answers SQL, but the engine behind it is small.**
+
+| Area | Result (measured) |
+|---|---|
+| Engines | PostgreSQL, MySQL, MariaDB, Aurora (both), Oracle and SQL Server are listed and can be created. Only PostgreSQL and the Aurora Data API were tested with SQL |
+| Create | `available` within 1–2 s. Unknown engines, versions and classes, too little storage, short passwords and bad identifiers are refused, as on AWS |
+| Managed password | `ManageMasterUserPassword` makes a real secret (`rds!db-…`) in Secrets Manager |
+| Stop, start, reboot, modify | Correct states and refusals (`InvalidDBInstanceState`). Data is kept, and so is the port. A stopped PostgreSQL refuses connections |
+| Apply now or later | `PendingModifiedValues` works. Storage can't shrink |
+| Deletion protection | Enforced |
+| Snapshots | Manual and automated. **Restoring gives a new instance with the data** |
+| Read replica | Created, and sees the source's data |
+| Logs, events, parameters | One log file; created / stopped / started / restarted events; 23 parameters (AWS has hundreds) |
+| **Endpoint** | **`0.0.0.0:<port>`, inside the emulator container.** The port you ask for is ignored |
+| **Network** | **A database leaves no network interface**, so the emulator lets you delete its subnets, security group and even its VPC. AWS refuses. EFS mount targets have the same gap; Lambda, ElastiCache and ECS don't |
+| Accepted here, refused by AWS | A reserved user name (`postgres`, `admin`), a database name with a space, a security group that doesn't exist |
+| Terraform | `aws_db_instance`, `aws_db_subnet_group` and `aws_db_parameter_group` apply, re-plan with **no changes**, and destroy. The instance takes about 80 s: the provider waits before it checks |
+
+### SQL on a PostgreSQL instance (measured: 16 of 39 statements fail)
+| Works | Fails |
+|---|---|
+| Plain tables, foreign keys, unique indexes, views, `serial` | `default now()` and other function defaults, **identity columns** |
+| `INSERT … RETURNING`, upsert, joins, CTEs, window functions | `CREATE SCHEMA`, `CREATE TYPE … AS ENUM`, `ALTER COLUMN … TYPE` |
+| `jsonb ->>`, numeric, transactions and rollback | Functions, triggers, arrays, `LISTEN`, advisory locks |
+| `information_schema`, passwords (a wrong one is refused) | psql's `\d` and `\dt`, date arithmetic |
+
+So **real migrations and ORMs fail**. `EXPLAIN` shows why: the engine is SQLite-like.
+
+### Data API (Aurora clusters only)
+| Area | Result (measured) |
+|---|---|
+| Works | Statements, typed parameters, transactions, column metadata, JSON results, aurora-postgresql and aurora-mysql. A cluster answers even without an instance |
+| Same SQL limits | As above: `default now()` fails |
+| Limits | One statement per call, at most 65,536 characters. A cluster must have the HTTP endpoint enabled |
+| **Passwords** | **Not checked:** a secret with a wrong password works. A missing secret is refused |
+| **Stopped clusters** | **Still answer.** AWS refuses |
+| Not on instances | Only cluster ARNs are accepted, as on AWS |
+
+## 4. Using it
+```bash
+aws rds create-db-cluster --db-cluster-identifier shop --engine aurora-postgresql \
+  --master-username app --manage-master-user-password --database-name shop --enable-http-endpoint
+CLUSTER=$(aws rds describe-db-clusters --db-cluster-identifier shop --query 'DBClusters[0].DBClusterArn' --output text)
+SECRET=$(aws rds describe-db-clusters --db-cluster-identifier shop --query 'DBClusters[0].MasterUserSecret.SecretArn' --output text)
+aws rds-data execute-statement --resource-arn $CLUSTER --secret-arn $SECRET --database shop --sql 'select 1'
+```
+
+To connect with psql, the port must be published from the container. `EMULATOR_LISTENER_PORT_RANGE=9400-9409` makes databases **and load balancers** take their ports from that range (measured). When it is used up, creating one fails (`InternalFailure … listener port range exhausted`). Setting it means restarting the emulator, which **loses all data**.
+
+## 5. Newer releases
+`Dockerfile` installs the latest LTS package, so an image built today has **1.0.828**, while one built on 2026-11-27 has 1.0.635. For RDS, we found two differences: the endpoint is `127.0.0.1:<port>`, and a missing security group is refused. SQL, the Data API, Terraform and the network gap are the same. Outside RDS, one load balancer target that answered was reported `healthy` (1.0.635: `unhealthy`), though forwarding still returned 502.
+
+## 6. Practical rules
+1. Use it to check **infrastructure code**: Terraform, parameter and subnet groups, snapshots, secrets.
+2. Use a **real PostgreSQL or MySQL container** for your app, its migrations and its tests.
+3. Data API code can be tested, but test passwords and stopped clusters on AWS.
+4. Delete databases before their network. The emulator won't stop you.
+
+## Sources
+- [AWS Emulator repository](https://github.com/aws/aws-emulator) (fidelity scores, `issues/`)
+- [Amazon RDS user guide](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/), [Data API](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/data-api.html)
+- Our probe scripts (AWS CLI v2, psql, Terraform), 2026-11-30
