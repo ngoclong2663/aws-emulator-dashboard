@@ -19,9 +19,13 @@ mod detach_user_policy;
 mod get_policy;
 mod get_role;
 mod get_user;
+mod groups;
+mod inline_policies;
 mod list_policies;
 mod list_roles;
 mod list_users;
+mod policy_versions;
+mod simulate;
 mod update_access_key;
 
 #[derive(Clone)]

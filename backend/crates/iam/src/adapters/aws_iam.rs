@@ -6,8 +6,9 @@ use shared::aws::{AwsClients, aws_failure};
 
 use crate::{
     domain::{
-        AccessKey, AttachedPolicy, InlinePolicy, NewAccessKey, Policy, PolicyEntities, PolicyScope,
-        PolicyVersion, Role, User, rules::pretty_policy,
+        AccessKey, AttachedPolicy, Group, IdentityKind, InlinePolicy, NewAccessKey, Policy,
+        PolicyEntities, PolicyScope, PolicyVersion, Role, SimulationResult, User,
+        rules::pretty_policy,
     },
     error::IamError,
     ports::out::IdentityStore,
@@ -72,6 +73,15 @@ fn to_attached(p: &aws_sdk_iam::types::AttachedPolicy) -> AttachedPolicy {
     AttachedPolicy {
         name: p.policy_name().unwrap_or_default().to_owned(),
         arn: p.policy_arn().unwrap_or_default().to_owned(),
+    }
+}
+
+fn to_group(g: &aws_sdk_iam::types::Group) -> Group {
+    Group {
+        name: g.group_name().to_owned(),
+        arn: g.arn().to_owned(),
+        path: g.path().to_owned(),
+        created_at: iso(g.create_date()),
     }
 }
 
@@ -590,6 +600,7 @@ impl IdentityStore for AwsIdentityStore {
             .map(|v| PolicyVersion {
                 id: v.version_id().unwrap_or_default().to_owned(),
                 is_default: v.is_default_version(),
+                created_at: v.create_date().and_then(iso),
             })
             .collect())
     }
@@ -646,6 +657,253 @@ impl IdentityStore for AwsIdentityStore {
             .await?
             .delete_policy()
             .policy_arn(arn)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn create_policy_version(&self, arn: &str, document: &str) -> Result<String, IamError> {
+        let out = self
+            .iam()
+            .await?
+            .create_policy_version()
+            .policy_arn(arn)
+            .policy_document(document)
+            .set_as_default(true)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(out
+            .policy_version()
+            .and_then(|v| v.version_id())
+            .unwrap_or_default()
+            .to_owned())
+    }
+
+    async fn set_default_version(&self, arn: &str, version_id: &str) -> Result<(), IamError> {
+        self.iam()
+            .await?
+            .set_default_policy_version()
+            .policy_arn(arn)
+            .version_id(version_id)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn simulate(
+        &self,
+        principal_arn: &str,
+        actions: &[String],
+        resources: &[String],
+    ) -> Result<Vec<SimulationResult>, IamError> {
+        let resources = Some(resources.to_vec()).filter(|r| !r.is_empty());
+        let results = self
+            .iam()
+            .await?
+            .simulate_principal_policy()
+            .policy_source_arn(principal_arn)
+            .set_action_names(Some(actions.to_vec()))
+            .set_resource_arns(resources)
+            .into_paginator()
+            .items()
+            .send()
+            .collect::<Result<Vec<_>, _>>()
+            .await
+            .map_err(aws_failure)?;
+        Ok(results
+            .iter()
+            .map(|r| SimulationResult {
+                action: r.eval_action_name().to_owned(),
+                resource: r.eval_resource_name().unwrap_or("*").to_owned(),
+                decision: r.eval_decision().as_str().to_owned(),
+                matched: r
+                    .matched_statements()
+                    .iter()
+                    .filter_map(|m| m.source_policy_id().map(str::to_owned))
+                    .collect(),
+            })
+            .collect())
+    }
+
+    async fn list_groups(&self) -> Result<Vec<Group>, IamError> {
+        let groups = self
+            .iam()
+            .await?
+            .list_groups()
+            .into_paginator()
+            .items()
+            .send()
+            .collect::<Result<Vec<_>, _>>()
+            .await
+            .map_err(aws_failure)?;
+        Ok(groups.iter().map(to_group).collect())
+    }
+
+    async fn get_group(&self, name: &str) -> Result<(Group, Vec<String>), IamError> {
+        let iam = self.iam().await?;
+        let mut members = Vec::new();
+        let mut marker: Option<String> = None;
+        loop {
+            let page = iam
+                .get_group()
+                .group_name(name)
+                .set_marker(marker)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            members.extend(page.users().iter().map(|u| u.user_name().to_owned()));
+            marker = page.marker().map(str::to_owned);
+            if !page.is_truncated() || marker.is_none() {
+                let group = page
+                    .group()
+                    .map(to_group)
+                    .ok_or_else(|| IamError::NotFound(format!("Group {name} does not exist")))?;
+                return Ok((group, members));
+            }
+        }
+    }
+
+    async fn group_attached(&self, name: &str) -> Result<Vec<AttachedPolicy>, IamError> {
+        let items = self
+            .iam()
+            .await?
+            .list_attached_group_policies()
+            .group_name(name)
+            .into_paginator()
+            .items()
+            .send()
+            .collect::<Result<Vec<_>, _>>()
+            .await
+            .map_err(aws_failure)?;
+        Ok(items.iter().map(to_attached).collect())
+    }
+
+    async fn group_inline(&self, name: &str) -> Result<Vec<InlinePolicy>, IamError> {
+        let iam = self.iam().await?;
+        let names = iam
+            .list_group_policies()
+            .group_name(name)
+            .into_paginator()
+            .items()
+            .send()
+            .collect::<Result<Vec<_>, _>>()
+            .await
+            .map_err(aws_failure)?;
+        try_join_all(names.into_iter().map(|policy| {
+            let iam = iam.clone();
+            async move {
+                let out = iam
+                    .get_group_policy()
+                    .group_name(name)
+                    .policy_name(&policy)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+                Ok::<_, IamError>(InlinePolicy {
+                    name: policy,
+                    document: pretty_policy(out.policy_document()),
+                })
+            }
+        }))
+        .await
+    }
+
+    async fn create_group(&self, name: &str, path: &str) -> Result<(), IamError> {
+        self.iam()
+            .await?
+            .create_group()
+            .group_name(name)
+            .path(path)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn delete_group(&self, name: &str) -> Result<(), IamError> {
+        self.iam()
+            .await?
+            .delete_group()
+            .group_name(name)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn add_user_to_group(&self, name: &str, group: &str) -> Result<(), IamError> {
+        self.iam()
+            .await?
+            .add_user_to_group()
+            .user_name(name)
+            .group_name(group)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn attach_group_policy(&self, group: &str, arn: &str) -> Result<(), IamError> {
+        self.iam()
+            .await?
+            .attach_group_policy()
+            .group_name(group)
+            .policy_arn(arn)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn put_inline(
+        &self,
+        kind: IdentityKind,
+        name: &str,
+        policy: &str,
+        document: &str,
+    ) -> Result<(), IamError> {
+        let iam = self.iam().await?;
+        match kind {
+            IdentityKind::User => {
+                iam.put_user_policy()
+                    .user_name(name)
+                    .policy_name(policy)
+                    .policy_document(document)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+            }
+            IdentityKind::Role => {
+                iam.put_role_policy()
+                    .role_name(name)
+                    .policy_name(policy)
+                    .policy_document(document)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+            }
+            IdentityKind::Group => {
+                iam.put_group_policy()
+                    .group_name(name)
+                    .policy_name(policy)
+                    .policy_document(document)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn delete_group_inline(&self, name: &str, policy: &str) -> Result<(), IamError> {
+        self.iam()
+            .await?
+            .delete_group_policy()
+            .group_name(name)
+            .policy_name(policy)
             .send()
             .await
             .map_err(aws_failure)?;

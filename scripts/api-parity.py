@@ -504,6 +504,75 @@ def scenario(base, sfx):
     for label, method, path, body in (("ttl", "GET", "/ttl", None), ("stream", "PUT", "/stream", {"viewType": None}), ("protect", "PUT", "/protection", {"enabled": True}), ("index", "POST", "/indexes", index)):
         step(f"dds missing table {label}", method, f"/dynamodb/tables/parity_no_table{path}", body, expect=404)
     step("dds drop", "DELETE", tbl, expect=204)
+
+    # --- IAM groups, inline policies, versions and the simulator
+    gu, gg, gp, gr = (f"parity-{k}-{sfx}" for k in ("gu", "gg", "gp", "gr"))
+    # Keys in an unusual order: a document must come back as it was written.
+    odd = json.dumps({"Version": "2012-10-17", "Statement": [{"Sid": "Z", "Resource": "*", "Effect": "Allow", "Action": ["s3:GetObject"]}]})
+    deny = json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Deny", "Action": "sqs:*", "Resource": "*"}]})
+    step("iamg user", "POST", "/iam/users", {"name": gu}, expect=201)
+    step("iamg role", "POST", "/iam/roles", {"name": gr, "trustPolicy": json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "ec2.amazonaws.com"}, "Action": "sts:AssumeRole"}]})}, expect=201)
+    _, made = step("iamg policy", "POST", "/iam/policies", {"name": gp, "document": odd}, expect=201)
+    parn = (made or {}).get("arn", "")
+    grp = f"/iam/groups/{gg}"
+    step("iamg create", "POST", "/iam/groups", {"name": gg, "path": "/dev/"}, expect=201)
+    step("iamg duplicate", "POST", "/iam/groups", {"name": gg}, expect=409)
+    for label, body in (("bad name", {"name": "a b"}), ("no name", {"name": ""}), ("bad path", {"name": "x", "path": "dev"})):
+        step(f"iamg {label}", "POST", "/iam/groups", body, expect=400)
+    step("iamg list", "GET", "/iam/groups", expect=200)
+    step("iamg add member", "POST", f"{grp}/members", {"userName": gu}, expect=204)
+    step("iamg add missing member", "POST", f"{grp}/members", {"userName": "parity-no-user"}, expect=404)
+    step("iamg add bad member", "POST", f"{grp}/members", {"userName": ""}, expect=400)
+    step("iamg attach", "POST", f"{grp}/policies", {"policyArns": [parn]}, expect=204)
+    step("iamg detach", "DELETE", f"{grp}/policies", {"policyArn": parn}, expect=204)
+    step("iamg attach again", "POST", f"{grp}/policies", {"policyArns": [parn]}, expect=204)
+    for kind, name in (("users", gu), ("roles", gr), ("groups", gg)):
+        path = f"/iam/{kind}/{name}/inline"
+        step(f"iamg inline {kind}", "PUT", path, {"name": "in", "document": odd}, expect=204)
+        step(f"iamg inline replace {kind}", "PUT", path, {"name": "in", "document": deny}, expect=204)
+        _, got = step(f"iamg inline read {kind}", "GET", f"/iam/{kind}/{name}", expect=200)
+        steps.append((f"iamg inline text {kind}", 200, (got or {}).get("inline"), True, 200))
+        step(f"iamg inline delete missing {kind}", "DELETE", f"{path}?policy=nope", expect=404)
+        step(f"iamg inline delete no name {kind}", "DELETE", path, expect=400)
+    for label, body in (("bad name", {"name": "a b", "document": odd}), ("not json", {"name": "in", "document": "{"}), ("no statement", {"name": "in", "document": "{}"}), ("empty", {"name": "in", "document": ""})):
+        step(f"iamg inline {label}", "PUT", f"/iam/users/{gu}/inline", body, expect=400)
+    step("iamg inline emulator user", "PUT", "/iam/users/emulator/inline", {"name": "in", "document": odd}, expect=409)
+    step("iamg inline missing user", "PUT", "/iam/users/parity-no-user/inline", {"name": "in", "document": odd}, expect=404)
+    ver = f"/iam/policies/versions?arn={parn}"
+    for i in range(4):
+        step(f"iamg version {i + 2}", "POST", ver, {"document": deny if i % 2 else odd}, exact=True, expect=201)
+    step("iamg version limit", "POST", ver, {"document": odd}, expect=409)
+    _, got = step("iamg versions", "GET", ver, expect=200)
+    steps.append(("iamg version text", 200, [(v["id"], v["isDefault"], v["document"]) for v in (got or {}).get("versions", [])], True, 200))
+    step("iamg version bad document", "POST", ver, {"document": "{"}, expect=400)
+    step("iamg default", "PUT", ver, {"versionId": "v2"}, expect=204)
+    step("iamg default missing", "PUT", ver, {"versionId": "v99"}, expect=404)
+    step("iamg default bad", "PUT", ver, {"versionId": "x"}, expect=400)
+    step("iamg delete default", "DELETE", f"{ver}&versionId=v2", expect=409)
+    step("iamg delete version", "DELETE", f"{ver}&versionId=v1", expect=204)
+    step("iamg delete version bad", "DELETE", ver, expect=400)
+    managed = "/iam/policies/versions?arn=arn:aws:iam::aws:policy/ReadOnlyAccess"
+    step("iamg version managed", "POST", managed, {"document": odd}, expect=409)
+    for path in ("/iam/policies/versions", "/iam/policies/detail"):
+        step(f"iamg no arn {path[14:]}", "GET", path, expect=400)
+        step(f"iamg bad arn {path[14:]}", "GET", f"{path}?arn=x", expect=400)
+    me = f"arn:aws:iam::000000000000:user/{gu}"
+    ask = lambda label, body, status, **kw: step(f"iamg simulate {label}", "POST", "/iam/simulate", body, expect=status, **kw)
+    _, got = ask("actions", {"principalArn": me, "actions": ["s3:GetObject", "sqs:SendMessage", "s3:PutObject"]}, 200)
+    steps.append(("iamg simulate answers", 200, [(r["action"], r["decision"]) for r in (got or {}).get("results", [])], True, 200))
+    ask("resources", {"principalArn": me, "actions": ["s3:GetObject"], "resources": ["arn:aws:s3:::b/k", "arn:aws:s3:::c/k"]}, 200)
+    ask("missing", {"principalArn": "arn:aws:iam::000000000000:user/parity-no-user", "actions": ["s3:GetObject"]}, 404)
+    for label, body in (("bad principal", {"principalArn": "x", "actions": ["s3:GetObject"]}), ("no actions", {"principalArn": me, "actions": []}), ("bad action", {"principalArn": me, "actions": ["GetObject"]}), ("bad resource", {"principalArn": me, "actions": ["s3:GetObject"], "resources": ["b"]})):
+        ask(label, body, 400)
+    step("iamg get", "GET", grp, expect=200)
+    step("iamg remove member", "DELETE", f"{grp}/members", {"userName": gu}, expect=204)
+    step("iamg add member back", "POST", f"{grp}/members", {"userName": gu}, expect=204)
+    step("iamg missing", "GET", "/iam/groups/parity-no-group", expect=404)
+    step("iamg delete missing", "DELETE", "/iam/groups/parity-no-group", expect=404)
+    step("iamg delete", "DELETE", grp, expect=204)
+    step("iamg delete user", "DELETE", f"/iam/users/{gu}", expect=204)
+    step("iamg delete role", "DELETE", f"/iam/roles/{gr}", expect=204)
+    step("iamg delete policy", "DELETE", f"/iam/policies/detail?arn={parn}", expect=204)
     return steps
 
 

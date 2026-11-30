@@ -103,9 +103,89 @@ pub fn validate_policy_arn(arn: &str) -> Result<(), String> {
     }
 }
 
+static PRINCIPAL_ARN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^arn:aws:iam::\d{12}:(user|role|group)/.+").expect("valid regex")
+});
+static ACTION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z0-9-]+:[A-Za-z0-9*]+$").expect("valid regex"));
+static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^v\d+$").expect("valid regex"));
+
+/// Returns the field at fault and what to tell the user.
+pub fn validate_simulation(
+    principal: &str,
+    actions: &[String],
+    resources: &[String],
+) -> Result<(), (&'static str, &'static str)> {
+    if !PRINCIPAL_ARN.is_match(principal) {
+        return Err(("principalArn", "Not a user, role or group ARN"));
+    }
+    if actions.is_empty() {
+        return Err(("actions", "Enter at least one action"));
+    }
+    if actions.len() > 50 {
+        return Err(("actions", "At most 50 actions"));
+    }
+    if !actions.iter().all(|a| ACTION.is_match(a)) {
+        return Err(("actions", "An action looks like s3:GetObject"));
+    }
+    if resources.len() > 20 {
+        return Err(("resources", "At most 20 resources"));
+    }
+    if !resources
+        .iter()
+        .all(|r| r == "*" || (r.starts_with("arn:") && r.len() > 4))
+    {
+        return Err(("resources", "A resource is an ARN or *"));
+    }
+    Ok(())
+}
+
+pub fn is_version_id(id: &str) -> bool {
+    VERSION.is_match(id)
+}
+
+/// v10 comes after v9.
+pub fn version_number(id: &str) -> u64 {
+    id.trim_start_matches('v').parse().unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_the_order_of_policy_keys() {
+        let raw = r#"{"Version":"2012-10-17","Statement":[{"Sid":"A","Effect":"Allow","Action":"s3:*"}]}"#;
+        let pretty = pretty_policy(raw);
+        let at = |key: &str| pretty.find(key).unwrap();
+        assert!(at("Version") < at("Statement"));
+        assert!(at("Sid") < at("Effect") && at("Effect") < at("Action"));
+    }
+
+    #[test]
+    fn checks_simulations() {
+        let user = "arn:aws:iam::000000000000:user/alice";
+        let list = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let field = |p: &str, a: &[&str], r: &[&str]| {
+            validate_simulation(p, &list(a), &list(r))
+                .err()
+                .map(|e| e.0)
+        };
+        assert_eq!(
+            field(user, &["s3:GetObject", "s3:*"], &["*", "arn:aws:s3:::b"]),
+            None
+        );
+        assert_eq!(field("alice", &["s3:GetObject"], &[]), Some("principalArn"));
+        assert_eq!(field(user, &[], &[]), Some("actions"));
+        assert_eq!(field(user, &["GetObject"], &[]), Some("actions"));
+        assert_eq!(field(user, &["s3:GetObject"], &["b"]), Some("resources"));
+    }
+
+    #[test]
+    fn orders_versions_by_number() {
+        assert!(version_number("v10") > version_number("v9"));
+        assert!(is_version_id("v12") && !is_version_id("12") && !is_version_id("vx"));
+    }
 
     #[test]
     fn decodes_and_pretty_prints() {

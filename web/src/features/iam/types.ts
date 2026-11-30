@@ -46,3 +46,11 @@ export type TPolicyDetails = TPolicySummary & {
   attachedRoles: string[];
   attachedGroups: string[];
 };
+
+export type TGroupSummary = { name: string; arn: string; path: string; createdAt: string | null };
+export type TGroupDetails = TGroupSummary & { members: string[]; attached: TAttachedPolicy[]; inline: TInlinePolicy[] };
+
+export type TPolicyVersion = { id: string; isDefault: boolean; createdAt: string | null; document: string };
+
+/** "allowed", "explicitDeny" or "implicitDeny". */
+export type TSimulationResult = { action: string; resource: string; decision: string; matched: string[] };

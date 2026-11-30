@@ -20,7 +20,8 @@ bytes = "1"
 
 # Data
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# Keys keep their order: a policy document edited here must come back as it was written.
+serde_json = { version = "1", features = ["preserve_order"] }
 validator = { version = "0.21", features = ["derive"] }
 percent-encoding = "2"
 regex = "1"

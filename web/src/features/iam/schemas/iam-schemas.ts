@@ -53,3 +53,26 @@ export const policyArnSchema = z.string().regex(/^arn:aws:iam::(aws|\d{12}):poli
 export const attachPolicyBodySchema = z.object({ policyArns: z.array(policyArnSchema).min(1).max(20) });
 export const detachPolicyBodySchema = z.object({ policyArn: policyArnSchema });
 export const accessKeyStatusSchema = z.object({ status: z.enum(["Active", "Inactive"]) });
+
+export const createGroupSchema = z.object({ name: iamName("group name", 128), path: pathSchema });
+export type TCreateGroupValues = z.input<typeof createGroupSchema>;
+export const memberBodySchema = z.object({ userName: userNameSchema });
+export const inlinePolicySchema = z.object({ name: policyNameSchema, document: policyDocumentSchema });
+export type TInlinePolicyBody = z.output<typeof inlinePolicySchema>;
+export const policyVersionSchema = z.object({ document: policyDocumentSchema });
+const versionIdSchema = z.string({ error: "versionId is required" }).regex(/^v\d+$/, "Not a policy version");
+export const defaultVersionSchema = z.object({ versionId: versionIdSchema });
+
+export const simulateSchema = z.object({
+  principalArn: z.string().regex(/^arn:aws:iam::\d{12}:(user|role|group)\/.+/, "Not a user, role or group ARN"),
+  actions: z
+    .array(z.string().trim().regex(/^[a-z0-9-]+:[A-Za-z0-9*]+$/, "An action looks like s3:GetObject"))
+    .min(1, "Enter at least one action")
+    .max(50, "At most 50 actions"),
+  /** Empty: every resource. */
+  resources: z.array(z.string().trim().regex(/^(\*|arn:.+)$/, "A resource is an ARN or *")).max(20, "At most 20 resources").default([]),
+});
+export type TSimulateBody = z.output<typeof simulateSchema>;
+
+export const policyQuerySchema = z.object({ policy: z.string({ error: "policy is required" }).min(1, "policy is required").max(128) });
+export const versionQuerySchema = defaultVersionSchema;

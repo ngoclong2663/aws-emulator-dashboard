@@ -99,4 +99,36 @@ pub struct PolicyDetails {
 pub struct PolicyVersion {
     pub id: String,
     pub is_default: bool,
+    pub created_at: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Group {
+    pub name: String,
+    pub arn: String,
+    pub path: String,
+    pub created_at: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct GroupDetails {
+    pub group: Group,
+    pub members: Vec<String>,
+    pub attached: Vec<AttachedPolicy>,
+    pub inline: Vec<InlinePolicy>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdentityKind {
+    User,
+    Role,
+    Group,
+}
+
+#[derive(Debug, Clone)]
+pub struct SimulationResult {
+    pub action: String,
+    pub resource: String,
+    pub decision: String,
+    pub matched: Vec<String>,
 }

@@ -2,8 +2,8 @@ use async_trait::async_trait;
 
 use crate::{
     domain::{
-        AccessKey, AttachedPolicy, InlinePolicy, NewAccessKey, Policy, PolicyEntities, PolicyScope,
-        PolicyVersion, Role, User,
+        AccessKey, AttachedPolicy, Group, IdentityKind, InlinePolicy, NewAccessKey, Policy,
+        PolicyEntities, PolicyScope, PolicyVersion, Role, SimulationResult, User,
     },
     error::IamError,
 };
@@ -58,6 +58,34 @@ pub trait IdentityStore: Send + Sync + 'static {
     async fn policy_versions(&self, arn: &str) -> Result<Vec<PolicyVersion>, IamError>;
     async fn delete_policy_version(&self, arn: &str, version_id: &str) -> Result<(), IamError>;
     async fn detach_group_policy(&self, group: &str, arn: &str) -> Result<(), IamError>;
+    /// The new version becomes the default. Returns its ID.
+    async fn create_policy_version(&self, arn: &str, document: &str) -> Result<String, IamError>;
+    async fn set_default_version(&self, arn: &str, version_id: &str) -> Result<(), IamError>;
+    async fn simulate(
+        &self,
+        principal_arn: &str,
+        actions: &[String],
+        resources: &[String],
+    ) -> Result<Vec<SimulationResult>, IamError>;
+    // Groups
+    async fn list_groups(&self) -> Result<Vec<Group>, IamError>;
+    /// The group and its members.
+    async fn get_group(&self, name: &str) -> Result<(Group, Vec<String>), IamError>;
+    async fn group_attached(&self, name: &str) -> Result<Vec<AttachedPolicy>, IamError>;
+    async fn group_inline(&self, name: &str) -> Result<Vec<InlinePolicy>, IamError>;
+    async fn create_group(&self, name: &str, path: &str) -> Result<(), IamError>;
+    async fn delete_group(&self, name: &str) -> Result<(), IamError>;
+    async fn add_user_to_group(&self, name: &str, group: &str) -> Result<(), IamError>;
+    async fn attach_group_policy(&self, group: &str, arn: &str) -> Result<(), IamError>;
+    // Inline policies, on any identity
+    async fn put_inline(
+        &self,
+        kind: IdentityKind,
+        name: &str,
+        policy: &str,
+        document: &str,
+    ) -> Result<(), IamError>;
+    async fn delete_group_inline(&self, name: &str, policy: &str) -> Result<(), IamError>;
     async fn create_policy(
         &self,
         name: &str,

@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use validator::Validate;
 
 use crate::domain::{
-    AccessKey, AttachedPolicy, EMULATOR_USER, InlinePolicy, NewAccessKey, Policy, PolicyDetails,
-    Role, RoleDetails, User, UserDetails,
+    AccessKey, AttachedPolicy, EMULATOR_USER, Group, GroupDetails, InlinePolicy, NewAccessKey,
+    Policy, PolicyDetails, PolicyVersion, Role, RoleDetails, SimulationResult, User, UserDetails,
     rules::{is_aws_managed, is_service_linked, pretty_policy, trusted_entities},
 };
 
@@ -288,6 +288,149 @@ impl From<PolicyDetails> for PolicyDetailsDto {
             attached_users: d.entities.users,
             attached_roles: d.entities.roles,
             attached_groups: d.entities.groups,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateGroupRequest {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "root_path")]
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize, Validate)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberRequest {
+    #[serde(default)]
+    pub user_name: String,
+}
+
+#[derive(Debug, Deserialize, Validate)]
+pub struct InlinePolicyRequest {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub document: String,
+}
+
+#[derive(Debug, Deserialize, Validate)]
+pub struct PolicyVersionRequest {
+    #[serde(default)]
+    pub document: String,
+}
+
+#[derive(Debug, Deserialize, Validate)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultVersionRequest {
+    #[serde(default)]
+    pub version_id: String,
+}
+
+#[derive(Debug, Deserialize, Validate)]
+#[serde(rename_all = "camelCase")]
+pub struct SimulateRequest {
+    #[serde(default)]
+    pub principal_arn: String,
+    #[serde(default)]
+    pub actions: Vec<String>,
+    #[serde(default)]
+    pub resources: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Validate)]
+pub struct InlineQuery {
+    #[serde(default)]
+    #[validate(length(min = 1, max = 128, message = "policy is required"))]
+    pub policy: String,
+}
+
+#[derive(Debug, Deserialize, Validate)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionQuery {
+    #[serde(default)]
+    #[validate(length(min = 1, message = "arn is required"))]
+    pub arn: String,
+    #[serde(default)]
+    pub version_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupDto {
+    name: String,
+    arn: String,
+    path: String,
+    created_at: Option<String>,
+}
+
+impl From<Group> for GroupDto {
+    fn from(g: Group) -> Self {
+        Self {
+            name: g.name,
+            arn: g.arn,
+            path: g.path,
+            created_at: g.created_at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct GroupDetailsDto {
+    #[serde(flatten)]
+    group: GroupDto,
+    members: Vec<String>,
+    attached: Vec<AttachedDto>,
+    inline: Vec<InlineDto>,
+}
+
+impl From<GroupDetails> for GroupDetailsDto {
+    fn from(d: GroupDetails) -> Self {
+        Self {
+            group: d.group.into(),
+            members: d.members,
+            attached: d.attached.into_iter().map(Into::into).collect(),
+            inline: d.inline.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyVersionDto {
+    id: String,
+    is_default: bool,
+    created_at: Option<String>,
+    document: String,
+}
+
+impl From<(PolicyVersion, String)> for PolicyVersionDto {
+    fn from((v, document): (PolicyVersion, String)) -> Self {
+        Self {
+            id: v.id,
+            is_default: v.is_default,
+            created_at: v.created_at,
+            document,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct SimulationDto {
+    action: String,
+    resource: String,
+    decision: String,
+    matched: Vec<String>,
+}
+
+impl From<SimulationResult> for SimulationDto {
+    fn from(r: SimulationResult) -> Self {
+        Self {
+            action: r.action,
+            resource: r.resource,
+            decision: r.decision,
+            matched: r.matched,
         }
     }
 }

@@ -14,7 +14,8 @@ pub struct AppError {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: String,
-    pub details: Option<Value>,
+    /// Boxed: every handler returns this type, and a `Value` would make it large.
+    pub details: Option<Box<Value>>,
     /// Root cause: logged for server errors, never sent to the client.
     pub source: Option<anyhow::Error>,
 }
@@ -44,7 +45,7 @@ impl AppError {
     }
 
     pub fn with_details(mut self, details: Value) -> Self {
-        self.details = Some(details);
+        self.details = Some(Box::new(details));
         self
     }
 
@@ -154,7 +155,7 @@ impl IntoResponse for AppError {
             error: ErrorPayload {
                 code: self.code,
                 message: &self.message,
-                details: self.details.as_ref(),
+                details: self.details.as_deref(),
             },
         };
         (self.status, Json(body)).into_response()
