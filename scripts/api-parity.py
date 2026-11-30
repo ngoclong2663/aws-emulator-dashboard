@@ -71,6 +71,10 @@ def scenario(base, sfx):
         steps.append((label, status, payload, exact, expect))
         return status, payload
 
+    def must(label, truth):
+        """Both APIs agreeing isn't enough here: it must be true."""
+        steps.append((label, 200 if truth else 500, None, False, 200))
+
     # --- S3
     b = f"parity-{sfx}"
     step("s3 create bucket", "POST", "/s3/buckets", {"name": b})
@@ -573,6 +577,47 @@ def scenario(base, sfx):
     step("iamg delete user", "DELETE", f"/iam/users/{gu}", expect=204)
     step("iamg delete role", "DELETE", f"/iam/roles/{gr}", expect=204)
     step("iamg delete policy", "DELETE", f"/iam/policies/detail?arn={parn}", expect=204)
+
+    # --- Load balancers, read only: they are compared on whatever the emulator holds (make tf-apply adds one).
+    _, seen = step("elb list", "GET", "/elb/load-balancers", exact=True, expect=200)
+    _, groups = step("elb groups", "GET", "/elb/target-groups", exact=True, expect=200)
+    balancers = (seen or {}).get("loadBalancers", [])[:5]
+    target_groups = (groups or {}).get("targetGroups", [])[:5]
+    for i, lb in enumerate(balancers):
+        step(f"elb detail {i}", "GET", f"/elb/load-balancers/detail?arn={lb['arn']}", exact=True, expect=200)
+        step(f"elb list vpc {i}", "GET", f"/elb/load-balancers?vpc={lb['vpcId']}", exact=True, expect=200)
+        step(f"elb groups vpc {i}", "GET", f"/elb/target-groups?vpc={lb['vpcId']}", exact=True, expect=200)
+        _, before = step(f"elb topology {i}", "GET", f"/vpc/vpcs/{lb['vpcId']}", exact=True, expect=200)
+        must(f"elb blocks vpc {i}", any(b["loadBalancerArn"] == lb["arn"] for b in (before or {}).get("blockers", [])))
+        # Never on a VPC this script doesn't own: if the protection broke, this would start deleting it.
+        # An instance would be refused first, and hide what is tested here.
+        mine = ((before or {}).get("vpc", {}).get("name") or "").startswith("parity-")
+        if mine and not (before or {}).get("instances"):
+            _, refused = step(f"elb vpc delete refused {i}", "POST", f"/vpc/vpcs/{lb['vpcId']}/delete-next", exact=True, expect=409)
+            must(f"elb vpc delete says why {i}", (refused or {}).get("error", {}).get("details", {}).get("networkInterfaces"))
+            _, after = step(f"elb vpc after {i}", "GET", f"/vpc/vpcs/{lb['vpcId']}", exact=True, expect=200)
+            must(f"elb vpc untouched {i}", before == after)
+    for i, g in enumerate(target_groups):
+        _, got = step(f"elb group {i}", "GET", f"/elb/target-groups/detail?arn={g['arn']}", expect=200)
+        # A target's health changes by itself (60 s after its listener is created), so only the rest must be equal.
+        still = {k: v for k, v in (got or {}).items() if k != "targets"}
+        still["targets"] = [(t["id"], t["port"], t["availabilityZone"]) for t in (got or {}).get("targets", [])]
+        steps.append((f"elb group values {i}", 200, still, True, 200))
+        for t in (got or {}).get("targets", [])[:2]:
+            if t["id"].startswith("i-"):
+                step(f"elb groups of {t['id']}", "GET", f"/elb/target-groups?instance={t['id']}", exact=True, expect=200)
+    elb_arn = "arn:aws:elasticloadbalancing:us-east-1:000000000000:"
+    for label, path, missing, wrong in (
+        ("lb", "/elb/load-balancers/detail", "loadbalancer/app/parity-none/0123456789abcdef", "targetgroup/parity-none/0123456789abcdef"),
+        ("tg", "/elb/target-groups/detail", "targetgroup/parity-none/0123456789abcdef", "loadbalancer/app/parity-none/0123456789abcdef"),
+    ):
+        step(f"elb {label} missing", "GET", f"{path}?arn={elb_arn}{missing}", expect=404)
+        for name, query in (("no arn", ""), ("empty arn", "?arn="), ("bad arn", "?arn=x"), ("other arn", f"?arn={elb_arn}{wrong}"), ("long arn", f"?arn={elb_arn}{missing}0"), ("upper case", f"?arn={elb_arn}{missing.upper()}")):
+            step(f"elb {label} {name}", "GET", f"{path}{query}", expect=400)
+    step("elb list other vpc", "GET", "/elb/load-balancers?vpc=vpc-0123456789abcdef0", exact=True, expect=200)
+    step("elb groups other instance", "GET", "/elb/target-groups?instance=i-0123456789abcdef0", exact=True, expect=200)
+    for q in ("load-balancers?vpc=x", "load-balancers?vpc=", "load-balancers?vpc=i-0123456789abcdef0", "target-groups?vpc=x", "target-groups?instance=x", "target-groups?instance=", "target-groups?instance=vpc-0123456789abcdef0"):
+        step(f"elb bad {q}", "GET", f"/elb/{q}", expect=400)
     return steps
 
 

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
 use ec2::{Ec2State, Ec2UseCases, adapters::AwsComputeStore};
+use elb::{ElbState, ElbUseCases, adapters::AwsBalancerStore};
 use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
 use s3::{S3State, S3UseCases, adapters::AwsS3Store};
 use secrets::{SecretsState, SecretsUseCases, adapters::AwsSecretStore};
@@ -24,6 +25,7 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let queue_store = Arc::new(AwsQueueStore::new(aws.clone()));
     let parameter_store = Arc::new(AwsParameterStore::new(aws.clone()));
     let compute_store = Arc::new(AwsComputeStore::new(aws.clone()));
+    let balancer_store = Arc::new(AwsBalancerStore::new(aws.clone()));
     let network_store = Arc::new(AwsNetworkStore::new(aws.clone()));
     let secret_store = Arc::new(AwsSecretStore::new(aws.clone()));
 
@@ -51,6 +53,9 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         ec2: Ec2State {
             use_cases: Ec2UseCases::new(compute_store),
+        },
+        elb: ElbState {
+            use_cases: ElbUseCases::new(balancer_store),
         },
         aws,
     }

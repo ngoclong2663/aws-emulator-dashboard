@@ -11,9 +11,9 @@ use shared::aws::{AwsClients, aws_failure};
 
 use crate::{
     domain::{
-        Association, Blocker, Direction, Endpoint, Instance, InternetGateway, NaclEntry, Named,
-        NatGateway, NetworkAcl, NewRule, NewSubnet, RawSubnet, Route, RouteTable, SecurityGroup,
-        SecurityRule, Tag, Vpc, Zone, cidr::Cidr, rules::target_type,
+        Association, Blocker, Direction, Endpoint, Instance, InternetGateway, LoadBalancer,
+        NaclEntry, Named, NatGateway, NetworkAcl, NewRule, NewSubnet, RawSubnet, Route, RouteTable,
+        SecurityGroup, SecurityRule, Tag, Vpc, Zone, cidr::Cidr, rules::target_type,
     },
     error::VpcError,
     ports::out::NetworkStore,
@@ -466,6 +466,36 @@ impl NetworkStore for AwsNetworkStore {
             .map(|n| Blocker {
                 id: owned(n.network_interface_id()),
                 description: owned(n.description()),
+                load_balancer_arn: None,
+            })
+            .collect())
+    }
+
+    /// The API has no VPC filter, so every load balancer is read.
+    async fn load_balancers(&self, vpc: &str) -> R<Vec<LoadBalancer>> {
+        let found = all!(self.aws.get().await?.elb.describe_load_balancers());
+        let mut mine: Vec<_> = found.iter().filter(|l| l.vpc_id() == Some(vpc)).collect();
+        mine.sort_by(|a, b| {
+            (a.load_balancer_name(), a.load_balancer_arn())
+                .cmp(&(b.load_balancer_name(), b.load_balancer_arn()))
+        });
+        Ok(mine
+            .into_iter()
+            .map(|l| {
+                let mut zones: Vec<_> = l
+                    .availability_zones()
+                    .iter()
+                    .map(|z| (owned(z.zone_name()), owned(z.subnet_id())))
+                    .collect();
+                zones.sort();
+                LoadBalancer {
+                    arn: owned(l.load_balancer_arn()),
+                    name: owned(l.load_balancer_name()),
+                    kind: owned(l.r#type().map(|t| t.as_str())),
+                    scheme: owned(l.scheme().map(|s| s.as_str())),
+                    state: owned(l.state().and_then(|s| s.code()).map(|c| c.as_str())),
+                    subnet_ids: zones.into_iter().map(|(_, subnet)| subnet).collect(),
+                }
             })
             .collect())
     }

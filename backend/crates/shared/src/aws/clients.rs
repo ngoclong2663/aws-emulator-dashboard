@@ -24,6 +24,7 @@ pub struct Clients {
     pub ssm: aws_sdk_ssm::Client,
     pub secrets: aws_sdk_secretsmanager::Client,
     pub ec2: aws_sdk_ec2::Client,
+    pub elb: aws_sdk_elasticloadbalancingv2::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -137,6 +138,7 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         ssm: aws_sdk_ssm::Client::new(&config),
         secrets: aws_sdk_secretsmanager::Client::new(&config),
         ec2: aws_sdk_ec2::Client::new(&config),
+        elb: aws_sdk_elasticloadbalancingv2::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

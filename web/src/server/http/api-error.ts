@@ -129,6 +129,19 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(409, "ROUTE_ALREADY_EXISTS", "The route table already has a route to this destination");
     case "Resource.AlreadyAssociated":
       return new ApiError(409, "ALREADY_ASSOCIATED", message);
+    // Load balancing. The SDK adds "Exception" to the codes it knows.
+    case "LoadBalancerNotFound":
+    case "LoadBalancerNotFoundException":
+      return new ApiError(404, "LOAD_BALANCER_NOT_FOUND", "The load balancer does not exist");
+    case "TargetGroupNotFound":
+    case "TargetGroupNotFoundException":
+      return new ApiError(404, "TARGET_GROUP_NOT_FOUND", "The target group does not exist");
+    case "ListenerNotFound":
+    case "ListenerNotFoundException":
+      return new ApiError(404, "LISTENER_NOT_FOUND", "The listener does not exist");
+    case "RuleNotFound":
+    case "RuleNotFoundException":
+      return new ApiError(404, "RULE_NOT_FOUND", "The rule does not exist");
     case "ParameterNotFound":
       return new ApiError(404, "PARAMETER_NOT_FOUND", "The parameter does not exist");
     case "ParameterVersionNotFound":

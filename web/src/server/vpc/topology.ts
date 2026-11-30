@@ -23,6 +23,7 @@ import {
 } from "@aws-sdk/client-ec2";
 
 import type { TNaclEntry, TRoute, TRouteTable, TSecurityRule, TSubnetKind, TTargetType, TTopology, TVpcSummary, TZone } from "@/features/vpc/types";
+import { listLoadBalancers } from "@/server/elb/load-balancers";
 import { getClients } from "@/server/emulator/clients";
 import { ApiError } from "@/server/http/api-error";
 
@@ -74,6 +75,10 @@ function toRule(r: SecurityGroupRule): TSecurityRule {
 const isBlocker = (n: NetworkInterface) =>
   !n.Attachment?.InstanceId && n.InterfaceType !== "vpc_endpoint" && n.InterfaceType !== "gateway_load_balancer_endpoint" && n.InterfaceType !== "natGateway";
 
+/** Their interfaces are described as "ELB app/<name>/<id>", the end of the ARN. */
+const balancerOf = (description: string, arns: string[]) =>
+  description.startsWith("ELB ") ? (arns.find((arn) => arn.endsWith(`:loadbalancer/${description.slice(4)}`)) ?? null) : null;
+
 function toEntry(e: NetworkAclEntry): TNaclEntry {
   return {
     direction: e.Egress ? "outbound" : "inbound",
@@ -118,7 +123,7 @@ export async function getTopology(id: string): Promise<TTopology> {
   const client = { client: ec2 };
   const inVpc = { Filters: [{ Name: "vpc-id", Values: [id] }] };
   const attribute = (name: "enableDnsSupport" | "enableDnsHostnames") => ec2.send(new DescribeVpcAttributeCommand({ VpcId: id, Attribute: name }));
-  const [support, hostnames, subnets, tables, igws, nats, endpoints, groups, acls, reservations, interfaces] = await Promise.all([
+  const [support, hostnames, subnets, tables, igws, nats, endpoints, groups, acls, reservations, interfaces, loadBalancers] = await Promise.all([
     attribute("enableDnsSupport"),
     attribute("enableDnsHostnames"),
     collect(paginateDescribeSubnets(client, inVpc), (p) => p.Subnets),
@@ -130,6 +135,7 @@ export async function getTopology(id: string): Promise<TTopology> {
     collect(paginateDescribeNetworkAcls(client, inVpc), (p) => p.NetworkAcls),
     collect(paginateDescribeInstances(client, inVpc), (p) => p.Reservations),
     collect(paginateDescribeNetworkInterfaces(client, inVpc), (p) => p.NetworkInterfaces),
+    listLoadBalancers(id),
   ]);
   const groupIds = groups.map((g) => g.GroupId ?? "");
   const rules = groupIds.length
@@ -222,7 +228,17 @@ export async function getTopology(id: string): Promise<TTopology> {
         .filter((i) => i.State?.Name !== "terminated")
         .map((i) => ({ id: i.InstanceId ?? "", name: nameOf(i.Tags), state: i.State?.Name ?? "", subnetId: i.SubnetId ?? null })),
     ),
-    blockers: byId(interfaces.filter(isBlocker).map((n) => ({ id: n.NetworkInterfaceId ?? "", description: n.Description ?? "" }))),
+    loadBalancers: loadBalancers.map(({ arn, name, type, scheme, state, zones }) => ({ arn, name, type, scheme, state, subnetIds: zones.map((z) => z.subnetId) })),
+    blockers: byId(
+      interfaces.filter(isBlocker).map((n) => ({
+        id: n.NetworkInterfaceId ?? "",
+        description: n.Description ?? "",
+        loadBalancerArn: balancerOf(
+          n.Description ?? "",
+          loadBalancers.map((l) => l.arn),
+        ),
+      })),
+    ),
   };
 }
 

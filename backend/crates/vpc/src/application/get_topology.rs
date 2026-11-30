@@ -20,6 +20,7 @@ impl VpcUseCases {
             mut network_acls,
             mut instances,
             mut blockers,
+            load_balancers,
         ) = tokio::try_join!(
             self.store.subnets(Some(id)),
             self.store.route_tables(id),
@@ -30,6 +31,7 @@ impl VpcUseCases {
             self.store.network_acls(id),
             self.store.instances(id),
             self.store.blockers(id),
+            self.store.load_balancers(id),
         )?;
 
         let main = route_tables.iter().find(|t| t.main);
@@ -63,6 +65,9 @@ impl VpcUseCases {
         }
         network_acls.sort_by(|a, b| a.id.cmp(&b.id));
         instances.sort_by(|a, b| a.id.cmp(&b.id));
+        for b in &mut blockers {
+            b.load_balancer_arn = rules::balancer_of(&b.description, &load_balancers);
+        }
         blockers.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(Topology {
             vpc,
@@ -74,6 +79,7 @@ impl VpcUseCases {
             security_groups,
             network_acls,
             instances,
+            load_balancers,
             blockers,
         })
     }

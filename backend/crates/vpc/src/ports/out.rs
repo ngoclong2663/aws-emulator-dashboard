@@ -2,8 +2,8 @@ use async_trait::async_trait;
 
 use crate::{
     domain::{
-        Association, Blocker, Endpoint, Instance, InternetGateway, NatGateway, NetworkAcl, NewRule,
-        NewSubnet, RawSubnet, RouteTable, SecurityGroup, Vpc, Zone,
+        Association, Blocker, Endpoint, Instance, InternetGateway, LoadBalancer, NatGateway,
+        NetworkAcl, NewRule, NewSubnet, RawSubnet, RouteTable, SecurityGroup, Vpc, Zone,
     },
     error::VpcError,
 };
@@ -32,6 +32,8 @@ pub trait NetworkStore: Send + Sync + 'static {
     async fn instances(&self, vpc: &str) -> R<Vec<Instance>>;
     /// Interfaces that aren't of instances, endpoints or NAT gateways.
     async fn blockers(&self, vpc: &str) -> R<Vec<Blocker>>;
+    /// By name, each with its subnets in zone order.
+    async fn load_balancers(&self, vpc: &str) -> R<Vec<LoadBalancer>>;
     async fn association(&self, subnet: &str) -> R<Option<Association>>;
 
     async fn create_vpc(&self, name: &str, cidr: &str) -> R<String>;

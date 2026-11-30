@@ -5,6 +5,7 @@ import { Agent } from "node:https";
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { EC2Client } from "@aws-sdk/client-ec2";
+import { ElasticLoadBalancingV2Client } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { IAMClient } from "@aws-sdk/client-iam";
 import { S3Client } from "@aws-sdk/client-s3";
 import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
@@ -28,11 +29,12 @@ type TClients = {
   ssm: SSMClient;
   secrets: SecretsManagerClient;
   ec2: EC2Client;
+  elb: ElasticLoadBalancingV2Client;
   ca: Buffer;
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 6;
+const CLIENTS_VERSION = 7;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -99,7 +101,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -114,6 +116,7 @@ export async function getClients(): Promise<TClients> {
     ssm: new SSMClient(base),
     secrets: new SecretsManagerClient(base),
     ec2: new EC2Client(base),
+    elb: new ElasticLoadBalancingV2Client(base),
   };
   store.__emulatorClients = clients;
   return clients;

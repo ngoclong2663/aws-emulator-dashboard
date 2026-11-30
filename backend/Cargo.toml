@@ -33,6 +33,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 figment = { version = "0.10", features = ["env"] }
 async-trait = "0.1"
+futures = "0.3"
 
 # AWS
 aws-config = { version = "1", features = ["behavior-version-latest"] }
@@ -48,6 +49,7 @@ aws-sdk-sqs = "1"
 aws-sdk-ssm = "1"
 aws-sdk-secretsmanager = "1"
 aws-sdk-ec2 = "1"
+aws-sdk-elasticloadbalancingv2 = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Workspace crates
@@ -60,6 +62,7 @@ ssm = { path = "crates/ssm" }
 secrets = { path = "crates/secrets" }
 vpc = { path = "crates/vpc" }
 ec2 = { path = "crates/ec2" }
+elb = { path = "crates/elb" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.

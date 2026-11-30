@@ -1,6 +1,6 @@
 //! Pure VPC rules, unit tested.
 
-use super::{Association, NewRule, RouteTable, SubnetKind, TargetType, cidr::Cidr};
+use super::{Association, LoadBalancer, NewRule, RouteTable, SubnetKind, TargetType, cidr::Cidr};
 
 type Check = Result<(), &'static str>;
 
@@ -25,6 +25,14 @@ pub fn sized_cidr(text: &str, min: u32, max: u32) -> Result<Cidr, String> {
     } else {
         Err(format!("The size must be between /{min} and /{max}"))
     }
+}
+
+/// A load balancer's interfaces are described as "ELB app/<name>/<id>", the end of its ARN.
+pub fn balancer_of(description: &str, all: &[LoadBalancer]) -> Option<String> {
+    let suffix = format!(":loadbalancer/{}", description.strip_prefix("ELB ")?);
+    all.iter()
+        .find(|l| l.arn.ends_with(&suffix))
+        .map(|l| l.arn.clone())
 }
 
 pub fn target_type(target: &str) -> TargetType {
@@ -239,5 +247,28 @@ mod tests {
         for bad in ["", "sg-x", "é", "a|b"] {
             assert!(validate_group_name(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn matches_an_interface_to_its_load_balancer() {
+        let lb = |name: &str, id: &str| LoadBalancer {
+            arn: format!(
+                "arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/app/{name}/{id}"
+            ),
+            name: name.into(),
+            kind: "application".into(),
+            scheme: "internal".into(),
+            state: "active".into(),
+            subnet_ids: vec![],
+        };
+        let all = [lb("web", "aaaa"), lb("my-web", "bbbb")];
+        assert_eq!(
+            balancer_of("ELB app/my-web/bbbb", &all),
+            Some(all[1].arn.clone())
+        );
+        assert_eq!(balancer_of("ELB app/web/bbbb", &all), None);
+        assert_eq!(balancer_of("ELB web/aaaa", &all), None);
+        assert_eq!(balancer_of("Interface for a Lambda", &all), None);
+        assert_eq!(balancer_of("", &all), None);
     }
 }

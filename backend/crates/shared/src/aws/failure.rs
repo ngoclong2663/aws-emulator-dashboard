@@ -162,6 +162,17 @@ impl From<AwsFailure> for AppError {
                 "The route table already has a route to this destination",
             ),
             "Resource.AlreadyAssociated" => AppError::conflict("ALREADY_ASSOCIATED", msg),
+            "LoadBalancerNotFound" => AppError::not_found(
+                "LOAD_BALANCER_NOT_FOUND",
+                "The load balancer does not exist",
+            ),
+            "TargetGroupNotFound" => {
+                AppError::not_found("TARGET_GROUP_NOT_FOUND", "The target group does not exist")
+            }
+            "ListenerNotFound" => {
+                AppError::not_found("LISTENER_NOT_FOUND", "The listener does not exist")
+            }
+            "RuleNotFound" => AppError::not_found("RULE_NOT_FOUND", "The rule does not exist"),
             "ParameterNotFound" => {
                 AppError::not_found("PARAMETER_NOT_FOUND", "The parameter does not exist")
             }
