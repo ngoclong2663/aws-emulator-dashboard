@@ -2,7 +2,8 @@ import { ConsoleContainer } from "@/components/console/ConsoleContainer";
 
 import { trafficText } from "../rule-text";
 import type { TTopology } from "../types";
-import { NameAndId, SimpleTable } from "./parts";
+import { SimpleTable } from "@/components/console/SimpleTable";
+import { NameAndId } from "./parts";
 
 /** Rule 32767 is the catch-all deny, shown as * like in the AWS console. */
 const ruleNumber = (n: number) => (n === 32767 ? "*" : String(n));

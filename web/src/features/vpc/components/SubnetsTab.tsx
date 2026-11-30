@@ -14,8 +14,9 @@ import { deleteSubnetApi, setRouteTableApi } from "../api/vpc-api";
 import { useVpcMutation } from "../hooks/use-vpc";
 import type { TSubnet, TTopology } from "../types";
 import { CreateSubnetDialog } from "./CreateDialogs";
-import { FormDialog } from "./FormDialog";
-import { NameAndId, RowAction, SimpleTable, useConfirmDelete } from "./parts";
+import { FormDialog } from "@/components/console/FormDialog";
+import { RowAction, SimpleTable } from "@/components/console/SimpleTable";
+import { NameAndId, useConfirmDelete } from "./parts";
 
 const MAIN = "main";
 

@@ -10,7 +10,8 @@ import { ruleText } from "../rule-text";
 import type { TSecurityGroup, TTopology } from "../types";
 import { AddRuleDialog } from "./AddRuleDialog";
 import { CreateGroupDialog } from "./CreateDialogs";
-import { RowAction, SimpleTable, useConfirmDelete } from "./parts";
+import { RowAction, SimpleTable } from "@/components/console/SimpleTable";
+import { useConfirmDelete } from "./parts";
 
 export function SecurityGroupsTab({ topology }: { topology: TTopology }) {
   const groups = topology.securityGroups;

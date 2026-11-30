@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { ConsoleSelect } from "@/components/console/ConsoleSelect";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { FormDialog } from "@/features/vpc/components/FormDialog";
+import { FormDialog } from "@/components/console/FormDialog";
 import { errorMessage } from "@/lib/form-errors";
 import { pluralize } from "@/lib/format";
 

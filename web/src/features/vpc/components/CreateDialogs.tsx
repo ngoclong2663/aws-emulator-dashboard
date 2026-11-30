@@ -28,7 +28,7 @@ import {
   type TCreateVpcValues,
 } from "../schemas/vpc-schemas";
 import type { TRouteTable, TTopology } from "../types";
-import { FormDialog } from "./FormDialog";
+import { FormDialog } from "@/components/console/FormDialog";
 
 const optional = <span className="font-normal text-counter">- optional</span>;
 

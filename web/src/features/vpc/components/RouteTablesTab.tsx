@@ -12,7 +12,8 @@ import { createInternetGatewayApi, deleteRouteApi, deleteRouteTableApi } from ".
 import { useVpcMutation } from "../hooks/use-vpc";
 import type { TRoute, TRouteTable, TTopology } from "../types";
 import { AddRouteDialog, CreateRouteTableDialog } from "./CreateDialogs";
-import { RowAction, SimpleTable, useConfirmDelete } from "./parts";
+import { RowAction, SimpleTable } from "@/components/console/SimpleTable";
+import { useConfirmDelete } from "./parts";
 
 const TARGETS: Record<TRoute["targetType"], string> = {
   local: "Inside the VPC",

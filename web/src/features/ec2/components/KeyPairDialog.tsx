@@ -8,7 +8,7 @@ import type { z } from "zod";
 import { RadioRow } from "@/components/console/RadioRow";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { FormDialog } from "@/features/vpc/components/FormDialog";
+import { FormDialog } from "@/components/console/FormDialog";
 import { errorMessage } from "@/lib/form-errors";
 
 import { useCreateKeyPair } from "../hooks/use-ec2";

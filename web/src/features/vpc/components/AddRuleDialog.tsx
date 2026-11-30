@@ -13,7 +13,7 @@ import { createRuleApi } from "../api/vpc-api";
 import { useVpcMutation } from "../hooks/use-vpc";
 import { createRuleSchema, type TCreateRuleBody } from "../schemas/vpc-schemas";
 import type { TDirection, TSecurityGroup } from "../types";
-import { FormDialog } from "./FormDialog";
+import { FormDialog } from "@/components/console/FormDialog";
 
 const PRESETS = [
   { value: "443", label: "HTTPS (TCP 443)" },

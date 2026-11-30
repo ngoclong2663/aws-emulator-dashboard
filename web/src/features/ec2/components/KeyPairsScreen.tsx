@@ -12,7 +12,7 @@ import { RefreshButton } from "@/components/console/RefreshButton";
 import { ResetOnLeave } from "@/components/console/ResetOnLeave";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmulatorUnavailable } from "@/features/emulator/components/EmulatorUnavailable";
-import { RowAction, SimpleTable } from "@/features/vpc/components/parts";
+import { RowAction, SimpleTable } from "@/components/console/SimpleTable";
 import { ApiClientError } from "@/lib/api-client";
 import { errorMessage } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";

@@ -15,7 +15,7 @@ import { StatusIndicator } from "@/components/console/StatusIndicator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmulatorUnavailable } from "@/features/emulator/components/EmulatorUnavailable";
-import { SimpleTable } from "@/features/vpc/components/parts";
+import { SimpleTable } from "@/components/console/SimpleTable";
 import { useTopology } from "@/features/vpc/hooks/use-vpc";
 import { ruleText } from "@/features/vpc/rule-text";
 import { ApiClientError } from "@/lib/api-client";
