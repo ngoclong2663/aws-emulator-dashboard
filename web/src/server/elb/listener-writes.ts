@@ -20,7 +20,7 @@ import { collect } from "@/server/vpc/shared";
 import { conflict, explained, fieldError } from "./errors";
 import { findLoadBalancer } from "./load-balancers";
 
-function toAction(a: TActionBody, stickiness?: Action): Action {
+export function toAction(a: TActionBody, stickiness?: Action): Action {
   if (a.type === "redirect") {
     return {
       Type: "redirect",
@@ -45,7 +45,7 @@ const toActions = (type: string | undefined, a: TActionBody, current?: Action): 
   type === "network" ? [{ Type: "forward", TargetGroupArn: a.targetGroups[0]?.arn }] : [toAction(a, current)];
 
 /** AWS refuses a group of another VPC; the emulator doesn't (measured). It checks the protocols itself. */
-async function checkAction({ Type: type, VpcId: vpcId }: LoadBalancer, port: number, action: TActionBody): Promise<void> {
+export async function checkAction({ Type: type, VpcId: vpcId }: LoadBalancer, port: number, action: TActionBody): Promise<void> {
   if (redirectsToItself(action, port)) throw fieldError("action", "This redirects to itself");
   if (type === "network" && !isPlainForward(action)) throw fieldError("action", networkActionMessage);
   if (action.type !== "forward") return;
@@ -80,7 +80,7 @@ export async function createListener({ loadBalancerArn, port, action }: TCreateL
   return { arn: out.Listeners?.[0]?.ListenerArn ?? "" };
 }
 
-async function findListener(arn: string): Promise<Listener> {
+export async function findListener(arn: string): Promise<Listener> {
   const { elb } = await getClients();
   const found = (await elb.send(new DescribeListenersCommand({ ListenerArns: [arn] }))).Listeners?.[0];
   if (!found) throw new ApiError(404, "LISTENER_NOT_FOUND", "The listener does not exist");

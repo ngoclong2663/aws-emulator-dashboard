@@ -38,6 +38,13 @@ where
                 .delete(handlers::delete_listener),
         )
         .route(
+            "/rules",
+            post(handlers::create_rule)
+                .put(handlers::update_rule)
+                .delete(handlers::delete_rule),
+        )
+        .route("/rules/priorities", put(handlers::set_order))
+        .route(
             "/target-groups",
             get(handlers::list_target_groups).post(handlers::create_target_group),
         )

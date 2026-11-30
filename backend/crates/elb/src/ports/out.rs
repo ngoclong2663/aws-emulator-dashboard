@@ -2,8 +2,8 @@ use async_trait::async_trait;
 
 use crate::{
     domain::{
-        Listener, ListenerHead, LoadBalancer, NewAction, NewHealthCheck, NewLoadBalancer,
-        NewTarget, NewTargetGroup, Pair, Rule, Target, TargetGroup,
+        Listener, ListenerHead, LoadBalancer, NewAction, NewCondition, NewHealthCheck,
+        NewLoadBalancer, NewTarget, NewTargetGroup, Pair, Rule, RuleHead, Target, TargetGroup,
     },
     error::ElbError,
 };
@@ -49,6 +49,26 @@ pub trait BalancerStore: Send + Sync + 'static {
         stickiness: Option<(bool, Option<i32>)>,
     ) -> R<()>;
     async fn delete_listener(&self, arn: &str) -> R<()>;
+
+    async fn rule(&self, arn: &str) -> R<RuleHead>;
+    /// Returns the ARN.
+    async fn create_rule(
+        &self,
+        listener: &str,
+        priority: u32,
+        conditions: &[NewCondition],
+        action: &NewAction,
+    ) -> R<String>;
+    async fn update_rule(
+        &self,
+        arn: &str,
+        conditions: &[NewCondition],
+        action: &NewAction,
+        stickiness: Option<(bool, Option<i32>)>,
+    ) -> R<()>;
+    async fn delete_rule(&self, arn: &str) -> R<()>;
+    /// All at once, so rules can swap priorities.
+    async fn set_priorities(&self, priorities: &[(String, u32)]) -> R<()>;
 
     /// The VPC of each group. Fails if one doesn't exist.
     async fn vpcs_of_groups(&self, arns: &[&str]) -> R<Vec<Option<String>>>;

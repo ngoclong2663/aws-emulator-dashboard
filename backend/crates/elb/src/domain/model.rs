@@ -47,6 +47,8 @@ pub struct Condition {
     pub header: Option<String>,
     /// Any of them matches.
     pub values: Vec<String>,
+    /// The values are regular expressions.
+    pub regex: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -91,6 +93,11 @@ pub struct Rule {
     pub priority: Option<u32>,
     pub conditions: Vec<Condition>,
     pub actions: Vec<Action>,
+    /// What changes before the action.
+    pub transforms: Vec<String>,
+    /// False for the default rule (edited with its listener), and for what the form can't show
+    /// completely.
+    pub editable: bool,
 }
 
 /// Rules come in the order they are tried.
@@ -238,8 +245,26 @@ pub struct NewTarget {
 #[derive(Debug, Clone)]
 pub struct ListenerHead {
     pub load_balancer_arn: String,
+    pub port: i32,
     pub protocol: String,
     pub action_kinds: Vec<String>,
+    /// (enabled, seconds), kept by an edit: it isn't on the form.
+    pub stickiness: Option<(bool, Option<i32>)>,
+}
+
+/// Query strings read "key=value", or "value" for any key.
+#[derive(Debug, Clone)]
+pub struct NewCondition {
+    pub field: String,
+    /// The header's name, for http-header.
+    pub header: String,
+    pub values: Vec<String>,
+}
+
+/// A rule as the write side needs it.
+#[derive(Debug, Clone)]
+pub struct RuleHead {
+    pub rule: Rule,
     /// (enabled, seconds), kept by an edit: it isn't on the form.
     pub stickiness: Option<(bool, Option<i32>)>,
 }

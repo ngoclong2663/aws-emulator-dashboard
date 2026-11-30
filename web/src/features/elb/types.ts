@@ -24,6 +24,8 @@ export type TCondition = {
   header: string | null;
   /** Any of them matches. Query strings read "key=value", or "value" for any key. */
   values: string[];
+  /** The values are regular expressions. */
+  regex: boolean;
 };
 
 export type TRedirect = { protocol: string; host: string; port: string; path: string; query: string; statusCode: string };
@@ -40,6 +42,10 @@ export type TRule = {
   priority: number | null;
   conditions: TCondition[];
   actions: TAction[];
+  /** "host-header-rewrite" or "url-rewrite": what changes before the action. */
+  transforms: string[];
+  /** False for the default rule (edited with its listener), and for what the form can't show completely. */
+  editable: boolean;
 };
 
 /** Rules come in the order they are tried. */

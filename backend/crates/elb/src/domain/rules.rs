@@ -43,6 +43,35 @@ pub fn is_listener_arn(arn: &str) -> bool {
             if is_name_and_id(name, id) && is_name_and_id(name, listener))
 }
 
+pub fn is_rule_arn(arn: &str) -> bool {
+    matches!(resource_parts(arn).as_deref(),
+        Some(["listener-rule", "app" | "net" | "gwy", name, id, listener, rule])
+            if [id, listener, rule].iter().all(|part| is_name_and_id(name, part)))
+}
+
+/// `…/listener-rule/app/<name>/<lb>/<listener>/<rule>` → `…/listener/app/<name>/<lb>/<listener>`.
+pub fn listener_of(rule_arn: &str) -> String {
+    let listener = rule_arn.rsplit_once('/').map_or(rule_arn, |(head, _)| head);
+    listener.replacen(":listener-rule/", ":listener/", 1)
+}
+
+/// What each rule's priority becomes, for those that change: the rules share out the priorities
+/// they already have, so numbers chosen by infrastructure code stay. None when `order` isn't
+/// exactly the rules there are.
+pub fn reordered(rules: &[(String, u32)], order: &[String]) -> Option<Vec<(String, u32)>> {
+    let mut seen: Vec<&String> = order.iter().collect();
+    seen.sort();
+    seen.dedup();
+    let all_known = rules.iter().all(|(arn, _)| order.contains(arn));
+    if order.len() != rules.len() || seen.len() != order.len() || !all_known {
+        return None;
+    }
+    let mut priorities: Vec<u32> = rules.iter().map(|(_, p)| *p).collect();
+    priorities.sort();
+    let wanted = order.iter().cloned().zip(priorities);
+    Some(wanted.filter(|pair| !rules.contains(pair)).collect())
+}
+
 /// `vpc-…`, `i-…`, `subnet-…` or `sg-…`.
 pub fn is_id(prefix: &str, id: &str) -> bool {
     id.strip_prefix(prefix)
@@ -116,6 +145,43 @@ mod tests {
     }
 
     #[test]
+    fn reads_rule_arns() {
+        let listener = LB.replace("loadbalancer/", "listener/") + "/e5f5b7c48cf07e8e";
+        let rule = listener.replace(":listener/", ":listener-rule/") + "/07b3b3d7a45aed9f";
+        assert!(is_rule_arn(&rule));
+        assert!(!is_rule_arn(&listener));
+        assert!(!is_rule_arn(&format!("{rule}0")));
+        assert!(!is_listener_arn(&rule));
+        assert_eq!(listener_of(&rule), listener);
+    }
+
+    #[test]
+    fn shares_out_the_same_priorities() {
+        let rules = [("a", 10), ("b", 20), ("c", 30)].map(|(arn, p)| (arn.to_owned(), p));
+        let to = |order: &[&str]| {
+            let order: Vec<String> = order.iter().map(|o| (*o).to_owned()).collect();
+            reordered(&rules, &order)
+        };
+        let pairs =
+            |list: &[(&str, u32)]| Some(list.iter().map(|(a, p)| ((*a).to_owned(), *p)).collect());
+        assert_eq!(to(&["a", "b", "c"]), Some(vec![]));
+        assert_eq!(to(&["c", "b", "a"]), pairs(&[("c", 10), ("a", 30)]));
+        assert_eq!(
+            to(&["b", "c", "a"]),
+            pairs(&[("b", 10), ("c", 20), ("a", 30)])
+        );
+        for stale in [
+            vec!["a", "b"],
+            vec!["a", "b", "x"],
+            vec!["a", "a", "b"],
+            vec!["a", "b", "c", "d"],
+            vec![],
+        ] {
+            assert_eq!(to(&stale), None, "{stale:?}");
+        }
+    }
+
+    #[test]
     fn checks_ids() {
         assert!(is_id("vpc", "vpc-00000000000000799"));
         assert!(is_id("i", "i-01acd14f68598a5c9"));
@@ -130,6 +196,8 @@ mod tests {
             arn: String::new(),
             priority,
             conditions: vec![],
+            transforms: vec![],
+            editable: true,
             actions: vec![Action {
                 kind: "forward".into(),
                 target_groups: groups

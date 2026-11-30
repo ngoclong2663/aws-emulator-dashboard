@@ -32,6 +32,10 @@ export function explain(err: unknown): unknown {
       return conflict("TARGET_GROUP_ALREADY_EXISTS", "A target group with this name already exists");
     case "DuplicateListener":
       return conflict("LISTENER_ALREADY_EXISTS", "The load balancer already has a listener on this port");
+    case "PriorityInUse":
+      return conflict("PRIORITY_IN_USE", "Another rule of the listener has this priority");
+    case "TooManyRules":
+      return conflict("TOO_MANY_RULES", "A load balancer has at most 100 rules");
     case "ResourceInUse":
       return conflict("TARGET_GROUP_IN_USE", "A listener or a rule still forwards to this target group");
     case "IncompatibleProtocols":

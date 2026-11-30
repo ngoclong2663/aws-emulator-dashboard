@@ -156,3 +156,48 @@ pub async fn deregister_targets(
     s.use_cases.deregister_targets(&q.arn, &targets).await?;
     Ok(DONE)
 }
+
+pub async fn create_rule(
+    State(s): Elb,
+    ValidatedJson(body): ValidatedJson<CreateRuleRequest>,
+) -> ApiResult<Response> {
+    let conditions = to_conditions(body.conditions);
+    let arn = s
+        .use_cases
+        .create_rule(
+            &body.listener_arn,
+            body.priority,
+            &conditions,
+            &body.action.into(),
+        )
+        .await?;
+    Ok(created(arn))
+}
+
+/// Its conditions and action. Its priority changes with the order.
+pub async fn update_rule(
+    State(s): Elb,
+    ValidatedQuery(q): Arn,
+    ValidatedJson(body): ValidatedJson<UpdateRuleRequest>,
+) -> ApiResult<StatusCode> {
+    let conditions = to_conditions(body.conditions);
+    s.use_cases
+        .update_rule(&q.arn, &conditions, &body.action.into())
+        .await?;
+    Ok(DONE)
+}
+
+pub async fn delete_rule(State(s): Elb, ValidatedQuery(q): Arn) -> ApiResult<StatusCode> {
+    s.use_cases.delete_rule(&q.arn).await?;
+    Ok(DONE)
+}
+
+pub async fn set_order(
+    State(s): Elb,
+    ValidatedQuery(q): ValidatedQuery<ListenerQuery>,
+    ValidatedJson(body): ValidatedJson<OrderRequest>,
+) -> ApiResult<StatusCode> {
+    let order = body.order.unwrap_or_default();
+    s.use_cases.set_order(&q.listener, &order).await?;
+    Ok(DONE)
+}

@@ -11,7 +11,7 @@ fn check_listener(arn: &str) -> Result<(), ElbError> {
 impl ElbUseCases {
     /// AWS refuses a group of another VPC; the emulator doesn't (measured). It checks the protocols
     /// itself.
-    async fn check_action(
+    pub(super) async fn check_action(
         &self,
         lb: &LoadBalancer,
         port: i32,

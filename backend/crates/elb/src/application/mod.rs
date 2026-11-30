@@ -19,6 +19,7 @@ mod get_target_group;
 mod list_load_balancers;
 mod list_target_groups;
 mod listeners;
+mod rule_writes;
 mod set_protection;
 mod targets;
 mod update_health_check;

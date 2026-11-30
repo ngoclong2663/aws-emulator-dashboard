@@ -5,8 +5,9 @@ use shared::aws::{AwsClients, aws_failure, iso_from_millis};
 use crate::{
     domain::{
         Action, Condition, FixedResponse, HealthCheck, Listener, ListenerHead, LoadBalancer,
-        NewAction, NewHealthCheck, NewLoadBalancer, NewTarget, NewTargetGroup, Pair, Redirect,
-        Rule, Target, TargetGroup, WeightedGroup, Zone,
+        NewAction, NewCondition, NewHealthCheck, NewLoadBalancer, NewTarget, NewTargetGroup, Pair,
+        Redirect, Rule, RuleHead, Target, TargetGroup, WeightedGroup, Zone,
+        conditions::split_query,
     },
     error::ElbError,
     ports::out::BalancerStore,
@@ -116,17 +117,33 @@ fn condition(c: &aws::RuleCondition) -> Condition {
             })
             .collect()
     };
-    let values = (c.path_pattern_config().map(|x| x.values().to_vec()))
-        .or_else(|| c.host_header_config().map(|x| x.values().to_vec()))
-        .or_else(|| c.http_header_config().map(|x| x.values().to_vec()))
-        .or_else(|| c.http_request_method_config().map(|x| x.values().to_vec()))
-        .or_else(|| c.source_ip_config().map(|x| x.values().to_vec()))
-        .or_else(|| c.query_string_config().map(query))
-        .unwrap_or_else(|| c.values().to_vec());
+    let path = c.path_pattern_config();
+    let host = c.host_header_config();
+    let header = c.http_header_config();
+    // Regular expressions come in a list of their own, instead of the values.
+    let lists = [
+        path.map(|x| x.values().to_vec()),
+        host.map(|x| x.values().to_vec()),
+        header.map(|x| x.values().to_vec()),
+        c.http_request_method_config().map(|x| x.values().to_vec()),
+        c.source_ip_config().map(|x| x.values().to_vec()),
+        c.query_string_config().map(query),
+        Some(c.values().to_vec()),
+        path.map(|x| x.regex_values().to_vec()),
+        host.map(|x| x.regex_values().to_vec()),
+        header.map(|x| x.regex_values().to_vec()),
+        Some(c.regex_values().to_vec()),
+    ];
+    let values = lists
+        .into_iter()
+        .flatten()
+        .find(|list| !list.is_empty())
+        .unwrap_or_default();
     Condition {
         field: owned(c.field()),
         header: text(c.http_header_config().and_then(|h| h.http_header_name())),
         values,
+        regex: is_regex(c),
     }
 }
 
@@ -163,6 +180,112 @@ fn action(a: &aws::Action) -> Action {
             body: text(f.message_body()),
         }),
     }
+}
+
+fn is_regex(c: &aws::RuleCondition) -> bool {
+    let path = c.path_pattern_config().map(|x| x.regex_values());
+    let host = c.host_header_config().map(|x| x.regex_values());
+    let header = c.http_header_config().map(|x| x.regex_values());
+    [path, host, header, Some(c.regex_values())]
+        .into_iter()
+        .flatten()
+        .any(|list| !list.is_empty())
+}
+
+/// A key or a keyless value with "=" in it would read as another pair.
+fn is_plain_condition(c: &aws::RuleCondition) -> bool {
+    let pairs = c.query_string_config().map_or(&[][..], |q| q.values());
+    let plain_query = pairs.iter().all(|v| match text(v.key()) {
+        Some(key) => !key.contains('='),
+        None => !v.value().unwrap_or_default().contains('='),
+    });
+    !is_regex(c) && plain_query
+}
+
+/// Editing replaces the conditions and the action, so the form must be able to show them
+/// completely.
+fn is_editable(r: &aws::Rule) -> bool {
+    use aws::ActionTypeEnum::{FixedResponse, Forward, Redirect};
+    let known = matches!(
+        r.actions(),
+        [a] if matches!(a.r#type(), Some(Forward | Redirect | FixedResponse))
+    );
+    let conditions = r.conditions();
+    !r.is_default().unwrap_or(false)
+        && known
+        && r.transforms().is_empty()
+        && !conditions.is_empty()
+        && conditions.iter().all(is_plain_condition)
+}
+
+fn rule(r: &aws::Rule) -> Rule {
+    Rule {
+        arn: owned(r.rule_arn()),
+        // "default" for the default rule.
+        priority: r.priority().and_then(|p| p.parse().ok()),
+        conditions: r.conditions().iter().map(condition).collect(),
+        actions: r.actions().iter().map(action).collect(),
+        transforms: r
+            .transforms()
+            .iter()
+            .map(|t| owned(t.r#type().map(|k| k.as_str())))
+            .collect(),
+        editable: is_editable(r),
+    }
+}
+
+fn stickiness(a: Option<&aws::Action>) -> Option<(bool, Option<i32>)> {
+    a.and_then(|a| a.forward_config())
+        .and_then(|f| f.target_group_stickiness_config())
+        .map(|s| (s.enabled().unwrap_or(false), s.duration_seconds()))
+}
+
+fn to_condition(c: &NewCondition) -> aws::RuleCondition {
+    let values = Some(c.values.clone());
+    let new = aws::RuleCondition::builder().field(&c.field);
+    match c.field.as_str() {
+        "path-pattern" => new.path_pattern_config(
+            aws::PathPatternConditionConfig::builder()
+                .set_values(values)
+                .build(),
+        ),
+        "host-header" => new.host_header_config(
+            aws::HostHeaderConditionConfig::builder()
+                .set_values(values)
+                .build(),
+        ),
+        "http-header" => new.http_header_config(
+            aws::HttpHeaderConditionConfig::builder()
+                .http_header_name(&c.header)
+                .set_values(values)
+                .build(),
+        ),
+        "http-request-method" => new.http_request_method_config(
+            aws::HttpRequestMethodConditionConfig::builder()
+                .set_values(values)
+                .build(),
+        ),
+        "source-ip" => new.source_ip_config(
+            aws::SourceIpConditionConfig::builder()
+                .set_values(values)
+                .build(),
+        ),
+        _ => {
+            let pairs = c.values.iter().map(|v| {
+                let (key, value) = split_query(v);
+                aws::QueryStringKeyValuePair::builder()
+                    .set_key(key.map(str::to_owned))
+                    .value(value)
+                    .build()
+            });
+            new.query_string_config(
+                aws::QueryStringConditionConfig::builder()
+                    .set_values(Some(pairs.collect()))
+                    .build(),
+            )
+        }
+    }
+    .build()
 }
 
 fn target_group(g: &aws::TargetGroup) -> TargetGroup {
@@ -237,16 +360,7 @@ impl BalancerStore for AwsBalancerStore {
     async fn rules(&self, listener: &str) -> R<Vec<Rule>> {
         let request = self.elb().await?.describe_rules();
         let found = all!(request.listener_arn(listener));
-        Ok(found
-            .iter()
-            .map(|r| Rule {
-                arn: owned(r.rule_arn()),
-                // "default" for the default rule.
-                priority: r.priority().and_then(|p| p.parse().ok()),
-                conditions: r.conditions().iter().map(condition).collect(),
-                actions: r.actions().iter().map(action).collect(),
-            })
-            .collect())
+        Ok(found.iter().map(rule).collect())
     }
 
     async fn target_groups(&self) -> R<Vec<TargetGroup>> {
@@ -345,18 +459,15 @@ impl BalancerStore for AwsBalancerStore {
         let out = send!(request.listener_arns(arn));
         let l = out.listeners().first().ok_or(ElbError::ListenerNotFound)?;
         let actions = l.default_actions();
-        let sticky = actions
-            .first()
-            .and_then(|a| a.forward_config())
-            .and_then(|f| f.target_group_stickiness_config());
         Ok(ListenerHead {
             load_balancer_arn: owned(l.load_balancer_arn()),
+            port: l.port().unwrap_or(0),
             protocol: owned(l.protocol().map(|p| p.as_str())),
             action_kinds: actions
                 .iter()
                 .map(|a| owned(a.r#type().map(|t| t.as_str())))
                 .collect(),
-            stickiness: sticky.map(|s| (s.enabled().unwrap_or(false), s.duration_seconds())),
+            stickiness: stickiness(actions.first()),
         })
     }
 
@@ -408,6 +519,69 @@ impl BalancerStore for AwsBalancerStore {
 
     async fn delete_listener(&self, arn: &str) -> R<()> {
         send!(self.elb().await?.delete_listener().listener_arn(arn));
+        Ok(())
+    }
+
+    async fn rule(&self, arn: &str) -> R<RuleHead> {
+        let out = send!(self.elb().await?.describe_rules().rule_arns(arn));
+        let r = out.rules().first().ok_or(ElbError::RuleNotFound)?;
+        Ok(RuleHead {
+            rule: rule(r),
+            stickiness: stickiness(r.actions().first()),
+        })
+    }
+
+    async fn create_rule(
+        &self,
+        listener: &str,
+        priority: u32,
+        conditions: &[NewCondition],
+        action: &NewAction,
+    ) -> R<String> {
+        let request = self
+            .elb()
+            .await?
+            .create_rule()
+            .listener_arn(listener)
+            .priority(priority as i32)
+            .set_conditions(Some(conditions.iter().map(to_condition).collect()))
+            .actions(to_action(false, action, None));
+        let out = explain!(request);
+        Ok(owned(out.rules().first().and_then(|r| r.rule_arn())))
+    }
+
+    async fn update_rule(
+        &self,
+        arn: &str,
+        conditions: &[NewCondition],
+        action: &NewAction,
+        stickiness: Option<(bool, Option<i32>)>,
+    ) -> R<()> {
+        let request = self
+            .elb()
+            .await?
+            .modify_rule()
+            .rule_arn(arn)
+            .set_conditions(Some(conditions.iter().map(to_condition).collect()))
+            .actions(to_action(false, action, stickiness));
+        explain!(request);
+        Ok(())
+    }
+
+    async fn delete_rule(&self, arn: &str) -> R<()> {
+        send!(self.elb().await?.delete_rule().rule_arn(arn));
+        Ok(())
+    }
+
+    async fn set_priorities(&self, priorities: &[(String, u32)]) -> R<()> {
+        let pairs = priorities.iter().map(|(arn, priority)| {
+            aws::RulePriorityPair::builder()
+                .rule_arn(arn)
+                .priority(*priority as i32)
+                .build()
+        });
+        let request = self.elb().await?.set_rule_priorities();
+        explain!(request.set_rule_priorities(Some(pairs.collect())));
         Ok(())
     }
 

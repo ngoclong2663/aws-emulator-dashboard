@@ -18,6 +18,8 @@ pub enum ElbError {
     TargetGroupNotFound,
     #[error("the listener does not exist")]
     ListenerNotFound,
+    #[error("the rule does not exist")]
+    RuleNotFound,
     #[error("{message}")]
     InvalidField {
         field: &'static str,
@@ -100,6 +102,13 @@ impl ElbError {
                 "LISTENER_ALREADY_EXISTS",
                 "The load balancer already has a listener on this port",
             ),
+            "PriorityInUse" => Self::conflict(
+                "PRIORITY_IN_USE",
+                "Another rule of the listener has this priority",
+            ),
+            "TooManyRules" => {
+                Self::conflict("TOO_MANY_RULES", "A load balancer has at most 100 rules")
+            }
             "ResourceInUse" => Self::conflict(
                 "TARGET_GROUP_IN_USE",
                 "A listener or a rule still forwards to this target group",
@@ -145,6 +154,9 @@ impl From<ElbError> for AppError {
             }
             ElbError::ListenerNotFound => {
                 AppError::not_found("LISTENER_NOT_FOUND", "The listener does not exist")
+            }
+            ElbError::RuleNotFound => {
+                AppError::not_found("RULE_NOT_FOUND", "The rule does not exist")
             }
             ElbError::InvalidField { field, message } => AppError::field(field, message),
             ElbError::InvalidFields(problems) => {

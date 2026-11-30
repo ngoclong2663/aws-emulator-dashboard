@@ -717,6 +717,72 @@ def scenario(base, sfx):
     gone = f"{ls[:-16]}0123456789abcdef"
     step("elbw edit missing", "PUT", gone, {"port": 8090, "action": fixed}, expect=404)
     step("elbw delete listener missing", "DELETE", gone, expect=404)
+    # Rules, on the first listener of the load balancer.
+    lsn = next((l["arn"] for l in (call(base, "GET", detail)[1] or {}).get("listeners", []) if l["port"] == 80), "")
+    ru = "/elb/rules"
+    path_c = lambda *v: {"field": "path-pattern", "values": list(v)}
+    rule = {"listenerArn": lsn, "priority": 10, "conditions": [path_c("/a")], "action": fixed}
+    made_r = {}
+    for key, patch in (("a", {}), ("b", {"priority": 20, "conditions": [path_c("/b", "/b/*"), {"field": "http-header", "header": "X-A", "values": ["1"]}, {"field": "query-string", "values": ["v=2"]}]}), ("c", {"priority": None, "conditions": [{"field": "host-header", "values": ["*.parity.test"]}, {"field": "http-request-method", "values": ["GET", "POST"]}, {"field": "source-ip", "values": ["10.0.0.0/8", "2001:db8::/32"]}], "action": {"type": "redirect", "path": "/new", "statusCode": "302"}}), ("d", {"priority": None, "conditions": [{"field": "query-string", "values": ["any"]}], "action": to("http")})):
+        _, x = step(f"elbr create {key}", "POST", ru, {**rule, **patch}, expect=201)
+        made_r[key] = (x or {}).get("arn", "")
+    letters = {v: k for k, v in made_r.items()}
+
+    def facts(label):
+        _, got = step(f"elbr read {label}", "GET", detail, expect=200)
+        found = next((l["rules"] for l in (got or {}).get("listeners", []) if l["port"] == 80), [])
+        short = [(letters.get(r["arn"], "default"), r["priority"], r["editable"], r["conditions"], [{**a, "targetGroups": [g["weight"] for g in a["targetGroups"]]} for a in r["actions"]]) for r in found]
+        steps.append((f"elbr facts {label}", 200, short, True, 200))
+        return [(x[0], x[1]) for x in short]
+
+    must("elbr priorities", facts("created") == [("a", 10), ("b", 20), ("c", 21), ("d", 22), ("default", None)])
+    step("elbr used priority", "POST", ru, {**rule, "conditions": [path_c("/z")]}, expect=409)
+    for label, patch in (("priority 0", {"priority": 0}), ("priority high", {"priority": 50001}), ("no conditions", {"conditions": []}), ("no listener", {"listenerArn": ""}), ("bad action", {"action": {}}), ("other vpc", {"action": to("other")}), ("tcp group", {"action": to("tcp")}), ("loop", {"action": {"type": "redirect", "statusCode": "301"}}), ("loop by port", {"action": {"type": "redirect", "protocol": "HTTP", "port": "80", "statusCode": "301"}})):
+        step(f"elbr bad {label}", "POST", ru, {**rule, "priority": 90, **patch}, expect=400)
+    step("elbr empty body", "POST", ru, {}, expect=400)
+    step("elbr missing listener", "POST", ru, {**rule, "listenerArn": lsn[:-16] + "0123456789abcdef"}, expect=404)
+    nlsn = next((l["arn"] for l in (call(base, "GET", f"/elb/load-balancers/detail?arn={q(nlb)}")[1] or {}).get("listeners", [])), "")
+    step("elbr on an nlb", "POST", ru, {**rule, "listenerArn": nlsn, "action": to("tcp")}, expect=400)
+    bad = [("field", {"field": "color", "values": ["red"]}), ("no values", path_c()), ("empty value", path_c("")), ("path", path_c("x")), ("path space", path_c("/a b")), ("path hash", path_c("/a#b")), ("path long", path_c("/" + "a" * 128))]
+    bad += [(f"host {v}", {"field": "host-header", "values": [v]}) for v in ("localhost", "a.test:80", "a_b.test", "a.t3st", "a.")]
+    bad += [(f"method {v}", {"field": "http-request-method", "values": [v]}) for v in ("get", "G*", "G1")]
+    bad += [(f"header {h!r}", {"field": "http-header", "header": h, "values": ["1"]}) for h in ("", "a b", "X-*", "Host", "a" * 41)]
+    bad += [(f"query {v!r}", {"field": "query-string", "values": [v]}) for v in ("=1", "a=", "a b")]
+    bad += [(f"ip {v}", {"field": "source-ip", "values": [v]}) for v in ("10.0.0.1", "x", "10.0.0.0/33", "300.0.0.0/8", "10.0.0.0/08", "2001:db8::/129", "255.255.255.255/32")]
+    for label, c in bad:
+        step(f"elbr bad {label}", "POST", ru, {**rule, "priority": 91, "conditions": [c]}, expect=400)
+    for label, cs in (("two paths", [path_c("/1"), path_c("/2")]), ("six values", [path_c("/1", "/2", "/3"), {"field": "query-string", "values": ["1", "2", "3"]}]), ("wildcards", [path_c("/*a*b*c*d*e*f*")])):
+        step(f"elbr bad {label}", "POST", ru, {**rule, "priority": 91, "conditions": cs}, expect=400)
+    ra = {k: f"{ru}?arn={q(v)}" for k, v in made_r.items()}
+    step("elbr edit", "PUT", ra["a"], {"conditions": [path_c("/a2"), {"field": "query-string", "values": ["k=v", "x"]}], "action": {**to("http"), "targetGroups": [{"arn": made_tg["http"], "weight": 2}, {"arn": made_tg["inst"], "weight": 1}]}}, expect=204)
+    must("elbr edit keeps priorities", facts("edited") == [("a", 10), ("b", 20), ("c", 21), ("d", 22), ("default", None)])
+    for label, body in (("no conditions", {"conditions": [], "action": fixed}), ("no action", {"conditions": [path_c("/a")]}), ("bad condition", {"conditions": [path_c("x")], "action": fixed}), ("both", {}), ("loop", {"conditions": [path_c("/a")], "action": {"type": "redirect", "statusCode": "301"}})):
+        step(f"elbr edit bad {label}", "PUT", ra["a"], body, expect=400)
+    no_rule = ra["a"][:-16] + "0123456789abcdef"
+    step("elbr edit missing", "PUT", no_rule, {"conditions": [path_c("/a")], "action": fixed}, expect=404)
+    step("elbr edit bad arn", "PUT", f"{ru}?arn=x", {"conditions": [path_c("/a")], "action": fixed}, expect=400)
+    default = next((r["arn"] for l in (call(base, "GET", detail)[1] or {}).get("listeners", []) if l["port"] == 80 for r in l["rules"] if r["priority"] is None), "")
+    step("elbr edit default", "PUT", f"{ru}?arn={q(default)}", {"conditions": [path_c("/a")], "action": fixed}, expect=409)
+    step("elbr delete default", "DELETE", f"{ru}?arn={q(default)}", expect=409)
+    po = f"{ru}/priorities?listener={q(lsn)}"
+    by = lambda letters_: [made_r[k] for k in letters_]
+    step("elbr reorder", "PUT", po, {"order": by("dbca")}, expect=204)
+    must("elbr same numbers, new order", facts("reordered") == [("d", 10), ("b", 20), ("c", 21), ("a", 22), ("default", None)])
+    step("elbr reorder nothing", "PUT", po, {"order": by("dbca")}, expect=204)
+    for label, order, code in (("too few", by("dbc"), 409), ("twice", by("dbcc"), 409), ("with default", by("dbca") + [default], 409), ("unknown", by("dbc") + [made_r["a"][:-16] + "0123456789abcdef"], 409), ("empty", [], 409), ("bad arn", ["x"], 400), ("too many", by("dbca") * 26, 400)):
+        step(f"elbr reorder {label}", "PUT", po, {"order": order}, expect=code)
+    step("elbr reorder no order", "PUT", po, {}, expect=400)
+    step("elbr reorder no listener", "PUT", f"{ru}/priorities", {"order": []}, expect=400)
+    step("elbr reorder missing listener", "PUT", po[:-16] + "0123456789abcdef", {"order": []}, expect=404)
+    must("elbr order unchanged by failures", facts("after failures") == [("d", 10), ("b", 20), ("c", 21), ("a", 22), ("default", None)])
+    step("elbr highest", "POST", ru, {**rule, "priority": 50000, "conditions": [path_c("/last")]}, expect=201)
+    _, x = step("elbr after the highest", "POST", ru, {**rule, "priority": None, "conditions": [path_c("/gap")]}, expect=201)
+    letters[(x or {}).get("arn", "")] = "gap"
+    must("elbr takes the first gap", ("gap", 1) in facts("gap"))
+    step("elbr delete", "DELETE", ra["b"], expect=204)
+    step("elbr delete again", "DELETE", ra["b"], expect=404)
+    step("elbr delete bad arn", "DELETE", f"{ru}?arn=x", expect=400)
+
     step("elbw delete tg in use", "DELETE", tg["http"], expect=409)
     step("elbw delete listener", "DELETE", ls, expect=204)
     step("elbw delete listener again", "DELETE", ls, expect=404)

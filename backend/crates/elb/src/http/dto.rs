@@ -3,7 +3,9 @@
 use serde::Deserialize;
 use validator::Validate;
 
-use crate::domain::{NewAction, NewHealthCheck, NewLoadBalancer, NewTarget, NewTargetGroup};
+use crate::domain::{
+    NewAction, NewCondition, NewHealthCheck, NewLoadBalancer, NewTarget, NewTargetGroup,
+};
 
 /// ARNs contain "/" and ":", so they travel as `?arn=`.
 #[derive(Deserialize, Validate)]
@@ -226,4 +228,50 @@ impl From<TargetsRequest> for Vec<NewTarget> {
             })
             .collect()
     }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct ConditionRequest {
+    pub field: String,
+    pub header: String,
+    pub values: Vec<String>,
+}
+
+pub fn to_conditions(list: Vec<ConditionRequest>) -> Vec<NewCondition> {
+    list.into_iter()
+        .map(|c| NewCondition {
+            field: c.field,
+            header: c.header,
+            values: c.values,
+        })
+        .collect()
+}
+
+#[derive(Deserialize, Validate, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CreateRuleRequest {
+    pub listener_arn: String,
+    pub priority: Option<i64>,
+    pub conditions: Vec<ConditionRequest>,
+    pub action: ActionRequest,
+}
+
+#[derive(Deserialize, Validate, Default)]
+#[serde(default)]
+pub struct UpdateRuleRequest {
+    pub conditions: Vec<ConditionRequest>,
+    pub action: ActionRequest,
+}
+
+#[derive(Deserialize, Validate)]
+pub struct ListenerQuery {
+    #[serde(default)]
+    pub listener: String,
+}
+
+#[derive(Deserialize, Validate)]
+pub struct OrderRequest {
+    #[validate(required(message = "order is required"))]
+    pub order: Option<Vec<String>>,
 }
