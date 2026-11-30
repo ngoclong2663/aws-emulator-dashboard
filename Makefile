@@ -1,4 +1,6 @@
-# Emulator Console: one command to run AWS Emulator and the console UI.
+# Emulator Console: AWS Emulator, the Rust API and the console UI.
+#   make be         local: the emulator (if needed) and the Rust API on this machine
+#   make fe         local: the console at http://localhost:3000, using make be
 #   make web        start the emulator (if needed) and the console at http://localhost:3000
 #   make web-rust   same, with the Rust API (backend/) serving /api/v1 instead of Next.js
 #   make help       list every target
@@ -6,19 +8,30 @@
 EMULATOR_PORT ?= 9297
 WEB_PORT      ?= 3000
 BACKEND_PORT  ?= 8080
+# The emulator container holds BACKEND_PORT, so `make be` uses another port.
+BE_PORT       ?= 8081
 CONTAINER     := aws-emulator-$(EMULATOR_PORT)
 API_CONTAINER := emulator-console-api
 RUST_IMAGE    := emulator-console-rust-dev
 # Cargo runs in Docker (no Rust on the host). Named volumes keep the registry and build cache.
 CARGO         := docker run --rm -v $(CURDIR)/backend:/work -v emulator-console-cargo:/usr/local/cargo/registry -v emulator-console-target:/work/target $(RUST_IMAGE) cargo
+# Rust on the host (rustup), for `make be`. The fallback covers terminals opened before the install.
+CARGO_LOCAL   := $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 IMAGE         := aws-emulator
 EMULATOR_DIR  := $(HOME)/.aws/emulator/$(EMULATOR_PORT)
 # Apple silicon reports arm64; the emulator package calls it aarch64.
 ARCH          := $(shell uname -m | sed -e 's/arm64/aarch64/')
 
+# $(1) port, $(2) the variable that changes it. The console and the API must agree on WEB_PORT (CORS).
+define require_free_port
+if lsof -nP -iTCP:$(1) -sTCP:LISTEN >/dev/null 2>&1; then \
+	echo "Port $(1) is in use. Stop that program, or run both with another port: make be $(2)=<port> and make fe $(2)=<port>"; exit 1; \
+fi
+endef
+
 .DEFAULT_GOAL := help
 .PHONY: help web web-rust emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build \
-	backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-init tf-plan tf-apply tf-destroy
+	be fe backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-init tf-plan tf-apply tf-destroy
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -98,6 +111,19 @@ backend: emulator backend-build backend-stop ## Start the Rust API on 127.0.0.1:
 		if curl -sf http://127.0.0.1:$(BACKEND_PORT)/api/v1/health >/dev/null; then echo " ready on http://127.0.0.1:$(BACKEND_PORT)"; exit 0; fi; \
 		printf "."; sleep 1; \
 	done; echo " not ready. Check: make backend-logs"; exit 1
+
+be: emulator ## Local: run the Rust API on this machine (needs Rust); Ctrl+C stops it
+	@test -x "$(CARGO_LOCAL)" || { echo "Rust isn't installed: see https://rustup.rs. Or use: make backend (Docker)"; exit 1; }
+	@$(call require_free_port,$(BE_PORT),BE_PORT)
+	@echo "API: http://127.0.0.1:$(BE_PORT)/api/v1  (now run in another terminal: make fe)"
+	cd backend && BACKEND_PORT=$(BE_PORT) EMULATOR_PORT=$(EMULATOR_PORT) \
+		CORS_ORIGIN=http://localhost:$(WEB_PORT) "$(CARGO_LOCAL)" run -p api
+
+fe: install ## Local: run the console UI on this machine, using the API from make be
+	@$(call require_free_port,$(WEB_PORT),WEB_PORT)
+	@curl -sf -m 3 http://127.0.0.1:$(BE_PORT)/api/v1/health >/dev/null || echo "Note: the API isn't answering yet. Start it in another terminal: make be"
+	@echo "Console: http://localhost:$(WEB_PORT)  ->  Rust API http://127.0.0.1:$(BE_PORT)/api/v1"
+	cd web && NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:$(BE_PORT)/api/v1 EMULATOR_PORT=$(EMULATOR_PORT) pnpm dev --port $(WEB_PORT)
 
 backend-stop: ## Stop the Rust API
 	@if docker ps -q --filter name=^$(API_CONTAINER)$$ | grep -q .; then docker stop $(API_CONTAINER) >/dev/null && echo "Stopped $(API_CONTAINER)"; fi

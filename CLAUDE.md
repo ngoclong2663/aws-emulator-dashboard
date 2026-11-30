@@ -17,6 +17,8 @@ Emulator Console: a local web console for [AWS Emulator](https://github.com/aws/
 ## Commands
 
 ```bash
+make be                # local: emulator (if needed) + Rust API on this machine, :8081 (needs Rust)
+make fe                # local: the console at http://localhost:3000, using make be
 make web               # start the emulator (if needed) + the console at http://localhost:3000
 make web-rust          # same, with the Rust API (backend/) serving /api/v1 on :8080
 make emulator-stop     # stop the emulator (all data is lost: it lives in memory)

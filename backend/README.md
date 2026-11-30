@@ -4,12 +4,14 @@ The `/api/v1` contract of the console in Rust (Axum 0.8), following [rust-skills
 
 ## Run it
 
-From the repository root (Rust is not needed on the host: cargo runs in Docker):
+From the repository root. Rust is not needed on the host, because cargo runs in Docker; only `make be` uses the host's Rust ([rustup](https://rustup.rs)):
 
 ```bash
 make web-rust        # emulator + Rust API on :8080 + console on :3000 calling the Rust API
 make backend         # only the Rust API (rebuilds, then restarts it)
-make backend-logs    # follow its logs
+make be              # run it on this machine, on :8081 (the emulator container holds :8080)
+make fe              # the console on :3000, using make be
+make backend-logs    # follow the container's logs
 make backend-test    # unit tests
 make backend-check   # cargo fmt --check + clippy -D warnings
 ```
