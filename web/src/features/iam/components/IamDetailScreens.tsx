@@ -22,6 +22,7 @@ import { useDeletePolicy, useDeleteRole, useDeleteUser } from "../hooks/use-iam-
 import { usePolicy, useRole, useUser } from "../hooks/use-iam-queries";
 import { AccessKeysPanel } from "./AccessKeysPanel";
 import { ConfirmDeleteDialog } from "@/components/console/ConfirmDeleteDialog";
+import { ResetOnLeave } from "@/components/console/ResetOnLeave";
 import { IamEvaluationNotice } from "./IamEvaluationNotice";
 import { JsonBlock } from "./JsonBlock";
 import { PermissionsPanel } from "./PermissionsPanel";
@@ -104,7 +105,10 @@ export function UserScreen({ name }: { name: string }) {
             />
           </ConsoleContainer>
           <PermissionsPanel kind="users" name={name} attached={u.attached} inline={u.inline} readOnly={u.isEmulatorUser} />
-          <AccessKeysPanel user={name} keys={u.accessKeys} readOnly={u.isEmulatorUser} />
+          {/* A new key's secret is shown once: it must not come back with the page. */}
+          <ResetOnLeave>
+            <AccessKeysPanel user={name} keys={u.accessKeys} readOnly={u.isEmulatorUser} />
+          </ResetOnLeave>
         </>
       ) : null}
       <ConfirmDeleteDialog

@@ -56,7 +56,7 @@ export function useDetachPolicy(kind: TEntityKind, name: string) {
 }
 export function useCreateAccessKey(user: string) {
   const invalidate = useInvalidateIam();
-  return useMutation({ mutationFn: () => createAccessKeyApi(user), onSuccess: invalidate });
+  return useMutation({ gcTime: 0, mutationFn: () => createAccessKeyApi(user), onSuccess: invalidate });
 }
 export function useUpdateAccessKey(user: string) {
   const invalidate = useInvalidateIam();
