@@ -29,7 +29,7 @@ The control plane uses the query protocol with XML responses, like IAM. Instance
 | Read replica | Created, and sees the source's data |
 | Logs, events, parameters | One log file; created / stopped / started / restarted events; 23 parameters (AWS has hundreds) |
 | **Endpoint** | **`0.0.0.0:<port>`, inside the emulator container.** The port you ask for is ignored |
-| **Network** | **A database leaves no network interface**, so the emulator lets you delete its subnets, security group and even its VPC. AWS refuses. EFS mount targets have the same gap; Lambda, ElastiCache and ECS don't |
+| **Network** | **A database leaves no network interface**, so the emulator lets you delete its subnets, security group and even its VPC. AWS refuses. **The console refuses too**, in both APIs. Many other services have the same gap: see [vpc.md](vpc.md) |
 | Accepted here, refused by AWS | A reserved user name (`postgres`, `admin`), a database name with a space, a security group that doesn't exist |
 | Terraform | `aws_db_instance`, `aws_db_subnet_group` and `aws_db_parameter_group` apply, re-plan with **no changes**, and destroy. The instance takes about 80 s: the provider waits before it checks |
 
@@ -71,7 +71,7 @@ To connect with psql, the port must be published from the container. `EMULATOR_L
 1. Use it to check **infrastructure code**: Terraform, parameter and subnet groups, snapshots, secrets.
 2. Use a **real PostgreSQL or MySQL container** for your app, its migrations and its tests.
 3. Data API code can be tested, but test passwords and stopped clusters on AWS.
-4. Delete databases before their network. The emulator won't stop you.
+4. Delete databases before their network. The console stops you; the AWS CLI and the emulator don't.
 
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator) (fidelity scores, `issues/`)

@@ -187,13 +187,48 @@ pub struct Instance {
     pub subnet_id: Option<String>,
 }
 
-/// A network interface of something the console doesn't manage here, such as a load balancer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BlockerKind {
+    Interface,
+    LoadBalancer,
+    Database,
+    MountTarget,
+    TransitGateway,
+}
+
+/// Something the console doesn't manage here that still uses the VPC. Databases, for example, have
+/// no network interface in the emulator.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Blocker {
     pub id: String,
+    pub kind: BlockerKind,
     pub description: String,
     pub load_balancer_arn: Option<String>,
+}
+
+/// Something that lives in subnets without a network interface to show for it.
+#[derive(Debug, Clone)]
+pub struct NetworkUser {
+    pub kind: BlockerKind,
+    pub id: String,
+    pub description: String,
+    pub vpc_id: String,
+    pub subnet_ids: Vec<String>,
+    /// Empty for mount targets: theirs take a call for each.
+    pub group_ids: Vec<String>,
+}
+
+impl NetworkUser {
+    pub fn as_blocker(&self) -> Blocker {
+        Blocker {
+            id: self.id.clone(),
+            kind: self.kind,
+            description: self.description.clone(),
+            load_balancer_arn: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

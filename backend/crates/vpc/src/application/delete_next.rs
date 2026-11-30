@@ -40,7 +40,11 @@ impl VpcUseCases {
         }
 
         if !t.blockers.is_empty() {
-            let ids: Vec<&str> = t.blockers.iter().map(|b| b.id.as_str()).collect();
+            let found: Vec<_> = t
+                .blockers
+                .iter()
+                .map(|b| json!({ "id": b.id, "kind": b.kind }))
+                .collect();
             let mut names: Vec<&str> = Vec::new();
             for b in &t.blockers {
                 let name = if b.description.is_empty() {
@@ -58,7 +62,7 @@ impl VpcUseCases {
                     "Delete what still uses this VPC first: {}",
                     names.join(", ")
                 ),
-                details: Some(json!({ "networkInterfaces": ids })),
+                details: Some(json!({ "blockers": found })),
             });
         }
 

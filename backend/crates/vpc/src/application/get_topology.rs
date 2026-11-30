@@ -1,6 +1,6 @@
 use super::{VpcUseCases, check_id};
 use crate::{
-    domain::{Subnet, Topology, rules},
+    domain::{BlockerKind, NetworkUser, Subnet, Topology, rules},
     error::VpcError,
 };
 
@@ -21,6 +21,7 @@ impl VpcUseCases {
             mut instances,
             mut blockers,
             load_balancers,
+            users,
         ) = tokio::try_join!(
             self.store.subnets(Some(id)),
             self.store.route_tables(id),
@@ -32,6 +33,7 @@ impl VpcUseCases {
             self.store.instances(id),
             self.store.blockers(id),
             self.store.load_balancers(id),
+            self.store.network_users(),
         )?;
 
         let main = route_tables.iter().find(|t| t.main);
@@ -67,7 +69,12 @@ impl VpcUseCases {
         instances.sort_by(|a, b| a.id.cmp(&b.id));
         for b in &mut blockers {
             b.load_balancer_arn = rules::balancer_of(&b.description, &load_balancers);
+            if b.load_balancer_arn.is_some() {
+                b.kind = BlockerKind::LoadBalancer;
+            }
         }
+        let here = users.iter().filter(|u| u.vpc_id == id);
+        blockers.extend(here.map(NetworkUser::as_blocker));
         blockers.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(Topology {
             vpc,

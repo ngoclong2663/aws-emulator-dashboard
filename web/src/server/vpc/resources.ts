@@ -23,7 +23,10 @@ import type { TCreateGroupBody, TCreateRouteBody, TCreateRuleBody } from "@/feat
 import type { TDirection } from "@/features/vpc/types";
 import { getClients } from "@/server/emulator/clients";
 
+import { assertGroupUnused, assertSubnetUnused } from "./network-users";
+
 export async function deleteSubnet(id: string): Promise<void> {
+  await assertSubnetUnused(id);
   const { ec2 } = await getClients();
   await ec2.send(new DeleteSubnetCommand({ SubnetId: id }));
 }
@@ -67,6 +70,7 @@ export async function createGroup(vpcId: string, body: TCreateGroupBody): Promis
 }
 
 export async function deleteGroup(id: string): Promise<void> {
+  await assertGroupUnused(id);
   const { ec2 } = await getClients();
   await ec2.send(new DeleteSecurityGroupCommand({ GroupId: id }));
 }

@@ -22,11 +22,12 @@ import {
   type Vpc,
 } from "@aws-sdk/client-ec2";
 
-import type { TNaclEntry, TRoute, TRouteTable, TSecurityRule, TSubnetKind, TTargetType, TTopology, TVpcSummary, TZone } from "@/features/vpc/types";
+import type { TBlocker, TNaclEntry, TRoute, TRouteTable, TSecurityRule, TSubnetKind, TTargetType, TTopology, TVpcSummary, TZone } from "@/features/vpc/types";
 import { listLoadBalancers } from "@/server/elb/load-balancers";
 import { getClients } from "@/server/emulator/clients";
 import { ApiError } from "@/server/http/api-error";
 
+import { networkUsers } from "./network-users";
 import { collect, nameOf } from "./shared";
 
 const cidrsOf = (vpc: Vpc) =>
@@ -123,7 +124,7 @@ export async function getTopology(id: string): Promise<TTopology> {
   const client = { client: ec2 };
   const inVpc = { Filters: [{ Name: "vpc-id", Values: [id] }] };
   const attribute = (name: "enableDnsSupport" | "enableDnsHostnames") => ec2.send(new DescribeVpcAttributeCommand({ VpcId: id, Attribute: name }));
-  const [support, hostnames, subnets, tables, igws, nats, endpoints, groups, acls, reservations, interfaces, loadBalancers] = await Promise.all([
+  const [support, hostnames, subnets, tables, igws, nats, endpoints, groups, acls, reservations, interfaces, loadBalancers, users] = await Promise.all([
     attribute("enableDnsSupport"),
     attribute("enableDnsHostnames"),
     collect(paginateDescribeSubnets(client, inVpc), (p) => p.Subnets),
@@ -136,6 +137,7 @@ export async function getTopology(id: string): Promise<TTopology> {
     collect(paginateDescribeInstances(client, inVpc), (p) => p.Reservations),
     collect(paginateDescribeNetworkInterfaces(client, inVpc), (p) => p.NetworkInterfaces),
     listLoadBalancers(id),
+    networkUsers(),
   ]);
   const groupIds = groups.map((g) => g.GroupId ?? "");
   const rules = groupIds.length
@@ -229,16 +231,17 @@ export async function getTopology(id: string): Promise<TTopology> {
         .map((i) => ({ id: i.InstanceId ?? "", name: nameOf(i.Tags), state: i.State?.Name ?? "", subnetId: i.SubnetId ?? null })),
     ),
     loadBalancers: loadBalancers.map(({ arn, name, type, scheme, state, zones }) => ({ arn, name, type, scheme, state, subnetIds: zones.map((z) => z.subnetId) })),
-    blockers: byId(
-      interfaces.filter(isBlocker).map((n) => ({
-        id: n.NetworkInterfaceId ?? "",
-        description: n.Description ?? "",
-        loadBalancerArn: balancerOf(
-          n.Description ?? "",
+    blockers: byId([
+      ...interfaces.filter(isBlocker).map((n): TBlocker => {
+        const description = n.Description ?? "";
+        const arn = balancerOf(
+          description,
           loadBalancers.map((l) => l.arn),
-        ),
-      })),
-    ),
+        );
+        return { id: n.NetworkInterfaceId ?? "", kind: arn ? "load-balancer" : "interface", description, loadBalancerArn: arn };
+      }),
+      ...users.filter((u) => u.vpcId === id).map(({ id: userId, kind, description }): TBlocker => ({ id: userId, kind, description, loadBalancerArn: null })),
+    ]),
   };
 }
 

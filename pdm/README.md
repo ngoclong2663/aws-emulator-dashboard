@@ -17,7 +17,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 7 | [VPC Viewer](epic7_vpc_viewer/epic7_vpc_viewer.md) | M1–M3 built | See the network your IaC created: topology, subnet types, routes, security rules |
 | 8 | [EC2 Instances](epic8_ec2_instances/epic8_ec2_instances.md) | M1–M3 built | Instances, launch, key pairs, launch templates; shown inside the VPC topology (no VM runs) |
 | 9 | [Load Balancers](epic9_elb/epic9_elb.md) | M1–M3 built | Load balancers, listeners, rules, target groups and targets; shown in the VPC topology (rules answer, nothing is forwarded) |
-| 10 | [RDS](epic10_rds/epic10_rds.md) | Planned | Databases, snapshots and their network from Terraform; first a fix so that deleting a VPC can't pull the network from under a database |
+| 10 | [RDS](epic10_rds/epic10_rds.md) | M0 built | Databases, snapshots and their network from Terraform. M0: deleting a VPC can't pull the network from under a database |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).

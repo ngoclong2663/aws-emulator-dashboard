@@ -68,9 +68,9 @@ export async function deleteNext(id: string): Promise<TDeleteStep> {
     });
   }
   if (t.blockers.length) {
-    const names = t.blockers.map((b) => b.description || b.id);
-    throw new ApiError(409, "DEPENDENCY_VIOLATION", `Delete what still uses this VPC first: ${[...new Set(names)].join(", ")}`, {
-      networkInterfaces: t.blockers.map((b) => b.id),
+    const users = t.blockers.map((b) => b.description || b.id);
+    throw new ApiError(409, "DEPENDENCY_VIOLATION", `Delete what still uses this VPC first: ${[...new Set(users)].join(", ")}`, {
+      blockers: t.blockers.map(({ id, kind }) => ({ id, kind })),
     });
   }
   const step = (deleted: TDeleted[]): TDeleteStep => ({ deleted, done: false });

@@ -9,8 +9,13 @@ Usage: make parity   (needs the console on :3000 and the Rust API on :8080, for 
        NEXT_API=... RUST_API=... python3 scripts/api-parity.py
 """
 
+import datetime
+import hashlib
+import hmac
 import json
 import os
+import re
+import ssl
 import sys
 import time
 import urllib.error
@@ -51,6 +56,40 @@ def call(base, method, path, body=None, form=None):
     except ValueError:
         payload = f"<{len(raw)} bytes>"
     return status, payload
+
+
+def aws(service, method, path, body):
+    """A signed call straight to the emulator, for what the console's API can't create yet.
+
+    `body` is a dict: form fields of a query API for "POST /", JSON otherwise. Returns (status, text).
+    """
+    port = os.environ.get("EMULATOR_PORT", "9297")
+    files = os.environ.get("EMULATOR_FILES_DIR", os.path.expanduser(f"~/.aws/emulator/{port}"))
+    with open(f"{files}/emulator_credentials") as f:
+        keys = dict(line.replace(" ", "").strip().split("=", 1) for line in f if "=" in line)
+    query = path == "/"
+    data = (urllib.parse.urlencode(body) if query else json.dumps(body) if body else "").encode()
+    now = datetime.datetime.now(datetime.timezone.utc)
+    stamp, day, host = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d"), f"127.0.0.1:{port}"
+    digest = lambda b: hashlib.sha256(b).hexdigest()
+    sign = lambda key, text: hmac.new(key, text.encode(), hashlib.sha256).digest()
+    canonical = f"{method}\n{path}\n\nhost:{host}\nx-amz-date:{stamp}\n\nhost;x-amz-date\n{digest(data)}"
+    scope = f"{day}/us-east-1/{service}/aws4_request"
+    key = f"AWS4{keys['aws_secret_access_key']}".encode()
+    for part in (day, "us-east-1", service, "aws4_request"):
+        key = sign(key, part)
+    signature = sign(key, f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{digest(canonical.encode())}").hex()
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded" if query else "application/json",
+        "X-Amz-Date": stamp,
+        "Authorization": f"AWS4-HMAC-SHA256 Credential={keys['aws_access_key_id']}/{scope}, SignedHeaders=host;x-amz-date, Signature={signature}",
+    }
+    req = urllib.request.Request(f"https://{host}{path}", data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=60, context=ssl.create_default_context(cafile=f"{files}/ca.pem")) as res:
+            return res.status, res.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
 
 
 def shape(value):
@@ -794,7 +833,7 @@ def scenario(base, sfx):
     before = call(base, "GET", f"/vpc/vpcs/{lv}")[1] or {}
     must("elbw vpc knows its balancers", sorted(l["name"] for l in before.get("loadBalancers", [])) == sorted([elbn("alb"), elbn("nlb")]))
     _, refused = step("elbw vpc delete refused", "POST", f"/vpc/vpcs/{lv}/delete-next", expect=409)
-    must("elbw vpc delete says why", (refused or {}).get("error", {}).get("details", {}).get("networkInterfaces"))
+    must("elbw vpc delete says why", (refused or {}).get("error", {}).get("details", {}).get("blockers"))
     must("elbw vpc untouched", before.get("blockers") and before == call(base, "GET", f"/vpc/vpcs/{lv}")[1])
 
     protection = f"/elb/load-balancers/protection?arn={q(lb)}"
@@ -823,6 +862,106 @@ def scenario(base, sfx):
                 break
         must(f"elbw {label} deleted", status == 200 and (out or {}).get("done"))
         step(f"elbw {label} gone", "GET", f"/vpc/vpcs/{target}", expect=404)
+
+    # --- What uses a network without a network interface: the emulator would delete the network under it.
+    _, made = step("net vpc", "POST", "/vpc/vpcs", {"name": f"parity-net-{sfx}", "cidr": "10.71.0.0/16"}, expect=201)
+    nv = (made or {}).get("id", "vpc-0")
+    nsub = []
+    for i, zone in enumerate(("us-east-1a", "us-east-1b")):
+        _, x = step(f"net subnet {i}", "POST", f"/vpc/vpcs/{nv}/subnets", {"cidr": f"10.71.{i}.0/24", "availabilityZone": zone}, expect=201)
+        nsub.append((x or {}).get("id", "subnet-0"))
+    _, x = step("net group", "POST", f"/vpc/vpcs/{nv}/security-groups", {"name": "db", "description": "db"}, expect=201)
+    nsg = (x or {}).get("id", "sg-0")
+    step("net route table", "POST", f"/vpc/vpcs/{nv}/route-tables", {"name": "spare"}, expect=201)
+    rds = lambda action, **f: aws("rds", "POST", "/", {"Action": action, "Version": "2014-10-31", **f})
+    ec2 = lambda action, **f: aws("ec2", "POST", "/", {"Action": action, "Version": "2016-11-15", **f})
+    efs = lambda method, path, body=None: aws("elasticfilesystem", method, f"/2015-02-01{path}", body)
+    find = lambda text, tag: (re.search(f"<{tag}>([^<]+)</{tag}>", text) or [None, ""])[1]
+    named = f"parity-{sfx}"
+    s, _ = rds("CreateDBSubnetGroup", DBSubnetGroupName=named, DBSubnetGroupDescription="parity", **{f"SubnetIds.SubnetIdentifier.{i + 1}": v for i, v in enumerate(nsub)})
+    must("net subnet group made", s == 200)
+    login = {"MasterUsername": "app", "MasterUserPassword": uuid.uuid4().hex, "DBSubnetGroupName": named, "VpcSecurityGroupIds.VpcSecurityGroupId.1": nsg}
+    blockers = lambda: (call(base, "GET", f"/vpc/vpcs/{nv}")[1] or {}).get("blockers", [])
+
+    def until(wanted):
+        for _ in range(40):
+            if call(base, "GET", f"/vpc/vpcs/{nv}")[0] != 200:
+                return False  # a broken protection let it be deleted
+            if bool(blockers()) == wanted:
+                return True
+            time.sleep(0.5)
+        return False
+
+    def protects(label, kind, with_group):
+        """Everything that would pull the network from under it is refused, and nothing is touched."""
+        must(f"net {label} appears", until(True))
+        seen = blockers()
+        steps.append((f"net {label} blocker", 200, [(b["kind"], b["loadBalancerArn"]) for b in seen], True, 200))
+        must(f"net {label} kind", [b["kind"] for b in seen] == [kind])
+        before = call(base, "GET", f"/vpc/vpcs/{nv}")[1]
+        _, refused = step(f"net {label} vpc delete", "POST", f"/vpc/vpcs/{nv}/delete-next", expect=409)
+        must(f"net {label} says why", [b["kind"] for b in (refused or {}).get("error", {}).get("details", {}).get("blockers", [])] == [kind])
+        step(f"net {label} subnet delete", "DELETE", f"/vpc/subnets/{nsub[0]}", expect=409)
+        if with_group:
+            step(f"net {label} group delete", "DELETE", f"/vpc/security-groups/{nsg}", expect=409)
+        must(f"net {label} untouched", before == call(base, "GET", f"/vpc/vpcs/{nv}")[1])
+
+    s, _ = rds("CreateDBInstance", DBInstanceIdentifier=named, Engine="postgres", DBInstanceClass="db.t3.micro", AllocatedStorage="20", **login)
+    must("net database made", s == 200)
+    protects("database", "database", True)
+    rds("DeleteDBInstance", DBInstanceIdentifier=named, SkipFinalSnapshot="true", DeleteAutomatedBackups="true")
+    must("net database gone", until(False))
+    for engine in ("aurora-postgresql", "docdb", "neptune"):
+        own = {k: v for k, v in login.items() if engine != "neptune" or not k.startswith("Master")}
+        s, _ = rds("CreateDBCluster", DBClusterIdentifier=named, Engine=engine, **own)
+        must(f"net {engine} made", s == 200)
+        protects(engine, "database", True)
+        rds("DeleteDBCluster", DBClusterIdentifier=named, SkipFinalSnapshot="true")
+        must(f"net {engine} gone", until(False))
+    rds("DeleteDBSubnetGroup", DBSubnetGroupName=named)
+    _, text = efs("POST", "/file-systems", {"CreationToken": named})
+    fsid = (re.search(r'"FileSystemId":\s*"([^"]+)"', text) or [None, ""])[1]
+    for _ in range(40):
+        s, text = efs("POST", "/mount-targets", {"FileSystemId": fsid, "SubnetId": nsub[0], "SecurityGroups": [nsg]})
+        if s == 200:
+            break
+        time.sleep(0.5)
+    target = (re.search(r'"MountTargetId":\s*"([^"]+)"', text) or [None, ""])[1]
+    must("net mount target made", target)
+    protects("mount target", "mount-target", True)
+    efs("DELETE", f"/mount-targets/{target}")
+    must("net mount target gone", until(False))
+    for _ in range(40):
+        if efs("DELETE", f"/file-systems/{fsid}")[0] in (204, 404):
+            break
+        time.sleep(0.5)
+    _, text = ec2("CreateTransitGateway", Description=named)
+    tgw = find(text, "transitGatewayId")
+    for _ in range(40):
+        s, text = ec2("CreateTransitGatewayVpcAttachment", TransitGatewayId=tgw, VpcId=nv, **{"SubnetIds.1": nsub[0]})
+        if s == 200:
+            break
+        time.sleep(0.5)
+    attachment = find(text, "transitGatewayAttachmentId")
+    must("net attachment made", attachment)
+    protects("attachment", "transit-gateway", False)
+    for _ in range(40):
+        if ec2("DeleteTransitGatewayVpcAttachment", TransitGatewayAttachmentId=attachment)[0] == 200:
+            break
+        time.sleep(0.5)
+    must("net attachment gone", until(False))
+    for _ in range(40):
+        if ec2("DeleteTransitGateway", TransitGatewayId=tgw)[0] == 200:
+            break
+        time.sleep(0.5)
+    # With nothing left in it, everything can go again.
+    step("net group free", "DELETE", f"/vpc/security-groups/{nsg}", expect=204)
+    step("net subnet free", "DELETE", f"/vpc/subnets/{nsub[0]}", expect=204)
+    for _ in range(12):
+        status, out = call(base, "POST", f"/vpc/vpcs/{nv}/delete-next")
+        if status != 200 or (out or {}).get("done"):
+            break
+    must("net vpc deleted", status == 200 and (out or {}).get("done"))
     return steps
 
 

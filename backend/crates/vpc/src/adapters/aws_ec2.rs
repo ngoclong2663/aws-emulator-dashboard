@@ -9,11 +9,13 @@ use aws_sdk_ec2::{
 };
 use shared::aws::{AwsClients, aws_failure};
 
+use super::network_users;
 use crate::{
     domain::{
-        Association, Blocker, Direction, Endpoint, Instance, InternetGateway, LoadBalancer,
-        NaclEntry, Named, NatGateway, NetworkAcl, NewRule, NewSubnet, RawSubnet, Route, RouteTable,
-        SecurityGroup, SecurityRule, Tag, Vpc, Zone, cidr::Cidr, rules::target_type,
+        Association, Blocker, BlockerKind, Direction, Endpoint, Instance, InternetGateway,
+        LoadBalancer, NaclEntry, Named, NatGateway, NetworkAcl, NetworkUser, NewRule, NewSubnet,
+        RawSubnet, Route, RouteTable, SecurityGroup, SecurityRule, Tag, Vpc, Zone, cidr::Cidr,
+        rules::target_type,
     },
     error::VpcError,
     ports::out::NetworkStore,
@@ -465,10 +467,19 @@ impl NetworkStore for AwsNetworkStore {
             })
             .map(|n| Blocker {
                 id: owned(n.network_interface_id()),
+                kind: BlockerKind::Interface,
                 description: owned(n.description()),
                 load_balancer_arn: None,
             })
             .collect())
+    }
+
+    async fn network_users(&self) -> R<Vec<NetworkUser>> {
+        network_users::network_users(&self.aws.get().await?).await
+    }
+
+    async fn mount_target_groups(&self, id: &str) -> R<Vec<String>> {
+        network_users::mount_target_groups(&self.aws.get().await?, id).await
     }
 
     /// The API has no VPC filter, so every load balancer is read.

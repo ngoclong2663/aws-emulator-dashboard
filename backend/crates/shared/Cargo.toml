@@ -27,3 +27,5 @@ aws-sdk-ssm = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-ec2 = { workspace = true }
 aws-sdk-elasticloadbalancingv2 = { workspace = true }
+aws-sdk-rds = { workspace = true }
+aws-sdk-efs = { workspace = true }

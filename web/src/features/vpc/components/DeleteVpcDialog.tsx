@@ -98,7 +98,13 @@ export function DeleteVpcDialog({ id, onClose }: { id: string; onClose: () => vo
           {!started && !t && !query.isError ? <Skeleton className="h-16 w-full" /> : null}
           {blocked ? <ConsoleAlert type="warning" title="This VPC can't be deleted">{blocked}</ConsoleAlert> : null}
           {!started && t && !blocked ? (
-            <p>{contents(t).length ? `It holds ${contents(t).join(", ")}.` : "It holds nothing else."}</p>
+            <>
+              <p>{contents(t).length ? `It holds ${contents(t).join(", ")}.` : "It holds nothing else that the console can see."}</p>
+              <p className="text-muted-foreground">
+                The emulator doesn&apos;t say whether OpenSearch, Redshift, EKS, MSK, MQ, MemoryDB, DAX, FSx or an API Gateway VPC link uses this VPC. Delete those first: AWS would refuse, but
+                the emulator won&apos;t.
+              </p>
+            </>
           ) : null}
           {started ? (
             <ul aria-live="polite" className="flex max-h-56 flex-col gap-1 overflow-y-auto">

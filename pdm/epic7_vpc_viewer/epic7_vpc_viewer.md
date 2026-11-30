@@ -21,7 +21,7 @@ The emulator stores VPC configuration realistically, but **no traffic flows**: r
 | CreateVpc adds a main route table, a default security group and a NACL | The topology shows the main route table; subnets with no explicit association use it |
 | Routes and associations are stored accurately | **Public / private / isolated** classification per subnet, derived from its route table (`0.0.0.0/0 → igw` = public, `→ nat` = private, neither = isolated) |
 | `DeleteVpc` fails with `DependencyViolation` while resources remain | "Delete VPC" deletes in reverse order (endpoints → NAT + Elastic IPs → route tables → security groups → gateways → subnets → VPC), showing progress |
-| Instances and other services' network interfaces (load balancers, for example) block deletion, and the emulator lets a gateway detach while in use | Deleting a VPC with instances or such interfaces, or the default VPC, is refused **before anything is touched** |
+| Instances and other services' network interfaces (load balancers, for example) block deletion, and the emulator lets a gateway detach while in use | Deleting a VPC with instances or such interfaces, with databases, EFS mount targets or transit gateway attachments (they have no interface in the emulator), or the default VPC, is refused **before anything is touched** |
 | Routes to a deleted gateway become `blackhole` | Only an active default route makes a subnet public or private; blackholes are drawn in red |
 | `aws-sdk-ec2` needs 4 GB to compile natively and is killed in an 8 GB Docker VM | `make backend` refuses to build with less than 12 GB of Docker memory; `make be` is the normal way |
 | About 75% fidelity; peering, network interfaces and IPAM are weak | Out of scope |
