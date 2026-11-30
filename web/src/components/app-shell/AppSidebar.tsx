@@ -16,6 +16,13 @@ const NAV: TNavSection[] = [
   { service: "Amazon DynamoDB", links: [{ label: "Tables", href: "/dynamodb" }] },
   { service: "Amazon SQS", links: [{ label: "Queues", href: "/sqs" }] },
   {
+    service: "Configuration",
+    links: [
+      { label: "Parameter Store", href: "/ssm" },
+      { label: "Secrets Manager", href: "/secrets" },
+    ],
+  },
+  {
     service: "IAM",
     links: [
       { label: "Users", href: "/iam/users" },
