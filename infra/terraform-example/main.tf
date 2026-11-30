@@ -27,6 +27,7 @@ provider "aws" {
     sqs      = var.emulator
     ssm      = var.emulator
     dynamodb = var.emulator
+    elbv2    = var.emulator
   }
 }
 
@@ -88,6 +89,50 @@ resource "aws_instance" "web" {
   vpc_security_group_ids = [aws_security_group.web.id]
   tags                   = { Name = "tf-web" }
 }
+# The load balancer takes about a minute: the provider waits before it checks.
+resource "aws_lb" "web" {
+  name               = "tf-demo-web"
+  load_balancer_type = "application"
+  security_groups    = [aws_security_group.web.id]
+  subnets            = aws_subnet.public[*].id
+  depends_on         = [aws_internet_gateway.igw]
+}
+resource "aws_lb_target_group" "web" {
+  name     = "tf-demo-web"
+  port     = 80
+  protocol = "HTTP"
+  vpc_id   = aws_vpc.main.id
+  health_check { path = "/healthz" }
+}
+resource "aws_lb_target_group_attachment" "web" {
+  target_group_arn = aws_lb_target_group.web.arn
+  target_id        = aws_instance.web.id
+}
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.web.arn
+  port              = 80
+  protocol          = "HTTP"
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.web.arn
+  }
+}
+resource "aws_lb_listener_rule" "status" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 10
+  condition {
+    path_pattern { values = ["/status"] }
+  }
+  action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "ok"
+      status_code  = "200"
+    }
+  }
+}
+
 resource "aws_s3_bucket" "assets" { bucket = "tf-demo-assets" }
 resource "aws_sqs_queue" "jobs" { name = "tf-demo-jobs" }
 resource "aws_dynamodb_table" "orders" {
