@@ -16,6 +16,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 6 | [Parameter Store and Secrets Manager](epic6_parameter_store/epic6_parameter_store.md) | M1–M4 built | App configuration by path (SecureString, versions, labels, export as .env) and secrets (versions, stages, recovery and restore) |
 | 7 | [VPC Viewer](epic7_vpc_viewer/epic7_vpc_viewer.md) | M1–M3 built | See the network your IaC created: topology, subnet types, routes, security rules |
 | 8 | [EC2 Instances](epic8_ec2_instances/epic8_ec2_instances.md) | M1–M3 built | Instances, launch, key pairs, launch templates; shown inside the VPC topology (no VM runs) |
+| 9 | [Load Balancers](epic9_elb/epic9_elb.md) | Planned | Load balancers, listeners, rules, target groups and targets; shown in the VPC topology (rules answer, nothing is forwarded) |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
@@ -25,7 +26,6 @@ Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console
 | Service | Finding |
 |---|---|
 | **RDS** | `CreateDBInstance` (postgres) is `available` in about 2 s with a **real endpoint** (`0.0.0.0:<port>` inside the emulator). It speaks the PostgreSQL wire protocol (psql connects, reports 18.3, checks passwords) but the SQL engine behind it is small: `default now()`, identity columns, `create schema`, functions and `\d` fail, so real migrations and ORMs do too. Instances, snapshots and clusters work as records. **Use a real PostgreSQL container for SQL**; a control-plane viewer could come later. To reach it from the host, start the emulator with `EMULATOR_LISTENER_PORT_RANGE` published |
-| **ELBv2** (suggested next) | 90% fidelity. Load balancers, listeners, rules and target groups work, and an ALB listener is **real**: fixed responses, redirects and rules answer on `127.0.0.1:<port>` inside the emulator. **Forwarding never reaches a target**: health is always `unhealthy` and the client gets 502 (503 for an empty group). From the Mac, the port needs `EMULATOR_LISTENER_PORT_RANGE` published (an emulator restart). Its network interfaces keep a VPC from being deleted |
 | ECS / EKS | Control plane only: ECS containers never run; EKS has no Kubernetes API server |
 
 ## Architecture decisions
