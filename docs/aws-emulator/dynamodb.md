@@ -85,14 +85,17 @@ Many common words are **reserved keywords** (`status`, `total`, `name`, `date`, 
 | Conditional writes | Work: `ConditionalCheckFailedException` as on AWS |
 | Query (key condition, `begins_with`, descending), GSI and LSI queries | Work |
 | Scan with `Limit` + `ExclusiveStartKey` paging, filters | Work |
-| Transactions, BatchWriteItem (25), PartiQL `SELECT` | Work |
+| Transactions, BatchWriteItem (25) | Work |
 | Maps, lists, sets, numbers with decimals | Stored and returned correctly |
 | **Item size** | **400 KB limit enforced**: 401 KB fails with *"Item size has exceeded the maximum allowed size"*, 390 KB works |
 | **Items per table** | **No limit seen**: 1,578 items fine (unlike S3's 1,000 objects per bucket) |
 | **`ItemCount` / `TableSizeBytes`** | **Always 0.** AWS refreshes them about every 6 hours; the emulator never does. Count with `Scan` + `Select: "COUNT"` |
-| TTL | `UpdateTimeToLive` → `ENABLING`, then `ENABLED` a few seconds later |
-| Streams | Can be enabled and the table gets a `LatestStreamArn`. Lambda triggers from streams are a known gap |
-| UpdateTable | Puts the table in `UPDATING` for a few seconds. **`DeleteTable` fails with `ResourceInUseException` until it is `ACTIVE` again** |
+| TTL | `UpdateTimeToLive` → `ENABLING`, then `ENABLED` a few seconds later. **Expired items are really deleted, within about 12 s** (AWS: typically within a few days). A second change right after the first is refused |
+| Streams | Can be enabled and the table gets a `LatestStreamArn`. To change the view type, turn the stream off first. Lambda triggers from streams are a known gap |
+| UpdateTable | Puts the table in `UPDATING` for a few seconds. **`DeleteTable` fails with `ResourceInUseException` until it is `ACTIVE` again**. Reads and writes work meanwhile |
+| Adding a GSI | One change at a time (`ResourceInUseException` meanwhile). The table is `UPDATING`, and the index stays `CREATING` a little longer than the table: about 6 s in all. **The emulator already answers a Scan of a `CREATING` index; AWS refuses it**, so wait for `ACTIVE`. Names have at least 3 characters |
+| PartiQL | `SELECT`, `INSERT`, `UPDATE`, `DELETE` and paging (`NextToken`) work. `UPDATE` and `DELETE` need the full primary key. `INSERT` of an existing key → `DuplicateItemException` |
+| Deletion protection | Enforced by `DeleteTable` |
 | Tags | `TagResource` works; `ListTagsOfResource` shows the tags a moment later |
 | Point-in-time recovery | `DescribeContinuousBackups` reports `ENABLED` |
 | DeleteTable | Returns `DELETING`; the table is gone within a few seconds |
@@ -150,9 +153,10 @@ print(table.query(KeyConditionExpression="pk = :p", ExpressionAttributeValues={"
 3. Alias every attribute name in expressions (`#name`). Reserved keywords are enforced.
 4. Keep items under 400 KB, and write in batches of at most 25.
 5. Don't delete a table right after `UpdateTable`: wait until it's `ACTIVE`.
-6. Test global tables, stream-triggered Lambdas and CloudWatch alarms on real AWS.
+6. Don't turn on TTL on data you want to keep: items that already expired disappear within seconds.
+7. Test global tables, stream-triggered Lambdas and CloudWatch alarms on real AWS.
 
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator) (fidelity scores, `issues/`)
 - [Amazon DynamoDB developer guide](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/)
-- Our probe scripts (JS SDK v3, emulator 1.0.635), 2026-11-27
+- Our probe scripts (JS SDK v3, AWS CLI v2, emulator 1.0.635), 2026-11-27 and 2026-11-30

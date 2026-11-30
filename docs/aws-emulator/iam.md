@@ -65,11 +65,21 @@ The emulator docs say IAM policies are *"not evaluated the way AWS does"*. In pr
 | After `DetachUserPolicy`, `ListBuckets` | **`AccessDenied`** immediately |
 | Bucket policy with `Deny s3:GetObject` (see `s3.md`) | **`AccessDenied`** even for the `emulator` user |
 
+**Enforcement is per operation, not per service** (measured with a user that has no policies, so every call should be denied):
+
+| | Operations |
+|---|---|
+| Denied, as on AWS | Every S3, DynamoDB, Secrets Manager, EC2, IAM, RDS, SNS, KMS, CloudWatch Logs, CloudFormation and API Gateway call we tried; `sqs:SendMessage`, `sqs:ReceiveMessage`, `sqs:DeleteQueue`; `ssm:GetParameter` |
+| **Allowed: never checked** | `ssm:PutParameter`, `ssm:DeleteParameter`, `ssm:DescribeParameters`, `sqs:ListQueues`, `elasticloadbalancing:DescribeLoadBalancers`, `lambda:ListFunctions`, `ecs:ListClusters`, `events:ListRules` |
+| Always allowed, on AWS too | `sts:GetCallerIdentity` |
+
+We tried a few operations per service, so one that isn't listed may behave either way. An explicit `Deny` works wherever a policy is checked.
+
 Limits of that evaluation:
 - The **`emulator` user has full access without any policy**. It behaves like an account root or admin for identity policies, so tests run with the default keys never hit an implicit deny.
 - An **`Inactive` access key still works** (**measured**: `ListBuckets` succeeded after `UpdateAccessKey Status=Inactive`). On AWS it fails with `InvalidClientTokenId`.
 - Session policies, `aws:SourceVpce` conditions and some deny combinations differ (fidelity report).
-- `SimulatePrincipalPolicy` works for simple cases (`implicitDeny` for a user without policies).
+- `SimulatePrincipalPolicy` answered correctly in every case we tried (`allowed`, `implicitDeny`, `explicitDeny`; policies on the user, its groups and inline), **including for the operations above that are never checked**. Use it when the request itself proves nothing.
 
 So: use the emulator to **catch missing permissions early** (create a user per service and give it only the policies you deploy), but **confirm on real AWS** before relying on a policy for security.
 
@@ -77,6 +87,9 @@ So: use the emulator to **catch missing permissions early** (create a user per s
 - `CreatePolicy` rejects documents with no actions (`MalformedPolicyDocumentException: Policy statement must contain actions`), and `CreateRole` rejects an empty trust policy (*"Policy has no statements"*). Some other malformed documents are still accepted (known issue).
 - `DetachUserPolicy`, `DetachRolePolicy`, `PutRolePolicy` / `DeleteRolePolicy` and `ListEntitiesForPolicy` work. Some older issue files in the repo say otherwise; they are out of date for 1.0.635.
 - `DeleteUser` / `DeleteGroup` return `DeleteConflictException` while something is still attached, as on AWS.
+- **Groups:** `DeleteGroup` fails until members and policies are gone. Policies on a group apply to its members.
+- **Policy versions:** at most 5 (`LimitExceeded`). The default version can't be deleted, and AWS managed policies can't be changed (`InvalidInput`).
+- **Inline policy names** take letters, digits and `+=,.@_-`.
 - One account only: no cross-account roles or trust between accounts.
 
 ## 4. Using it
@@ -105,7 +118,7 @@ const trustPolicy = JSON.parse(decodeURIComponent(Role!.AssumeRolePolicyDocument
 ## 5. Practical rules
 
 1. To test permissions, **don't use the default `emulator` keys**: create a user with only the policies your service gets, and use its access key.
-2. Treat a pass in the emulator as "probably allowed", and an `AccessDenied` as a real finding. Confirm security-relevant policies on AWS.
+2. An `AccessDenied` is a real finding. A call that succeeds proves little: the operation may not be checked at all. Ask `SimulatePrincipalPolicy` too (the console's "Check access"). Confirm security-relevant policies on AWS.
 3. Don't rely on deactivating keys in tests: inactive keys still work.
 4. Decode policy documents (`decodeURIComponent`) before parsing.
 5. Clean up before deleting: groups, attached and inline policies, access keys.
@@ -113,4 +126,4 @@ const trustPolicy = JSON.parse(decodeURIComponent(Role!.AssumeRolePolicyDocument
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator) (fidelity scores, `issues/`)
 - [IAM user guide: policy evaluation logic](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html)
-- Our probe scripts (JS SDK v3, emulator 1.0.635), 2026-11-27
+- Our probe scripts (JS SDK v3, AWS CLI v2, emulator 1.0.635), 2026-11-27 and 2026-11-30
