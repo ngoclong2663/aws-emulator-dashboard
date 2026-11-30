@@ -177,3 +177,69 @@ pub struct TargetGroupDetails {
     pub attributes: Vec<Pair>,
     pub tags: Vec<Pair>,
 }
+
+// --- What the write side takes
+
+/// One shape for every kind of action; what a kind doesn't use is ignored.
+#[derive(Debug, Clone)]
+pub struct NewAction {
+    pub kind: String,
+    pub target_groups: Vec<(String, f64)>,
+    pub protocol: String,
+    pub host: String,
+    pub port: String,
+    pub path: String,
+    pub query: String,
+    pub status_code: String,
+    pub content_type: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewLoadBalancer {
+    pub name: String,
+    pub kind: String,
+    pub scheme: String,
+    pub subnet_ids: Vec<String>,
+    pub security_group_ids: Vec<String>,
+    pub port: i32,
+    pub action: NewAction,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewHealthCheck {
+    pub protocol: String,
+    pub path: String,
+    pub matcher: String,
+    pub interval: i32,
+    pub timeout: i32,
+    pub healthy_threshold: i32,
+    pub unhealthy_threshold: i32,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewTargetGroup {
+    pub name: String,
+    pub target_type: String,
+    pub protocol: String,
+    pub port: i32,
+    pub vpc_id: String,
+    pub health_check: NewHealthCheck,
+}
+
+/// Port None: the group's own port.
+#[derive(Debug, Clone)]
+pub struct NewTarget {
+    pub id: String,
+    pub port: Option<i32>,
+}
+
+/// A listener as the write side needs it.
+#[derive(Debug, Clone)]
+pub struct ListenerHead {
+    pub load_balancer_arn: String,
+    pub protocol: String,
+    pub action_kinds: Vec<String>,
+    /// (enabled, seconds), kept by an edit: it isn't on the form.
+    pub stickiness: Option<(bool, Option<i32>)>,
+}

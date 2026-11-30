@@ -105,6 +105,7 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
     case "OperationNotPermitted":
       return new ApiError(409, "TERMINATION_PROTECTED", "An instance has termination protection. Turn it off first.");
     case "InvalidInstanceAttributeValue":
+    case "ValidationError":
     case "InvalidParameter":
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
     // VPC

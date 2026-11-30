@@ -1,17 +1,10 @@
-use super::{ElbUseCases, check, sorted};
-use crate::{
-    domain::{LoadBalancerDetails, rules},
-    error::ElbError,
-};
+use super::{ElbUseCases, check_load_balancer, sorted};
+use crate::{domain::LoadBalancerDetails, error::ElbError};
 
 impl ElbUseCases {
     #[tracing::instrument(skip(self))]
     pub async fn get_load_balancer(&self, arn: &str) -> Result<LoadBalancerDetails, ElbError> {
-        check(
-            rules::is_load_balancer_arn(arn),
-            "arn",
-            "Not a load balancer ARN",
-        )?;
+        check_load_balancer(arn)?;
         let mut load_balancer = self.store.load_balancer(arn).await?;
         load_balancer.tidy();
         let (listeners, attributes, tags) = tokio::try_join!(

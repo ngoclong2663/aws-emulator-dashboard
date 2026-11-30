@@ -10,10 +10,18 @@ use crate::{
     ports::out::BalancerStore,
 };
 
+mod create_load_balancer;
+mod create_target_group;
+mod delete_load_balancer;
+mod delete_target_group;
 mod get_load_balancer;
 mod get_target_group;
 mod list_load_balancers;
 mod list_target_groups;
+mod listeners;
+mod set_protection;
+mod targets;
+mod update_health_check;
 
 #[derive(Clone)]
 pub struct ElbUseCases {
@@ -50,8 +58,18 @@ fn check(ok: bool, field: &'static str, message: &'static str) -> Result<(), Elb
     if ok {
         Ok(())
     } else {
-        Err(ElbError::InvalidField { field, message })
+        Err(ElbError::field(field, message))
     }
+}
+
+fn check_load_balancer(arn: &str) -> Result<(), ElbError> {
+    let ok = rules::is_load_balancer_arn(arn);
+    check(ok, "arn", "Not a load balancer ARN")
+}
+
+fn check_target_group(arn: &str) -> Result<(), ElbError> {
+    let ok = rules::is_target_group_arn(arn);
+    check(ok, "arn", "Not a target group ARN")
 }
 
 /// An empty ID means "any".

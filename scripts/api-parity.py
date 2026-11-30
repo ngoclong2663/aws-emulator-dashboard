@@ -14,6 +14,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -578,7 +579,7 @@ def scenario(base, sfx):
     step("iamg delete role", "DELETE", f"/iam/roles/{gr}", expect=204)
     step("iamg delete policy", "DELETE", f"/iam/policies/detail?arn={parn}", expect=204)
 
-    # --- Load balancers, read only: they are compared on whatever the emulator holds (make tf-apply adds one).
+    # --- Load balancers: first what the emulator holds, read only. Nothing here may change the user's resources.
     _, seen = step("elb list", "GET", "/elb/load-balancers", exact=True, expect=200)
     _, groups = step("elb groups", "GET", "/elb/target-groups", exact=True, expect=200)
     balancers = (seen or {}).get("loadBalancers", [])[:5]
@@ -587,16 +588,8 @@ def scenario(base, sfx):
         step(f"elb detail {i}", "GET", f"/elb/load-balancers/detail?arn={lb['arn']}", exact=True, expect=200)
         step(f"elb list vpc {i}", "GET", f"/elb/load-balancers?vpc={lb['vpcId']}", exact=True, expect=200)
         step(f"elb groups vpc {i}", "GET", f"/elb/target-groups?vpc={lb['vpcId']}", exact=True, expect=200)
-        _, before = step(f"elb topology {i}", "GET", f"/vpc/vpcs/{lb['vpcId']}", exact=True, expect=200)
-        must(f"elb blocks vpc {i}", any(b["loadBalancerArn"] == lb["arn"] for b in (before or {}).get("blockers", [])))
-        # Never on a VPC this script doesn't own: if the protection broke, this would start deleting it.
-        # An instance would be refused first, and hide what is tested here.
-        mine = ((before or {}).get("vpc", {}).get("name") or "").startswith("parity-")
-        if mine and not (before or {}).get("instances"):
-            _, refused = step(f"elb vpc delete refused {i}", "POST", f"/vpc/vpcs/{lb['vpcId']}/delete-next", exact=True, expect=409)
-            must(f"elb vpc delete says why {i}", (refused or {}).get("error", {}).get("details", {}).get("networkInterfaces"))
-            _, after = step(f"elb vpc after {i}", "GET", f"/vpc/vpcs/{lb['vpcId']}", exact=True, expect=200)
-            must(f"elb vpc untouched {i}", before == after)
+        _, seen_vpc = step(f"elb topology {i}", "GET", f"/vpc/vpcs/{lb['vpcId']}", exact=True, expect=200)
+        must(f"elb blocks vpc {i}", any(b["loadBalancerArn"] == lb["arn"] for b in (seen_vpc or {}).get("blockers", [])))
     for i, g in enumerate(target_groups):
         _, got = step(f"elb group {i}", "GET", f"/elb/target-groups/detail?arn={g['arn']}", expect=200)
         # A target's health changes by itself (60 s after its listener is created), so only the rest must be equal.
@@ -618,6 +611,152 @@ def scenario(base, sfx):
     step("elb groups other instance", "GET", "/elb/target-groups?instance=i-0123456789abcdef0", exact=True, expect=200)
     for q in ("load-balancers?vpc=x", "load-balancers?vpc=", "load-balancers?vpc=i-0123456789abcdef0", "target-groups?vpc=x", "target-groups?instance=x", "target-groups?instance=", "target-groups?instance=vpc-0123456789abcdef0"):
         step(f"elb bad {q}", "GET", f"/elb/{q}", expect=400)
+
+    # --- Load balancers, written: in a VPC of its own, deleted at the end.
+    _, made = step("elbw vpc", "POST", "/vpc/vpcs", {"name": f"parity-elb-{sfx}", "cidr": "10.67.0.0/16"}, expect=201)
+    lv = (made or {}).get("id", "vpc-0")
+    sub = []
+    for i, zone in enumerate(("us-east-1a", "us-east-1b", "us-east-1a")):
+        _, x = step(f"elbw subnet {i}", "POST", f"/vpc/vpcs/{lv}/subnets", {"cidr": f"10.67.{i}.0/24", "availabilityZone": zone}, expect=201)
+        sub.append((x or {}).get("id", "subnet-0"))
+    _, x = step("elbw group of vpc", "POST", f"/vpc/vpcs/{lv}/security-groups", {"name": "lb", "description": "lb"}, expect=201)
+    sg = (x or {}).get("id", "sg-0")
+    # A broken protection would delete this first: nothing uses it.
+    step("elbw route table", "POST", f"/vpc/vpcs/{lv}/route-tables", {"name": "spare"}, expect=201)
+    _, other = step("elbw other vpc", "POST", "/vpc/vpcs", {"name": f"parity-other-{sfx}", "cidr": "10.68.0.0/16"}, expect=201)
+    ov = (other or {}).get("id", "vpc-0")
+    elbn = lambda kind: f"parity-{kind}-{sfx}"
+    q = lambda arn: urllib.parse.quote(arn, safe="")
+
+    tg_body = {"name": elbn("http"), "targetType": "ip", "protocol": "HTTP", "port": 80, "vpcId": lv, "checkProtocol": "HTTP", "path": "/healthz", "matcher": "200-299,301"}
+    made_tg = {}
+    for key, patch in (("http", {}), ("inst", {"name": elbn("inst"), "targetType": "instance"}), ("tcp", {"name": elbn("tcp"), "protocol": "TCP", "port": 5432, "checkProtocol": "TCP"}), ("other", {"name": elbn("other"), "vpcId": ov})):
+        _, x = step(f"elbw tg {key}", "POST", "/elb/target-groups", {**tg_body, **patch}, expect=201)
+        made_tg[key] = (x or {}).get("arn", "")
+    tg = {k: f"/elb/target-groups/detail?arn={q(v)}" for k, v in made_tg.items()}
+    for key in made_tg:
+        _, x = step(f"elbw tg {key} read", "GET", tg[key], expect=200)
+        steps.append((f"elbw tg {key} facts", 200, [(x or {}).get(k) for k in ("protocol", "port", "targetType", "healthCheck", "targets", "usedBy")], True, 200))
+    step("elbw tg same again", "POST", "/elb/target-groups", tg_body, expect=409)
+    for label, patch in (("no name", {"name": ""}), ("long name", {"name": "a" * 33}), ("bad name", {"name": "a b"}), ("hyphen", {"name": "-a"}), ("type", {"targetType": "lambda"}), ("protocol", {"protocol": "UDP"}), ("port 0", {"port": 0}), ("port high", {"port": 65536}), ("bad vpc", {"vpcId": "x"}), ("no vpc", {"vpcId": "vpc-0123456789abcdef0"}), ("check protocol", {"checkProtocol": "UDP"}), ("tcp check", {"checkProtocol": "TCP"}), ("path", {"path": "x"}), ("path space", {"path": "/a b"}), ("matcher", {"matcher": "abc"}), ("matcher range", {"matcher": "200-500"}), ("interval", {"interval": 4}), ("timeout", {"timeout": 1}), ("timeout over interval", {"interval": 5, "timeout": 5}), ("healthy", {"healthyThreshold": 1}), ("unhealthy", {"unhealthyThreshold": 11})):
+        step(f"elbw tg bad {label}", "POST", "/elb/target-groups", {**tg_body, "name": elbn("bad"), **patch}, expect=400)
+    step("elbw tg empty body", "POST", "/elb/target-groups", {}, expect=400)
+    hc = {"checkProtocol": "HTTP", "path": "/new", "matcher": "204", "interval": 10, "timeout": 2, "healthyThreshold": 3, "unhealthyThreshold": 3}
+    step("elbw check", "PUT", tg["http"], hc, expect=204)
+    step("elbw check tcp group", "PUT", tg["tcp"], {**hc, "checkProtocol": "TCP"}, expect=204)
+    step("elbw check tcp on http", "PUT", tg["http"], {**hc, "checkProtocol": "TCP"}, expect=400)
+    step("elbw check times", "PUT", tg["http"], {**hc, "timeout": 10}, expect=400)
+    for key in ("http", "tcp"):
+        _, x = step(f"elbw check {key} read", "GET", tg[key], expect=200)
+        steps.append((f"elbw check {key} facts", 200, (x or {}).get("healthCheck"), True, 200))
+
+    tgt = {k: f"/elb/target-groups/targets?arn={q(v)}" for k, v in made_tg.items()}
+    step("elbw register", "POST", tgt["http"], {"targets": [{"id": "10.67.0.50"}, {"id": "10.67.1.50", "port": 8080}]}, expect=204)
+    for label, targets in (("none", []), ("empty id", [{"id": ""}]), ("not an ip", [{"id": "x"}]), ("public", [{"id": "8.8.8.8"}]), ("outside", [{"id": "192.168.1.1"}]), ("port", [{"id": "10.67.0.51", "port": 0}]), ("one bad", [{"id": "10.67.0.52"}, {"id": "nope"}]), ("instance", [{"id": "i-0123456789abcdef0"}])):
+        step(f"elbw register bad {label}", "POST", tgt["http"], {"targets": targets}, expect=400)
+    step("elbw register missing instance", "POST", tgt["inst"], {"targets": [{"id": "i-0123456789abcdef0"}]}, expect=400)
+    step("elbw register ip as instance", "POST", tgt["inst"], {"targets": [{"id": "10.67.0.50"}]}, expect=400)
+    _, x = step("elbw launch", "POST", "/ec2/instances", {"name": "parity-elb", "imageId": (call(base, "GET", "/ec2/images")[1] or {}).get("latest"), "instanceType": "t3.micro", "subnetId": sub[0], "count": 1}, expect=201)
+    vm = ((x or {}).get("ids") or ["i-0"])[0]
+    running = lambda want: next((True for _ in range(60) if (call(base, "GET", f"/ec2/instances/{vm}")[1] or {}).get("state") == want or time.sleep(0.5)), False)
+    running("running")
+    step("elbw register instance", "POST", tgt["inst"], {"targets": [{"id": vm}, {"id": vm, "port": 81}]}, expect=204)
+    _, x = step("elbw groups of instance", "GET", f"/elb/target-groups?instance={vm}", expect=200)
+    must("elbw instance is in one group", [g["arn"] for g in (x or {}).get("targetGroups", [])] == [made_tg["inst"]])
+    step("elbw stop", "POST", "/ec2/instances/actions", {"action": "stop", "ids": [vm]}, expect=200)
+    running("stopped")
+    step("elbw register stopped", "POST", tgt["inst"], {"targets": [{"id": vm, "port": 82}]}, expect=400)
+    step("elbw register in other vpc", "POST", tgt["other"], {"targets": [{"id": "10.67.0.50"}]}, expect=400)
+    step("elbw deregister", "DELETE", tgt["http"], {"targets": [{"id": "10.67.0.50", "port": 80}]}, expect=204)
+    step("elbw deregister absent", "DELETE", tgt["http"], {"targets": [{"id": "10.67.0.99", "port": 80}]}, expect=204)
+    step("elbw deregister none", "DELETE", tgt["http"], {"targets": []}, expect=400)
+    _, x = step("elbw targets left", "GET", tg["http"], expect=200)
+    steps.append(("elbw targets left facts", 200, [(t["id"], t["port"]) for t in (x or {}).get("targets", [])], True, 200))
+
+    fixed = {"type": "fixed-response", "statusCode": "404", "contentType": "text/plain", "body": "none"}
+    to = lambda *groups, w=1: {"type": "forward", "targetGroups": [{"arn": made_tg[g], "weight": w} for g in groups]}
+    lb_body = {"name": elbn("alb"), "type": "application", "scheme": "internal", "subnetIds": sub[:2], "securityGroupIds": [sg], "port": 80, "action": to("http")}
+    _, x = step("elbw lb", "POST", "/elb/load-balancers", lb_body, expect=201)
+    lb = (x or {}).get("arn", "")
+    detail = f"/elb/load-balancers/detail?arn={q(lb)}"
+    _, x = step("elbw nlb", "POST", "/elb/load-balancers", {**lb_body, "name": elbn("nlb"), "type": "network", "subnetIds": sub[:1], "securityGroupIds": [], "port": 5432, "action": to("tcp")}, expect=201)
+    nlb = (x or {}).get("arn", "")
+    step("elbw lb same again", "POST", "/elb/load-balancers", lb_body, expect=409)
+    bad_lb = {**lb_body, "name": elbn("badlb"), "action": fixed}
+    for label, patch in (("no name", {"name": ""}), ("internal-", {"name": "internal-x"}), ("long", {"name": "a" * 33}), ("type", {"type": "gateway"}), ("scheme", {"scheme": "x"}), ("no subnets", {"subnetIds": []}), ("one subnet", {"subnetIds": sub[:1]}), ("one zone", {"subnetIds": [sub[0], sub[2]]}), ("bad subnet", {"subnetIds": ["x", sub[0]]}), ("missing subnet", {"subnetIds": [sub[0], "subnet-0123456789abcdef0"]}), ("bad group", {"securityGroupIds": ["x"]}), ("missing group", {"securityGroupIds": ["sg-0123456789abcdef0"]}), ("no internet gateway", {"scheme": "internet-facing"}), ("port", {"port": 0}), ("action", {"action": {}}), ("nlb with groups", {"type": "network", "action": to("tcp")}), ("nlb fixed", {"type": "network", "securityGroupIds": []})):
+        step(f"elbw lb bad {label}", "POST", "/elb/load-balancers", {**bad_lb, **patch}, expect=400)
+    step("elbw lb no action", "POST", "/elb/load-balancers", {k: v for k, v in bad_lb.items() if k != "action"}, expect=400)
+    # The load balancer is made before its listener: when that fails, nothing may stay behind.
+    for label, action in (("other vpc", to("other")), ("tcp group", to("tcp")), ("group in use", to("http")), ("missing group", {"type": "forward", "targetGroups": [{"arn": made_tg["http"][:-16] + "0123456789abcdef", "weight": 1}]})):
+        step(f"elbw lb listener {label}", "POST", "/elb/load-balancers", {**bad_lb, "action": action}, expect=400)
+    _, x = step("elbw lbs", "GET", f"/elb/load-balancers?vpc={lv}", expect=200)
+    must("elbw nothing left behind", sorted(l["name"] for l in (x or {}).get("loadBalancers", [])) == sorted([elbn("alb"), elbn("nlb")]))
+
+    ln = "/elb/listeners"
+    _, x = step("elbw listener", "POST", ln, {"loadBalancerArn": lb, "port": 8080, "action": fixed}, expect=201)
+    ls = f"{ln}?arn={q((x or {}).get('arn', ''))}"
+    step("elbw listener used port", "POST", ln, {"loadBalancerArn": lb, "port": 8080, "action": fixed}, expect=409)
+    for label, action in (("none", {}), ("type", {"type": "authenticate-oidc"}), ("no groups", {"type": "forward", "targetGroups": []}), ("bad group", {"type": "forward", "targetGroups": [{"arn": "x"}]}), ("twice", to("http", "http")), ("weight", to("http", w=1000)), ("weight half", to("http", w=0.5)), ("weights 0", to("http", w=0)), ("other vpc", to("other")), ("tcp", to("tcp")), ("code", {**fixed, "statusCode": "301"}), ("content", {**fixed, "contentType": "x/y"}), ("body", {**fixed, "body": "x" * 1025}), ("redirect code", {"type": "redirect", "protocol": "HTTPS", "statusCode": "303"}), ("redirect loop", {"type": "redirect", "statusCode": "301"}), ("redirect same port", {"type": "redirect", "protocol": "HTTP", "port": "8081", "statusCode": "301"}), ("redirect protocol", {"type": "redirect", "protocol": "FTP", "statusCode": "301"}), ("redirect port", {"type": "redirect", "port": "0", "statusCode": "301"}), ("redirect path", {"type": "redirect", "path": "x", "statusCode": "301"}), ("redirect host", {"type": "redirect", "host": "", "path": "/x", "statusCode": "301"})):
+        step(f"elbw listener bad {label}", "POST", ln, {"loadBalancerArn": lb, "port": 8081, "action": action}, expect=400)
+    for label, patch, code in (("no lb", {"loadBalancerArn": ""}, 400), ("missing lb", {"loadBalancerArn": lb[:-16] + "0123456789abcdef"}, 404), ("port", {"port": 70000}, 400), ("no port", {"port": None}, 400)):
+        step(f"elbw listener {label}", "POST", ln, {"loadBalancerArn": lb, "port": 8082, "action": fixed, **patch}, expect=code)
+    step("elbw nlb listener fixed", "POST", ln, {"loadBalancerArn": nlb, "port": 5433, "action": fixed}, expect=400)
+    step("elbw nlb listener two", "POST", ln, {"loadBalancerArn": nlb, "port": 5433, "action": to("tcp", "http")}, expect=400)
+    step("elbw nlb listener http group", "POST", ln, {"loadBalancerArn": nlb, "port": 5433, "action": to("http")}, expect=400)
+    for label, action in (("redirect", {"type": "redirect", "protocol": "HTTPS", "port": "443", "statusCode": "301"}), ("redirect path", {"type": "redirect", "path": "/new", "query": "", "statusCode": "302"}), ("weights", {"type": "forward", "targetGroups": [{"arn": made_tg["http"], "weight": 3}, {"arn": made_tg["inst"], "weight": 1}]}), ("fixed", {**fixed, "body": "", "contentType": "application/json"})):
+        step(f"elbw edit {label}", "PUT", ls, {"port": 8090, "action": action}, expect=204)
+        _, x = step(f"elbw edit {label} read", "GET", detail, expect=200)
+        seen_l = [l for l in (x or {}).get("listeners", []) if l["port"] == 8090]
+        seen_a = [{**a, "targetGroups": [g["weight"] for g in a["targetGroups"]]} for l in seen_l for r in l["rules"] for a in r["actions"]]
+        steps.append((f"elbw edit {label} facts", 200, seen_a, True, 200))
+        must(f"elbw edit {label} took", len(seen_a) == 1 and seen_a[0]["type"] == action["type"])
+    step("elbw edit used port", "PUT", ls, {"port": 80, "action": fixed}, expect=409)
+    step("elbw edit no action", "PUT", ls, {"port": 8090}, expect=400)
+    step("elbw edit no arn", "PUT", ln, {"port": 8090, "action": fixed}, expect=400)
+    step("elbw edit bad arn", "PUT", f"{ln}?arn=x", {"port": 8090, "action": fixed}, expect=400)
+    gone = f"{ls[:-16]}0123456789abcdef"
+    step("elbw edit missing", "PUT", gone, {"port": 8090, "action": fixed}, expect=404)
+    step("elbw delete listener missing", "DELETE", gone, expect=404)
+    step("elbw delete tg in use", "DELETE", tg["http"], expect=409)
+    step("elbw delete listener", "DELETE", ls, expect=204)
+    step("elbw delete listener again", "DELETE", ls, expect=404)
+
+    # The VPC can't go while a load balancer uses it, and nothing in it may be touched. The instance is
+    # terminated first: it would be refused before, and hide what is tested here.
+    step("elbw terminate", "POST", "/ec2/instances/actions", {"action": "terminate", "ids": [vm]}, expect=200)
+    running("terminated")
+    before = call(base, "GET", f"/vpc/vpcs/{lv}")[1] or {}
+    must("elbw vpc knows its balancers", sorted(l["name"] for l in before.get("loadBalancers", [])) == sorted([elbn("alb"), elbn("nlb")]))
+    _, refused = step("elbw vpc delete refused", "POST", f"/vpc/vpcs/{lv}/delete-next", expect=409)
+    must("elbw vpc delete says why", (refused or {}).get("error", {}).get("details", {}).get("networkInterfaces"))
+    must("elbw vpc untouched", before.get("blockers") and before == call(base, "GET", f"/vpc/vpcs/{lv}")[1])
+
+    protection = f"/elb/load-balancers/protection?arn={q(lb)}"
+    step("elbw protect", "PUT", protection, {"enabled": True}, expect=204)
+    step("elbw protect no flag", "PUT", protection, {}, expect=400)
+    step("elbw protect missing", "PUT", protection[:-16] + "0123456789abcdef", {"enabled": True}, expect=404)
+    step("elbw delete protected", "DELETE", detail, expect=409)
+    step("elbw unprotect", "PUT", protection, {"enabled": False}, expect=204)
+    step("elbw delete", "DELETE", detail, expect=204)
+    step("elbw delete again", "DELETE", detail, expect=404)
+    step("elbw delete bad arn", "DELETE", "/elb/load-balancers/detail?arn=x", expect=400)
+    step("elbw delete nlb", "DELETE", f"/elb/load-balancers/detail?arn={q(nlb)}", expect=204)
+    for key in tg:
+        step(f"elbw delete tg {key}", "DELETE", tg[key], expect=204)
+    step("elbw delete tg again", "DELETE", tg["http"], expect=404)
+    step("elbw register gone", "POST", tgt["http"], {"targets": [{"id": "10.67.0.50"}]}, expect=404)
+    step("elbw check gone", "PUT", tg["http"], hc, expect=404)
+    for _ in range(40):
+        if not (call(base, "GET", f"/vpc/vpcs/{lv}")[1] or {}).get("blockers"):
+            break
+        time.sleep(0.5)
+    for label, target in (("vpc", lv), ("other vpc", ov)):
+        for _ in range(12):
+            status, out = call(base, "POST", f"/vpc/vpcs/{target}/delete-next")
+            if status != 200 or (out or {}).get("done"):
+                break
+        must(f"elbw {label} deleted", status == 200 and (out or {}).get("done"))
+        step(f"elbw {label} gone", "GET", f"/vpc/vpcs/{target}", expect=404)
     return steps
 
 

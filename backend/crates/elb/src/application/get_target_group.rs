@@ -1,6 +1,6 @@
 use futures::future::try_join_all;
 
-use super::{ElbUseCases, check, sorted};
+use super::{ElbUseCases, check_target_group, sorted};
 use crate::{
     domain::{TargetGroup, TargetGroupDetails, Use, rules},
     error::ElbError,
@@ -9,11 +9,7 @@ use crate::{
 impl ElbUseCases {
     #[tracing::instrument(skip(self))]
     pub async fn get_target_group(&self, arn: &str) -> Result<TargetGroupDetails, ElbError> {
-        check(
-            rules::is_target_group_arn(arn),
-            "arn",
-            "Not a target group ARN",
-        )?;
+        check_target_group(arn)?;
         let mut group = self.store.target_group(arn).await?;
         group.load_balancer_arns.sort();
         let (mut targets, used_by, attributes, tags) = tokio::try_join!(

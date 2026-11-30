@@ -37,10 +37,16 @@ export async function listLoadBalancers(vpcId?: string): Promise<TLoadBalancer[]
   return byName(all.filter((l) => !vpcId || l.VpcId === vpcId).map(toLoadBalancer));
 }
 
-export async function getLoadBalancer(arn: string): Promise<TLoadBalancerDetails> {
+export async function findLoadBalancer(arn: string): Promise<LoadBalancer> {
   const { elb } = await getClients();
   const found = (await elb.send(new DescribeLoadBalancersCommand({ LoadBalancerArns: [arn] }))).LoadBalancers?.[0];
   if (!found) throw new ApiError(404, "LOAD_BALANCER_NOT_FOUND", "The load balancer does not exist");
+  return found;
+}
+
+export async function getLoadBalancer(arn: string): Promise<TLoadBalancerDetails> {
+  const { elb } = await getClients();
+  const found = await findLoadBalancer(arn);
   const [listeners, attributes, tags] = await Promise.all([
     listenersOf(arn),
     elb.send(new DescribeLoadBalancerAttributesCommand({ LoadBalancerArn: arn })),

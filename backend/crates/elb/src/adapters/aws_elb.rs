@@ -4,7 +4,8 @@ use shared::aws::{AwsClients, aws_failure, iso_from_millis};
 
 use crate::{
     domain::{
-        Action, Condition, FixedResponse, HealthCheck, Listener, LoadBalancer, Pair, Redirect,
+        Action, Condition, FixedResponse, HealthCheck, Listener, ListenerHead, LoadBalancer,
+        NewAction, NewHealthCheck, NewLoadBalancer, NewTarget, NewTargetGroup, Pair, Redirect,
         Rule, Target, TargetGroup, WeightedGroup, Zone,
     },
     error::ElbError,
@@ -45,6 +46,16 @@ macro_rules! all {
 macro_rules! send {
     ($request:expr) => {
         $request.send().await.map_err(aws_failure)?
+    };
+}
+
+/// Sends a request and explains its error: see [`ElbError::explained`].
+macro_rules! explain {
+    ($request:expr) => {
+        $request
+            .send()
+            .await
+            .map_err(|e| ElbError::from(aws_failure(e)).explained())?
     };
 }
 
@@ -292,6 +303,315 @@ impl BalancerStore for AwsBalancerStore {
             .flat_map(|d| d.tags())
             .map(|t| pair(t.key(), t.value()))
             .collect())
+    }
+
+    async fn create_load_balancer(&self, new: &NewLoadBalancer) -> R<String> {
+        let groups = &new.security_group_ids;
+        let request = self
+            .elb()
+            .await?
+            .create_load_balancer()
+            .name(&new.name)
+            .r#type(new.kind.as_str().into())
+            .scheme(new.scheme.as_str().into())
+            .set_subnets(Some(new.subnet_ids.clone()))
+            .set_security_groups((!groups.is_empty()).then(|| groups.clone()));
+        let out = explain!(request);
+        Ok(owned(
+            out.load_balancers()
+                .first()
+                .and_then(|l| l.load_balancer_arn()),
+        ))
+    }
+
+    async fn set_protection(&self, arn: &str, enabled: bool) -> R<()> {
+        let attribute = aws::LoadBalancerAttribute::builder()
+            .key("deletion_protection.enabled")
+            .value(enabled.to_string())
+            .build();
+        let request = self.elb().await?.modify_load_balancer_attributes();
+        send!(request.load_balancer_arn(arn).attributes(attribute));
+        Ok(())
+    }
+
+    async fn delete_load_balancer(&self, arn: &str) -> R<()> {
+        let request = self.elb().await?.delete_load_balancer();
+        send!(request.load_balancer_arn(arn));
+        Ok(())
+    }
+
+    async fn listener(&self, arn: &str) -> R<ListenerHead> {
+        let request = self.elb().await?.describe_listeners();
+        let out = send!(request.listener_arns(arn));
+        let l = out.listeners().first().ok_or(ElbError::ListenerNotFound)?;
+        let actions = l.default_actions();
+        let sticky = actions
+            .first()
+            .and_then(|a| a.forward_config())
+            .and_then(|f| f.target_group_stickiness_config());
+        Ok(ListenerHead {
+            load_balancer_arn: owned(l.load_balancer_arn()),
+            protocol: owned(l.protocol().map(|p| p.as_str())),
+            action_kinds: actions
+                .iter()
+                .map(|a| owned(a.r#type().map(|t| t.as_str())))
+                .collect(),
+            stickiness: sticky.map(|s| (s.enabled().unwrap_or(false), s.duration_seconds())),
+        })
+    }
+
+    async fn create_listener(
+        &self,
+        load_balancer: &LoadBalancer,
+        port: i32,
+        action: &NewAction,
+    ) -> R<String> {
+        let network = load_balancer.kind == "network";
+        let protocol = if network {
+            aws::ProtocolEnum::Tcp
+        } else {
+            aws::ProtocolEnum::Http
+        };
+        let request = self
+            .elb()
+            .await?
+            .create_listener()
+            .load_balancer_arn(&load_balancer.arn)
+            .protocol(protocol)
+            .port(port)
+            .default_actions(to_action(network, action, None));
+        let out = explain!(request);
+        Ok(owned(
+            out.listeners().first().and_then(|l| l.listener_arn()),
+        ))
+    }
+
+    async fn update_listener(
+        &self,
+        arn: &str,
+        load_balancer: &LoadBalancer,
+        port: i32,
+        action: &NewAction,
+        stickiness: Option<(bool, Option<i32>)>,
+    ) -> R<()> {
+        let network = load_balancer.kind == "network";
+        let request = self
+            .elb()
+            .await?
+            .modify_listener()
+            .listener_arn(arn)
+            .port(port)
+            .default_actions(to_action(network, action, stickiness));
+        explain!(request);
+        Ok(())
+    }
+
+    async fn delete_listener(&self, arn: &str) -> R<()> {
+        send!(self.elb().await?.delete_listener().listener_arn(arn));
+        Ok(())
+    }
+
+    async fn vpcs_of_groups(&self, arns: &[&str]) -> R<Vec<Option<String>>> {
+        let arns = arns.iter().map(|a| (*a).to_owned()).collect();
+        let request = self.elb().await?.describe_target_groups();
+        let out = explain!(request.set_target_group_arns(Some(arns)));
+        Ok(out
+            .target_groups()
+            .iter()
+            .map(|g| text(g.vpc_id()))
+            .collect())
+    }
+
+    async fn create_target_group(&self, new: &NewTargetGroup) -> R<String> {
+        let h = &new.health_check;
+        let request = self
+            .elb()
+            .await?
+            .create_target_group()
+            .name(&new.name)
+            .target_type(new.target_type.as_str().into())
+            .protocol(new.protocol.as_str().into())
+            .port(new.port)
+            .vpc_id(&new.vpc_id)
+            .health_check_protocol(h.protocol.as_str().into())
+            .health_check_interval_seconds(h.interval)
+            .health_check_timeout_seconds(h.timeout)
+            .healthy_threshold_count(h.healthy_threshold)
+            .unhealthy_threshold_count(h.unhealthy_threshold)
+            .set_health_check_path(check_path(h))
+            .set_matcher(check_matcher(h));
+        let out = explain!(request);
+        Ok(owned(
+            out.target_groups()
+                .first()
+                .and_then(|g| g.target_group_arn()),
+        ))
+    }
+
+    async fn update_health_check(&self, arn: &str, h: &NewHealthCheck) -> R<()> {
+        let request = self
+            .elb()
+            .await?
+            .modify_target_group()
+            .target_group_arn(arn)
+            .health_check_protocol(h.protocol.as_str().into())
+            .health_check_interval_seconds(h.interval)
+            .health_check_timeout_seconds(h.timeout)
+            .healthy_threshold_count(h.healthy_threshold)
+            .unhealthy_threshold_count(h.unhealthy_threshold)
+            .set_health_check_path(check_path(h))
+            .set_matcher(check_matcher(h));
+        explain!(request);
+        Ok(())
+    }
+
+    async fn delete_target_group(&self, arn: &str) -> R<()> {
+        explain!(
+            self.elb()
+                .await?
+                .delete_target_group()
+                .target_group_arn(arn)
+        );
+        Ok(())
+    }
+
+    async fn register(&self, arn: &str, targets: &[NewTarget]) -> R<()> {
+        let request = self.elb().await?.register_targets().target_group_arn(arn);
+        let list = targets.iter().map(to_target).collect();
+        match request.set_targets(Some(list)).send().await {
+            Ok(_) => Ok(()),
+            Err(err) => {
+                let failure = aws_failure(err);
+                match failure.code.as_deref() {
+                    Some("ValidationError" | "InvalidTarget") => {
+                        Err(ElbError::field("targets", failure.message))
+                    }
+                    _ => Err(failure.into()),
+                }
+            }
+        }
+    }
+
+    async fn deregister(&self, arn: &str, targets: &[NewTarget]) -> R<()> {
+        let request = self.elb().await?.deregister_targets().target_group_arn(arn);
+        send!(request.set_targets(Some(targets.iter().map(to_target).collect())));
+        Ok(())
+    }
+
+    async fn vpc_exists(&self, id: &str) -> R<bool> {
+        let ec2 = self.aws.get().await?.ec2;
+        match ec2.describe_vpcs().vpc_ids(id).send().await {
+            Ok(out) => Ok(!out.vpcs().is_empty()),
+            Err(err) => {
+                let failure = aws_failure(err);
+                let code = failure.code.as_deref().unwrap_or("");
+                if code.starts_with("InvalidVpcID") {
+                    Ok(false)
+                } else {
+                    Err(failure.into())
+                }
+            }
+        }
+    }
+
+    /// A filter, so that a missing ID is simply not found.
+    async fn instance_states(&self, ids: &[String]) -> R<Vec<(String, String)>> {
+        let filter = aws_sdk_ec2::types::Filter::builder()
+            .name("instance-id")
+            .set_values(Some(ids.to_vec()))
+            .build();
+        let ec2 = self.aws.get().await?.ec2;
+        let reservations = all!(ec2.describe_instances().filters(filter));
+        Ok(reservations
+            .iter()
+            .flat_map(|r| r.instances())
+            .map(|i| {
+                let state = i.state().and_then(|s| s.name()).map(|n| n.as_str());
+                (owned(i.instance_id()), owned(state))
+            })
+            .collect())
+    }
+}
+
+/// A TCP check has no path and no codes.
+fn check_path(h: &NewHealthCheck) -> Option<String> {
+    (h.protocol != "TCP").then(|| h.path.clone())
+}
+
+fn check_matcher(h: &NewHealthCheck) -> Option<aws::Matcher> {
+    (h.protocol != "TCP").then(|| aws::Matcher::builder().http_code(&h.matcher).build())
+}
+
+fn to_target(t: &NewTarget) -> aws::TargetDescription {
+    aws::TargetDescription::builder()
+        .id(&t.id)
+        .set_port(t.port)
+        .build()
+}
+
+/// A network load balancer takes the group directly: it has no weighted forward here.
+fn to_action(network: bool, a: &NewAction, stickiness: Option<(bool, Option<i32>)>) -> aws::Action {
+    let action = aws::Action::builder();
+    if network {
+        let arn = a.target_groups.first().map(|(arn, _)| arn.clone());
+        return action
+            .r#type(aws::ActionTypeEnum::Forward)
+            .set_target_group_arn(arn)
+            .build();
+    }
+    match a.kind.as_str() {
+        "redirect" => {
+            let status = if a.status_code == "301" {
+                aws::RedirectActionStatusCodeEnum::Http301
+            } else {
+                aws::RedirectActionStatusCodeEnum::Http302
+            };
+            let config = aws::RedirectActionConfig::builder()
+                .protocol(&a.protocol)
+                .host(&a.host)
+                .port(&a.port)
+                .path(&a.path)
+                .query(&a.query)
+                .status_code(status)
+                .build();
+            action
+                .r#type(aws::ActionTypeEnum::Redirect)
+                .redirect_config(config)
+                .build()
+        }
+        "fixed-response" => {
+            let config = aws::FixedResponseActionConfig::builder()
+                .status_code(&a.status_code)
+                .content_type(&a.content_type)
+                .message_body(&a.body)
+                .build();
+            action
+                .r#type(aws::ActionTypeEnum::FixedResponse)
+                .fixed_response_config(config)
+                .build()
+        }
+        _ => {
+            let groups = a.target_groups.iter().map(|(arn, weight)| {
+                aws::TargetGroupTuple::builder()
+                    .target_group_arn(arn)
+                    .weight(*weight as i32)
+                    .build()
+            });
+            let sticky = stickiness.map(|(enabled, seconds)| {
+                aws::TargetGroupStickinessConfig::builder()
+                    .enabled(enabled)
+                    .set_duration_seconds(seconds)
+                    .build()
+            });
+            let config = aws::ForwardActionConfig::builder()
+                .set_target_groups(Some(groups.collect()))
+                .set_target_group_stickiness_config(sticky)
+                .build();
+            action
+                .r#type(aws::ActionTypeEnum::Forward)
+                .forward_config(config)
+                .build()
+        }
     }
 }
 

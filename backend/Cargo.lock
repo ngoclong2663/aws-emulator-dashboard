@@ -1227,6 +1227,7 @@ name = "elb"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "aws-sdk-ec2",
  "aws-sdk-elasticloadbalancingv2",
  "axum",
  "futures",

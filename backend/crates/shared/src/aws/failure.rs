@@ -129,7 +129,7 @@ impl From<AwsFailure> for AppError {
                 "TERMINATION_PROTECTED",
                 "An instance has termination protection. Turn it off first.",
             ),
-            "InvalidInstanceAttributeValue" | "InvalidParameter" => {
+            "InvalidInstanceAttributeValue" | "InvalidParameter" | "ValidationError" => {
                 AppError::bad_request("AWS_VALIDATION_ERROR", msg)
             }
             // VPC

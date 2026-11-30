@@ -37,7 +37,13 @@ pub fn is_target_group_arn(arn: &str) -> bool {
         Some(["targetgroup", name, id]) if is_name_and_id(name, id))
 }
 
-/// `vpc-…` or `i-…`.
+pub fn is_listener_arn(arn: &str) -> bool {
+    matches!(resource_parts(arn).as_deref(),
+        Some(["listener", "app" | "net" | "gwy", name, id, listener])
+            if is_name_and_id(name, id) && is_name_and_id(name, listener))
+}
+
+/// `vpc-…`, `i-…`, `subnet-…` or `sg-…`.
 pub fn is_id(prefix: &str, id: &str) -> bool {
     id.strip_prefix(prefix)
         .and_then(|rest| rest.strip_prefix('-'))
@@ -97,6 +103,16 @@ mod tests {
         ] {
             assert!(!is_load_balancer_arn(&bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn checks_listener_arns() {
+        let listener = LB.replace("loadbalancer/", "listener/") + "/e5f5b7c48cf07e8e";
+        assert!(is_listener_arn(&listener));
+        assert!(!is_listener_arn(LB));
+        assert!(!is_listener_arn(&listener.replace("/e5f5b7c48cf07e8e", "")));
+        assert!(!is_listener_arn(&format!("{listener}0")));
+        assert!(!is_load_balancer_arn(&listener));
     }
 
     #[test]
