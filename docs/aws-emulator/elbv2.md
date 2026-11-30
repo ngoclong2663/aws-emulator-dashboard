@@ -32,9 +32,12 @@ Deleting a load balancer deletes its listeners and rules. Its target groups stay
 | **Rules** | All six condition types work: path, host, header, method, query string, source IP. Priorities are respected |
 | **Several listeners** | **Only the one with the lowest port number answers**, whatever the order they were created in. The others can't be reached |
 | **Forward** | **Never reaches a target.** 503 at first and for an empty group, then 502 within a few seconds once the group has targets |
-| Target health | `unused` until a listener uses the group, then always `unhealthy` (`Target.Timeout`) |
+| Target health | `unused` until a listener uses the group, then always `unhealthy`: `Target.Timeout` behind an ALB, `Target.FailedHealthChecks` behind an NLB. Within a second for a target added later; after **60 s** as `initial` for one that was there before the listener. A deregistered target is `draining`, and a terminated instance disappears from its groups |
 | Targets | Unknown instances, public IPs and loopback IPs are rejected. Deregistering one that isn't there succeeds |
+| NLB | Answers HTTP too: 502 or 503, like an ALB. A real NLB doesn't speak HTTP |
 | HTTPS | Needs a certificate |
+| Used port | `DuplicateListener`; an identical listener is returned instead |
+| Times | In microseconds (AWS: milliseconds) |
 | Rule errors | Used priority → `PriorityInUse`. Bad status code → `ValidationError`. The default rule can't be deleted |
 | Weighted forward | Stored and returned |
 | Deletion protection | Enforced (`OperationNotPermitted`) |
@@ -51,7 +54,13 @@ aws elbv2 create-listener --load-balancer-arn $LB --protocol HTTP --port 80 \
   --default-actions 'Type=fixed-response,FixedResponseConfig={StatusCode=404,ContentType=text/plain,MessageBody=nothing here}'
 ```
 
-The listener's port is inside the container, so call it from there (`docker exec`, or a container started with `--network container:aws-emulator-9297`). To call it from the Mac, the emulator must be started with `EMULATOR_LISTENER_PORT_RANGE` and those ports published. That is a restart, which **loses all data**.
+The listener's port is inside the container, so call it from there. The console's load balancer page shows the command:
+
+```bash
+docker exec aws-emulator-9297 curl -si http://127.0.0.1:<port>/
+```
+
+To call it from the Mac, the emulator must be started with `EMULATOR_LISTENER_PORT_RANGE` and those ports published. That is a restart, which **loses all data**.
 
 ## 5. Practical rules
 1. Use it to check **routing decisions**: give each rule a fixed response that names it, and send requests.

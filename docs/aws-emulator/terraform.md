@@ -4,7 +4,7 @@
 
 You can apply Terraform to the emulator, then look at the result in the Emulator Console. The example in [`infra/terraform-example/`](../../infra/terraform-example/main.tf) creates the following and is fully idempotent (a second `plan` says "No changes"):
 - a VPC, 2 public + 2 private subnets, an internet gateway, a route table and associations, and a security group;
-- an EC2 instance (AMI from the public SSM parameter);
+- an EC2 instance (AMI from the public SSM parameter), behind a load balancer (target group, listener and one rule);
 - an S3 bucket, an SQS queue, a DynamoDB table, an SSM parameter and an IAM role.
 
 ```bash
@@ -37,6 +37,7 @@ provider "aws" {
     sqs      = var.emulator
     ssm      = var.emulator
     dynamodb = var.emulator
+    elbv2    = var.emulator
     # add every service your configuration uses
   }
 }
@@ -48,10 +49,10 @@ Set `AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem` so the provider trusts the emula
 
 | Check | Result |
 |---|---|
-| Apply (16 resources: VPC, subnets, IGW, route table, security group, EC2 instance, S3, SQS, DynamoDB, SSM, IAM) | **All created** with provider 5.x |
+| Apply (21 resources: VPC, subnets, IGW, route table, security group, EC2 instance, load balancer, S3, SQS, DynamoDB, SSM, IAM) | **All created** with provider 5.x. The load balancer takes 1 minute: the provider waits before it checks |
 | Second `plan` | **No changes**: no drift |
-| `destroy` | All 16 destroyed |
-| The console after apply | Shows everything: the S3 bucket, SQS queue, DynamoDB table, SSM parameter and IAM role (trusted entity `ec2.amazonaws.com`). The VPC page draws the network with the instance inside its subnet, and the EC2 pages show the instance |
+| `destroy` | All 21 destroyed |
+| The console after apply | Shows everything: the S3 bucket, SQS queue, DynamoDB table, SSM parameter and IAM role (trusted entity `ec2.amazonaws.com`). The VPC page draws the network with the instance and the load balancer inside their subnets, and the EC2 pages show both |
 | **Provider 6.x** | **`aws_s3_bucket` hangs at "Still creating…"**: v6 reads bucket tags through the S3 Control API at `000000000000.s3-control.us-east-1.amazonaws.com`. Even with an `s3control` endpoint, v6 puts the account ID in the host (`000000000000.127.0.0.1`), which can't resolve. The emulator docs list S3 Control as unreachable for this reason. Use 5.x, or keep S3 buckets out of v6 configurations |
 
 ## Tips

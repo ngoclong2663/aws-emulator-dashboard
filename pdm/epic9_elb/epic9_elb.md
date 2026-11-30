@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved (2026-11-30), M1 in progress |
+| **Status** | M1 built (2026-11-30), in both APIs and the console. M2 and M3 next |
 | **Goal** | A developer can see the load balancers their IaC created, understand which rule answers a request, and manage them, like in the AWS console |
 | **Depends on** | Epic 7 (VPC Viewer) and Epic 8 (EC2 instances are targets) |
 | **Background** | [docs/aws-emulator/elbv2.md](../../docs/aws-emulator/elbv2.md) |
@@ -18,8 +18,8 @@ Listeners answer, but nothing is forwarded. Every load balancer page says so:
 ## Emulator facts this epic relies on (measured)
 | Fact | Design impact |
 |---|---|
-| Forwarding never works; health is `unused` or `unhealthy` | `unhealthy` with `Target.Timeout` is shown as a neutral "Not checked by the emulator", not as an error. Any other state or reason is shown as it is |
-| Only the lowest port answers | The listener that answers is marked; the others say they can't be reached |
+| Forwarding never works; health is `unused`, `initial` or `unhealthy` | `unhealthy` with `Target.Timeout` (ALB) or `Target.FailedHealthChecks` (NLB) is shown as a neutral "Not reachable in the emulator", with the reason. Any other state is shown as it is |
+| Only the lowest port answers | The listener that answers is marked; the others say they can't be reached. Only for ALBs whose listeners are all HTTP: nothing else was measured, so nothing is claimed |
 | The address is inside the container | It is shown with a ready `docker exec` command, never as a link that would fail |
 | The emulator accepts what AWS refuses (missing VPC, wrong protocol for the load balancer type, rules on an NLB) | Both APIs check first and report it on the form field |
 | Deleting a missing load balancer or target group succeeds | Look it up first, so the API answers 404 |
@@ -66,7 +66,7 @@ ARNs contain `/` and `:`, so they travel in the query string, as for IAM policie
 | POST / PUT / DELETE | `/elb/listeners[?arn=]` | `CreateListener`, `ModifyListener`, `DeleteListener` |
 | POST / PUT / DELETE | `/elb/rules[?arn=]` | `CreateRule`, `ModifyRule`, `DeleteRule` |
 | PUT | `/elb/rules/priorities?listener=` | `SetRulePriorities` (the whole order at once) |
-| GET / POST | `/elb/target-groups[?vpc=]` | `DescribeTargetGroups`, `CreateTargetGroup` |
+| GET / POST | `/elb/target-groups[?vpc=][&instance=]` | `DescribeTargetGroups` (`instance`: also `DescribeTargetHealth`, only the groups it is registered in), `CreateTargetGroup` |
 | GET / PUT / DELETE | `/elb/target-groups/detail?arn=` | `DescribeTargetHealth`, attributes, users; `ModifyTargetGroup`; `DeleteTargetGroup` |
 | POST / DELETE | `/elb/target-groups/targets?arn=` | `RegisterTargets`, `DeregisterTargets` |
 
@@ -75,9 +75,9 @@ ARNs contain `/` and `:`, so they travel in the query string, as for IAM policie
 New error codes: `LOAD_BALANCER_NOT_FOUND`, `TARGET_GROUP_NOT_FOUND`, `LISTENER_NOT_FOUND`, `RULE_NOT_FOUND` (404); `LOAD_BALANCER_ALREADY_EXISTS`, `TARGET_GROUP_ALREADY_EXISTS`, `LISTENER_ALREADY_EXISTS`, `PRIORITY_IN_USE`, `TARGET_GROUP_IN_USE` (409). `DELETION_PROTECTED` is reused.
 
 ## Build plan
-1. **Measure the Rust SDK first** (`aws-sdk-elasticloadbalancingv2`): compile time and memory on this Mac, with the same dev profile as `aws-sdk-ec2` if it is heavy. It decides nothing about the scope, only how it is built.
+1. **Measure the Rust SDK first** (`aws-sdk-elasticloadbalancingv2`). Done: 22 s and 1 GB on this Mac, so it needs no special profile.
 2. Both APIs: `web/src/server/elb`, `backend/crates/elb`. Rule conditions and actions are validated by the same rules on both sides.
-3. Parity steps in `scripts/api-parity.py`, with their own VPC. They also give **the VPC delete fix of Epic 7 its missing regression step** (delete refused, nothing touched, while a load balancer exists): no API could create a load balancer before.
+3. Parity steps in `scripts/api-parity.py`. In M1 they compare what the emulator holds; from M2 they make their own VPC and load balancers. Deleting a VPC is only ever tried on one named `parity-…`, never on the user's. They also give **the VPC delete fix of Epic 7 its missing regression step** (delete refused, nothing touched, while a load balancer exists): no API could create a load balancer before.
 4. UI: `web/src/features/elb`, pages `/ec2/load-balancers` and `/ec2/target-groups` (and their detail pages), under EC2 in the side nav, as on AWS.
 5. VPC map and tab, the VPC delete link, and the instance page.
 6. Add a load balancer, a target group and a listener to `infra/terraform-example`. `make tf-apply` then takes about 1 minute longer.
@@ -90,8 +90,16 @@ New error codes: `LOAD_BALANCER_NOT_FOUND`, `TARGET_GROUP_NOT_FOUND`, `LISTENER_
 | M2: Manage | ELB-5, ELB-6, ELB-8, ELB-9 | A load balancer with listener and target group can be created and deleted from the console |
 | M3: Rules | ELB-7 | Rules can be written and reordered, and the listener answers in that order |
 
+## Built (M1)
+- **Load balancers** (`/ec2/load-balancers`, `/view?arn=`): list; page with listeners, rules in plain words and in order, which listener answers, the command to call it, network, attributes and tags.
+- **Target groups** (`/ec2/target-groups`, `/view?arn=`): list; page with targets and health, the rules that use it, health check, attributes and tags.
+- **VPC:** load balancers on the map (a square, in each of their subnets), a Load balancers tab, and a link from the blocked delete dialog.
+- **EC2:** the target groups of an instance, on its Network tab.
+- **Terraform example:** a load balancer, target group, listener and rule.
+
 ## To measure while building
-- Creating a listener on a used port with **other** settings (an identical one returns the existing one).
+- HTTPS listeners: whether they answer, and whether the lowest port rule counts them.
+- Several listeners on an NLB.
 - Reordering all rules in one call, and how many rules and conditions are accepted.
 - Deleting a load balancer with an instance target, and the target group's state after it.
 
