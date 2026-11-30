@@ -30,19 +30,22 @@ Deleting a load balancer deletes its listeners and rules. Its target groups stay
 | `DNSName` | **`127.0.0.1:<port>`**, a random port **inside the emulator container**. Each load balancer has its own |
 | **Fixed responses and redirects** | **Really answer** (status, body, `Location`) |
 | **Rules** | All six condition types work: path, host, header, method, query string, source IP. Priorities are respected |
-| **Several listeners** | **Only the one with the lowest port number answers**, whatever the order they were created in. The others can't be reached |
+| **Several listeners** | **Only the one with the lowest port number answers**, whatever the order they were created in (ALB with HTTP, NLB with TCP). The others can't be reached. An HTTPS listener shares the port: HTTP requests go to the HTTP listener, HTTPS requests to the HTTPS one |
 | **Forward** | **Never reaches a target.** 503 at first and for an empty group, then 502 within a few seconds once the group has targets |
 | Target health | `unused` until a listener uses the group, then always `unhealthy`: `Target.Timeout` behind an ALB, `Target.FailedHealthChecks` behind an NLB. Within a second for a target added later; after **60 s** as `initial` for one that was there before the listener. A deregistered target is `draining`, and a terminated instance disappears from its groups |
-| Targets | Unknown instances, public IPs and loopback IPs are rejected. Deregistering one that isn't there succeeds |
+| Targets | Refused: unknown instances, instances of another VPC, public and loopback IPs, IPs outside the VPC. All or nothing: one wrong target fails the call. Deregistering one that isn't there succeeds |
+| Target groups | Refused: a bad name or health check, a TCP group on an HTTP listener (`IncompatibleProtocols`), a group that serves another load balancer (`TargetGroupAssociationLimit`) |
+| Editing a listener | Keeps its other rules |
 | NLB | Answers HTTP too: 502 or 503, like an ALB. A real NLB doesn't speak HTTP |
-| HTTPS | Needs a certificate |
+| HTTPS | Needs a certificate; an imported self-signed one works, and the listener really answers |
 | Used port | `DuplicateListener`; an identical listener is returned instead |
 | Times | In microseconds (AWS: milliseconds) |
 | Rule errors | Used priority → `PriorityInUse`. Bad status code → `ValidationError`. The default rule can't be deleted |
 | Weighted forward | Stored and returned |
 | Deletion protection | Enforced (`OperationNotPermitted`) |
 | Missing resources | A well-formed ARN → `LoadBalancerNotFound`, `TargetGroupNotFound` or `ListenerNotFound`; anything else → `ValidationError`. **Deleting a missing load balancer or target group succeeds** |
-| **Accepted here, refused by AWS** | A target group in a VPC that doesn't exist; a TCP listener on an ALB; an HTTP listener and path rules on an NLB |
+| **Accepted here, refused by AWS** | A target group in a VPC that doesn't exist, or in another VPC than its load balancer; a stopped instance as a target; a TCP listener on an ALB; an HTTP listener, path rules and fixed responses on an NLB; weights over 999; any content type. **The console checks these itself** |
+| Redirect loop | Refused when nothing changes (`InvalidLoadBalancerAction`), but **accepted when the listener's own port is named**. The console refuses both |
 | Network interfaces | One per subnet. They keep the subnets, security groups and VPC from being deleted |
 | IAM | `elasticloadbalancing:DescribeLoadBalancers` is never checked (see [iam.md](iam.md)) |
 | Terraform | `aws_lb`, `aws_lb_target_group`, `aws_lb_listener`, `aws_lb_listener_rule` and `aws_lb_target_group_attachment` apply, re-plan with **no changes**, and destroy. `aws_lb` takes 1 minute: the provider waits before it checks |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 built (2026-11-30), in both APIs and the console. M2 and M3 next |
+| **Status** | M1 and M2 built (2026-11-30), in both APIs and the console. M3 next |
 | **Goal** | A developer can see the load balancers their IaC created, understand which rule answers a request, and manage them, like in the AWS console |
 | **Depends on** | Epic 7 (VPC Viewer) and Epic 8 (EC2 instances are targets) |
 | **Background** | [docs/aws-emulator/elbv2.md](../../docs/aws-emulator/elbv2.md) |
@@ -19,13 +19,15 @@ Listeners answer, but nothing is forwarded. Every load balancer page says so:
 | Fact | Design impact |
 |---|---|
 | Forwarding never works; health is `unused`, `initial` or `unhealthy` | `unhealthy` with `Target.Timeout` (ALB) or `Target.FailedHealthChecks` (NLB) is shown as a neutral "Not reachable in the emulator", with the reason. Any other state is shown as it is |
-| Only the lowest port answers | The listener that answers is marked; the others say they can't be reached. Only for ALBs whose listeners are all HTTP: nothing else was measured, so nothing is claimed |
+| Only the lowest port answers | The listener that answers is marked; the others say they can't be reached. Only for ALBs whose listeners are all HTTP and NLBs whose listeners are all TCP: nothing is claimed about the rest |
 | The address is inside the container | It is shown with a ready `docker exec` command, never as a link that would fail |
 | The emulator accepts what AWS refuses (missing VPC, wrong protocol for the load balancer type, rules on an NLB) | Both APIs check first and report it on the form field |
 | Deleting a missing load balancer or target group succeeds | Look it up first, so the API answers 404 |
 | A malformed ARN is a `ValidationError`, a missing one is `…NotFound` | ARNs are checked by the API (400, field `arn`) |
 | A target group outlives its load balancer, and can't be deleted while used | The delete dialog lists the groups that stay; "used by" on each group |
 | Creating an identical resource succeeds and returns the existing one | Look up the name (or port) first: 409 instead of a silent success |
+| A load balancer is made before its listener | If the listener is refused, the load balancer is deleted again: nothing half-made stays, and the form can be sent again |
+| Stickiness isn't on the listener form | An edit keeps it. A listener that the form can't show completely (HTTPS, authentication) isn't editable: 409 `LISTENER_NOT_EDITABLE` |
 | Network interfaces block deleting the VPC | The VPC delete dialog links to the load balancer |
 | `active` within 2 s | Poll every 2 s while `provisioning` |
 
@@ -72,12 +74,12 @@ ARNs contain `/` and `:`, so they travel in the query string, as for IAM policie
 
 `GET /vpc/vpcs/:id` gains `loadBalancers`, and a blocker that belongs to one gains its ARN.
 
-New error codes: `LOAD_BALANCER_NOT_FOUND`, `TARGET_GROUP_NOT_FOUND`, `LISTENER_NOT_FOUND`, `RULE_NOT_FOUND` (404); `LOAD_BALANCER_ALREADY_EXISTS`, `TARGET_GROUP_ALREADY_EXISTS`, `LISTENER_ALREADY_EXISTS`, `PRIORITY_IN_USE`, `TARGET_GROUP_IN_USE` (409). `DELETION_PROTECTED` is reused.
+New error codes: `LOAD_BALANCER_NOT_FOUND`, `TARGET_GROUP_NOT_FOUND`, `LISTENER_NOT_FOUND`, `RULE_NOT_FOUND` (404); `LOAD_BALANCER_ALREADY_EXISTS`, `TARGET_GROUP_ALREADY_EXISTS`, `LISTENER_ALREADY_EXISTS`, `PRIORITY_IN_USE`, `TARGET_GROUP_IN_USE`, `LISTENER_NOT_EDITABLE` (409). `DELETION_PROTECTED` is reused.
 
 ## Build plan
 1. **Measure the Rust SDK first** (`aws-sdk-elasticloadbalancingv2`). Done: 22 s and 1 GB on this Mac, so it needs no special profile.
 2. Both APIs: `web/src/server/elb`, `backend/crates/elb`. Rule conditions and actions are validated by the same rules on both sides.
-3. Parity steps in `scripts/api-parity.py`. In M1 they compare what the emulator holds; from M2 they make their own VPC and load balancers. Deleting a VPC is only ever tried on one named `parity-…`, never on the user's. They also give **the VPC delete fix of Epic 7 its missing regression step** (delete refused, nothing touched, while a load balancer exists): no API could create a load balancer before.
+3. Parity steps in `scripts/api-parity.py`. They compare what the emulator holds, read only, and then make their own VPC and load balancers. Deleting a VPC is only ever tried on that one, never on the user's. They also give **the VPC delete fix of Epic 7 its missing regression step** (delete refused, nothing touched, while a load balancer exists): no API could create a load balancer before.
 4. UI: `web/src/features/elb`, pages `/ec2/load-balancers` and `/ec2/target-groups` (and their detail pages), under EC2 in the side nav, as on AWS.
 5. VPC map and tab, the VPC delete link, and the instance page.
 6. Add a load balancer, a target group and a listener to `infra/terraform-example`. `make tf-apply` then takes about 1 minute longer.
@@ -97,9 +99,13 @@ New error codes: `LOAD_BALANCER_NOT_FOUND`, `TARGET_GROUP_NOT_FOUND`, `LISTENER_
 - **EC2:** the target groups of an instance, on its Network tab.
 - **Terraform example:** a load balancer, target group, listener and rule.
 
+## Built (M2)
+- **Create load balancer** (`/ec2/load-balancers/create`): type, scheme, VPC, a subnet per zone, security groups, and the first listener with its action. Every wrong field says what is wrong, until it is changed.
+- **Load balancer page:** add, edit and delete listeners (forward with weights, fixed response, redirect); deletion protection; delete, naming the target groups that stay. Only target groups that fit are offered: same VPC, right protocol, no other load balancer.
+- **Target groups:** create, edit the health check, register running instances or IP addresses, deregister, delete (disabled while a rule uses it).
+- **Parity:** 662 steps. The VPC delete protection is tested for good: with the protection removed on purpose, three of them fail.
+
 ## To measure while building
-- HTTPS listeners: whether they answer, and whether the lowest port rule counts them.
-- Several listeners on an NLB.
 - Reordering all rules in one call, and how many rules and conditions are accepted.
 - Deleting a load balancer with an instance target, and the target group's state after it.
 
