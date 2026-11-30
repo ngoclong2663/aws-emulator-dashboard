@@ -5,6 +5,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { ConsoleButton } from "@/components/console/ConsoleButton";
 import { ConsoleContainer } from "@/components/console/ConsoleContainer";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { formatCount } from "@/lib/format";
 
 import { useEmulatorHealth } from "../hooks/use-emulator-health";
@@ -27,7 +28,9 @@ function useCopy() {
 
 /** Reference data beside a short list: how to point code at this emulator, and its limits. */
 export function ConnectPanel({ limits, rows: customRows }: ConnectPanelProps) {
-  const { data } = useEmulatorHealth();
+  const health = useEmulatorHealth();
+  // The top bar hydrates first, so its answer can be here before this panel has matched the server's text.
+  const data = useHydrated() ? health.data : undefined;
   const { copied, copy } = useCopy();
   const dir = data?.filesDir ?? "~/.aws/emulator/9297";
   const endpoint = data?.endpoint ?? "https://127.0.0.1:9297";
