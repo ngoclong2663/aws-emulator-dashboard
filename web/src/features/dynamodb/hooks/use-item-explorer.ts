@@ -8,6 +8,9 @@ import type { TItem, TSortOperator, TTableDetails } from "../types";
 
 const PAGE_SIZE = 50;
 
+/** Items stay readable and writable while an index is created or a setting changes (measured). */
+export const canExplore = (details: TTableDetails | undefined) => details?.status === "ACTIVE" || details?.status === "UPDATING";
+
 export type TExploreForm = {
   mode: "scan" | "query";
   indexName: string; // "" = the table itself
@@ -48,10 +51,15 @@ function toRequest(form: TExploreForm): TExploreRequest {
  * paged results with LastEvaluatedKey, and row selection.
  */
 export function useItemExplorer(table: string, details: TTableDetails | undefined) {
-  const [form, setForm] = useState<TExploreForm>(EMPTY_FORM);
-  const [submitted, setSubmitted] = useState<TExploreRequest>(() => toRequest(EMPTY_FORM));
+  const [formState, setForm] = useState<TExploreForm>(EMPTY_FORM);
+  const [lastSubmitted, setSubmitted] = useState<TExploreRequest>(() => toRequest(EMPTY_FORM));
   const [selected, setSelected] = useState<Record<string, TItem>>({});
   const [formError, setFormError] = useState<string | null>(null);
+
+  // An index deleted meanwhile falls back to the table.
+  const exists = (name: string | undefined) => !name || !details || details.indexes.some((i) => i.name === name);
+  const form = exists(formState.indexName) ? formState : { ...formState, indexName: "" };
+  const submitted = exists(lastSubmitted.input.indexName) ? lastSubmitted : toRequest(EMPTY_FORM);
 
   const index = details?.indexes.find((i) => i.name === form.indexName);
   const partitionKey = index?.partitionKey ?? details?.partitionKey;
@@ -68,7 +76,7 @@ export function useItemExplorer(table: string, details: TTableDetails | undefine
         : queryItemsApi(table, { ...submitted.input, startKey: pageParam }),
     initialPageParam: null as TItem | null,
     getNextPageParam: (last) => last.lastKey ?? undefined,
-    enabled: Boolean(details) && details?.status === "ACTIVE",
+    enabled: canExplore(details),
   });
 
   const items = useMemo(() => results.data?.pages.flatMap((p) => p.items) ?? [], [results.data]);

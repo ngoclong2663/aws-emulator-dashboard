@@ -7,5 +7,6 @@ export const dynamodbKeys = {
   tables: () => [...dynamodbKeys.all, "tables"] as const,
   table: (table: string) => [...dynamodbKeys.all, "table", table] as const,
   details: (table: string) => [...dynamodbKeys.table(table), "details"] as const,
+  ttl: (table: string) => [...dynamodbKeys.table(table), "ttl"] as const,
   items: (table: string, request: TExploreRequest) => [...dynamodbKeys.table(table), "items", request] as const,
 };

@@ -1,7 +1,7 @@
 import { apiClient } from "@/lib/api-client";
 
-import type { TCreateTableBody } from "../schemas/dynamodb-schemas";
-import type { TItem, TItemsPage, TListTablesResponse, TQueryInput, TScanInput, TTableDetails } from "../types";
+import type { TCreateIndexBody, TCreateTableBody, TStatementBody, TTtlBody } from "../schemas/dynamodb-schemas";
+import type { TItem, TItemsPage, TListTablesResponse, TQueryInput, TScanInput, TStatementResult, TStreamView, TTableDetails, TTimeToLive } from "../types";
 
 const tablePath = (table: string) => `/dynamodb/tables/${encodeURIComponent(table)}`;
 
@@ -15,3 +15,11 @@ export const queryItemsApi = (table: string, input: TQueryInput) => apiClient.po
 export const putItemApi = (table: string, item: TItem) => apiClient.put<void>(`${tablePath(table)}/items`, { item });
 export const deleteItemsApi = (table: string, keys: TItem[]) =>
   apiClient.delete<{ deleted: number }>(`${tablePath(table)}/items`, { body: { keys } });
+
+export const createIndexApi = (table: string, body: TCreateIndexBody) => apiClient.post<{ name: string }>(`${tablePath(table)}/indexes`, body);
+export const deleteIndexApi = (table: string, name: string) => apiClient.delete<void>(`${tablePath(table)}/indexes`, { query: { name } });
+export const fetchTtl = (table: string) => apiClient.get<TTimeToLive>(`${tablePath(table)}/ttl`);
+export const setTtlApi = (table: string, body: TTtlBody) => apiClient.put<void>(`${tablePath(table)}/ttl`, body);
+export const setStreamApi = (table: string, viewType: TStreamView | null) => apiClient.put<void>(`${tablePath(table)}/stream`, { viewType });
+export const setProtectionApi = (table: string, enabled: boolean) => apiClient.put<void>(`${tablePath(table)}/protection`, { enabled });
+export const executeStatementApi = (body: TStatementBody) => apiClient.post<TStatementResult>("/dynamodb/partiql", body);

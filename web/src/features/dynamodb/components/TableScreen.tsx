@@ -15,7 +15,7 @@ import { ApiClientError } from "@/lib/api-client";
 import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { useItemExplorer } from "../hooks/use-item-explorer";
+import { canExplore, useItemExplorer } from "../hooks/use-item-explorer";
 import { useTableDetails } from "../hooks/use-table";
 import type { TItem } from "../types";
 import { DeleteItemsDialog } from "./DeleteItemsDialog";
@@ -38,7 +38,7 @@ export function TableScreen({ table }: { table: string }) {
   const unavailable = error instanceof ApiClientError && error.status === 503;
   const { results } = explorer;
   const d = details.data;
-  const ready = d?.status === "ACTIVE";
+  const ready = canExplore(d);
 
   return (
     <PageContent>

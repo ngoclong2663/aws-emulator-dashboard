@@ -4,15 +4,15 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { CopyIcon } from "lucide-react";
 
-import { DataHead, DataRow } from "@/components/app-shell/data-table";
 import { ConsoleContainer } from "@/components/console/ConsoleContainer";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiClientError } from "@/lib/api-client";
 import { formatCount, formatDateTime, formatTime } from "@/lib/format";
 
 import { useLiveItemCount } from "../hooks/use-table";
 import { KEY_TYPE_LABEL } from "../lib/attribute-values";
 import type { TKeyAttribute, TTableDetails } from "../types";
+import { IndexesPanel } from "./IndexesPanel";
+import { SettingsPanel } from "./SettingsPanel";
 import { TableStatus } from "./TableStatus";
 
 function Pair({ label, children }: { label: string; children: ReactNode }) {
@@ -73,39 +73,11 @@ export function TableOverview({ details }: { details: TTableDetails }) {
               <span className="font-mono text-[13px] break-all">{details.arn ?? "-"}</span>
             </span>
           </Pair>
-          <Pair label="DynamoDB stream">{details.streamEnabled ? `On (${details.streamViewType ?? "-"})` : "Off"}</Pair>
-          <Pair label="Deletion protection">{details.deletionProtection ? "On" : "Off"}</Pair>
         </dl>
       </ConsoleContainer>
 
-      {details.indexes.length > 0 ? (
-        <ConsoleContainer title="Indexes" counter={`(${details.indexes.length})`}>
-          <Table>
-            <TableHeader className="[&_tr]:border-border">
-              <TableRow className="hover:bg-transparent">
-                <DataHead>Name</DataHead>
-                <DataHead>Type</DataHead>
-                <DataHead>Status</DataHead>
-                <DataHead>Partition key</DataHead>
-                <DataHead>Sort key</DataHead>
-                <DataHead>Projected attributes</DataHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {details.indexes.map((index) => (
-                <DataRow key={index.name}>
-                  <TableCell className="font-bold">{index.name}</TableCell>
-                  <TableCell className="text-interactive">{index.kind === "GSI" ? "Global" : "Local"}</TableCell>
-                  <TableCell>{index.status ? <TableStatus status={index.status} /> : <span className="text-counter">-</span>}</TableCell>
-                  <TableCell className="text-interactive">{keyText(index.partitionKey)}</TableCell>
-                  <TableCell className="text-interactive">{keyText(index.sortKey)}</TableCell>
-                  <TableCell className="text-interactive">{index.projection.replace("_", " ").toLowerCase()}</TableCell>
-                </DataRow>
-              ))}
-            </TableBody>
-          </Table>
-        </ConsoleContainer>
-      ) : null}
+      <SettingsPanel details={details} />
+      <IndexesPanel details={details} />
     </div>
   );
 }
