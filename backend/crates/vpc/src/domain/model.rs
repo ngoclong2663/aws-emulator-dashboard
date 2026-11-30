@@ -187,6 +187,13 @@ pub struct Instance {
     pub subnet_id: Option<String>,
 }
 
+/// A network interface of something the console doesn't manage here, such as a load balancer.
+#[derive(Debug, Clone, Serialize)]
+pub struct Blocker {
+    pub id: String,
+    pub description: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Topology {
@@ -200,6 +207,8 @@ pub struct Topology {
     pub network_acls: Vec<NetworkAcl>,
     /// Not terminated. They block deleting the VPC.
     pub instances: Vec<Instance>,
+    /// They also block deleting the VPC.
+    pub blockers: Vec<Blocker>,
 }
 
 #[derive(Debug, Clone, Serialize)]

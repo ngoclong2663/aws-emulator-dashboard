@@ -11,9 +11,9 @@ use shared::aws::{AwsClients, aws_failure};
 
 use crate::{
     domain::{
-        Association, Direction, Endpoint, Instance, InternetGateway, NaclEntry, Named, NatGateway,
-        NetworkAcl, NewRule, NewSubnet, RawSubnet, Route, RouteTable, SecurityGroup, SecurityRule,
-        Tag, Vpc, Zone, cidr::Cidr, rules::target_type,
+        Association, Blocker, Direction, Endpoint, Instance, InternetGateway, NaclEntry, Named,
+        NatGateway, NetworkAcl, NewRule, NewSubnet, RawSubnet, Route, RouteTable, SecurityGroup,
+        SecurityRule, Tag, Vpc, Zone, cidr::Cidr, rules::target_type,
     },
     error::VpcError,
     ports::out::NetworkStore,
@@ -443,6 +443,30 @@ impl NetworkStore for AwsNetworkStore {
                 subnet_id: i.subnet_id().map(str::to_owned),
             })
             .filter(|i| i.state != "terminated")
+            .collect())
+    }
+
+    async fn blockers(&self, vpc: &str) -> R<Vec<Blocker>> {
+        let interfaces = all!(
+            self.ec2()
+                .await?
+                .describe_network_interfaces()
+                .filters(filter("vpc-id", vpc))
+        );
+        Ok(interfaces
+            .iter()
+            .filter(|n| {
+                let managed_here = matches!(
+                    n.interface_type().map(|t| t.as_str()),
+                    Some("vpc_endpoint" | "gateway_load_balancer_endpoint" | "natGateway")
+                );
+                let of_instance = n.attachment().and_then(|a| a.instance_id()).is_some();
+                !managed_here && !of_instance
+            })
+            .map(|n| Blocker {
+                id: owned(n.network_interface_id()),
+                description: owned(n.description()),
+            })
             .collect())
     }
 

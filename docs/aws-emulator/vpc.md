@@ -36,6 +36,7 @@ VPC is part of the **EC2 API** (query protocol, XML): `CreateVpc`, `CreateSubnet
 | Deleted gateway | Its routes stay as `blackhole` |
 | Detaching an internet gateway | Succeeds even while a NAT gateway with a public IP uses the VPC: check the order yourself |
 | Security groups | Duplicate group or rule, unknown peer group and bad ports are rejected. Groups that reference each other can't be deleted (`DependencyViolation`): revoke the rules first. `default` → `CannotDelete` |
+| Load balancers, standalone network interfaces | They keep the subnet and VPC from being deleted. The console refuses before deleting anything, and lists them |
 | Instances | Keep their subnet and VPC from being deleted. Terminated ones drop out of `vpc-id` filters |
 | Missing resources | One code per type: `InvalidVpcID.NotFound`, `InvalidRouteTableID.NotFound`, `InvalidGroup.NotFound`… |
 | VPC endpoint (S3 gateway) | Created as `available` |

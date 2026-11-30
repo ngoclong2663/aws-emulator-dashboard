@@ -55,7 +55,8 @@ async function deleteGroups(topology: TTopology): Promise<TDeleted[]> {
 /**
  * Deletes the next layer of a VPC, so the console can show progress and a stopped delete can resume.
  * Order: endpoints, NAT gateways (and their Elastic IPs), route tables, security groups, internet
- * gateways, subnets, network ACLs, the VPC. Instances and the default VPC are refused before anything is touched.
+ * gateways, subnets, network ACLs, the VPC. The default VPC, and a VPC with
+ * instances or other attached resources, are refused before anything is touched.
  */
 export async function deleteNext(id: string): Promise<TDeleteStep> {
   const { ec2 } = await getClients();
@@ -64,6 +65,12 @@ export async function deleteNext(id: string): Promise<TDeleteStep> {
   if (t.instances.length) {
     throw new ApiError(409, "DEPENDENCY_VIOLATION", `Terminate the instances in this VPC first: ${t.instances.map((i) => i.id).join(", ")}`, {
       instances: t.instances.map((i) => i.id),
+    });
+  }
+  if (t.blockers.length) {
+    const names = t.blockers.map((b) => b.description || b.id);
+    throw new ApiError(409, "DEPENDENCY_VIOLATION", `Delete what still uses this VPC first: ${[...new Set(names)].join(", ")}`, {
+      networkInterfaces: t.blockers.map((b) => b.id),
     });
   }
   const step = (deleted: TDeleted[]): TDeleteStep => ({ deleted, done: false });

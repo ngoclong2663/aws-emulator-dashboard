@@ -41,6 +41,8 @@ export type TSecurityGroup = { id: string; name: string; description: string; is
 
 export type TNaclEntry = { direction: TDirection; ruleNumber: number; protocol: string; fromPort: number | null; toPort: number | null; cidr: string; action: string };
 export type TNetworkAcl = { id: string; name: string | null; isDefault: boolean; subnetIds: string[]; entries: TNaclEntry[] };
+/** A network interface of something this page doesn't manage, such as a load balancer. */
+export type TBlocker = { id: string; description: string };
 export type TVpcInstance = { id: string; name: string | null; state: string; subnetId: string | null };
 
 export type TTopology = {
@@ -54,6 +56,8 @@ export type TTopology = {
   networkAcls: TNetworkAcl[];
   /** Not terminated. They block deleting the VPC. */
   instances: TVpcInstance[];
+  /** They also block deleting the VPC. */
+  blockers: TBlocker[];
 };
 
 export type TDeleted = { kind: string; id: string };

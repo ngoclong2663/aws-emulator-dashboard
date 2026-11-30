@@ -8,6 +8,7 @@ import {
   paginateDescribeInternetGateways,
   paginateDescribeNatGateways,
   paginateDescribeNetworkAcls,
+  paginateDescribeNetworkInterfaces,
   paginateDescribeRouteTables,
   paginateDescribeSecurityGroupRules,
   paginateDescribeSecurityGroups,
@@ -15,6 +16,7 @@ import {
   paginateDescribeVpcEndpoints,
   paginateDescribeVpcs,
   type NetworkAclEntry,
+  type NetworkInterface,
   type Route,
   type SecurityGroupRule,
   type Vpc,
@@ -68,6 +70,10 @@ function toRule(r: SecurityGroupRule): TSecurityRule {
   };
 }
 
+/** Endpoints and NAT gateways go with the VPC, and instances are listed on their own. */
+const isBlocker = (n: NetworkInterface) =>
+  !n.Attachment?.InstanceId && n.InterfaceType !== "vpc_endpoint" && n.InterfaceType !== "gateway_load_balancer_endpoint" && n.InterfaceType !== "natGateway";
+
 function toEntry(e: NetworkAclEntry): TNaclEntry {
   return {
     direction: e.Egress ? "outbound" : "inbound",
@@ -112,7 +118,7 @@ export async function getTopology(id: string): Promise<TTopology> {
   const client = { client: ec2 };
   const inVpc = { Filters: [{ Name: "vpc-id", Values: [id] }] };
   const attribute = (name: "enableDnsSupport" | "enableDnsHostnames") => ec2.send(new DescribeVpcAttributeCommand({ VpcId: id, Attribute: name }));
-  const [support, hostnames, subnets, tables, igws, nats, endpoints, groups, acls, reservations] = await Promise.all([
+  const [support, hostnames, subnets, tables, igws, nats, endpoints, groups, acls, reservations, interfaces] = await Promise.all([
     attribute("enableDnsSupport"),
     attribute("enableDnsHostnames"),
     collect(paginateDescribeSubnets(client, inVpc), (p) => p.Subnets),
@@ -123,6 +129,7 @@ export async function getTopology(id: string): Promise<TTopology> {
     collect(paginateDescribeSecurityGroups(client, inVpc), (p) => p.SecurityGroups),
     collect(paginateDescribeNetworkAcls(client, inVpc), (p) => p.NetworkAcls),
     collect(paginateDescribeInstances(client, inVpc), (p) => p.Reservations),
+    collect(paginateDescribeNetworkInterfaces(client, inVpc), (p) => p.NetworkInterfaces),
   ]);
   const groupIds = groups.map((g) => g.GroupId ?? "");
   const rules = groupIds.length
@@ -215,6 +222,7 @@ export async function getTopology(id: string): Promise<TTopology> {
         .filter((i) => i.State?.Name !== "terminated")
         .map((i) => ({ id: i.InstanceId ?? "", name: nameOf(i.Tags), state: i.State?.Name ?? "", subnetId: i.SubnetId ?? null })),
     ),
+    blockers: byId(interfaces.filter(isBlocker).map((n) => ({ id: n.NetworkInterfaceId ?? "", description: n.Description ?? "" }))),
   };
 }
 

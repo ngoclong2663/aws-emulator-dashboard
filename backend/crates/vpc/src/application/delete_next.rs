@@ -16,8 +16,8 @@ fn step(kind: &'static str, ids: impl IntoIterator<Item = String>) -> DeleteStep
 impl VpcUseCases {
     /// Deletes the next layer of a VPC, so the console can show progress and a stopped delete can
     /// resume. Order: endpoints, NAT gateways (and their Elastic IPs), route tables, security
-    /// groups, internet gateways, subnets, network ACLs, the VPC. Instances and the default VPC
-    /// are refused before anything is touched.
+    /// groups, internet gateways, subnets, network ACLs, the VPC. The default VPC, and a VPC with
+    /// instances or other attached resources, are refused before anything is touched.
     #[tracing::instrument(skip(self))]
     pub async fn delete_next(&self, id: &str) -> Result<DeleteStep, VpcError> {
         let t = self.get_topology(id).await?;
@@ -36,6 +36,29 @@ impl VpcUseCases {
                     ids.join(", ")
                 ),
                 details: Some(json!({ "instances": ids })),
+            });
+        }
+
+        if !t.blockers.is_empty() {
+            let ids: Vec<&str> = t.blockers.iter().map(|b| b.id.as_str()).collect();
+            let mut names: Vec<&str> = Vec::new();
+            for b in &t.blockers {
+                let name = if b.description.is_empty() {
+                    b.id.as_str()
+                } else {
+                    b.description.as_str()
+                };
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            return Err(VpcError::Conflict {
+                code: "DEPENDENCY_VIOLATION",
+                message: format!(
+                    "Delete what still uses this VPC first: {}",
+                    names.join(", ")
+                ),
+                details: Some(json!({ "networkInterfaces": ids })),
             });
         }
 
