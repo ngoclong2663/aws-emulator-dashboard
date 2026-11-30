@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BalancerLink } from "@/features/elb/components/parts";
 import { pluralize } from "@/lib/format";
 
 import { useDeleteVpc } from "../hooks/use-delete-vpc";
@@ -18,11 +19,30 @@ import { useTopology } from "../hooks/use-vpc";
 import type { TTopology } from "../types";
 
 /** Why the VPC can't be deleted. The API refuses the same cases before touching anything. */
-function blockedBy(t: TTopology): string | null {
+function blockedBy(t: TTopology, onLeave: () => void): ReactNode {
   if (t.vpc.isDefault) return "The default VPC can't be deleted here.";
   if (t.instances.length) return `Terminate its instances first: ${t.instances.map((i) => i.name ?? i.id).join(", ")}.`;
-  if (t.blockers.length) return `Delete what still uses it first: ${[...new Set(t.blockers.map((b) => b.description || b.id))].join(", ")}.`;
-  return null;
+  if (t.blockers.length === 0) return null;
+  // One interface per subnet, so a load balancer would be named several times.
+  const users = [...new Map(t.blockers.map((b) => [b.description || b.id, b])).entries()];
+  return (
+    <>
+      Delete what still uses it first:{" "}
+      {users.map(([text, b], i) => (
+        <Fragment key={text}>
+          {i > 0 ? ", " : null}
+          {b.loadBalancerArn ? (
+            <>
+              load balancer <BalancerLink arn={b.loadBalancerArn} onClick={onLeave} />
+            </>
+          ) : (
+            text
+          )}
+        </Fragment>
+      ))}
+      .
+    </>
+  );
 }
 
 function contents(t: TTopology): string[] {
@@ -47,7 +67,7 @@ export function DeleteVpcDialog({ id, onClose }: { id: string; onClose: () => vo
   const [typed, setTyped] = useState("");
   // What the VPC held when the dialog opened: it shrinks while deleting.
   const t = query.data;
-  const blocked = t ? blockedBy(t) : null;
+  const blocked = t ? blockedBy(t, onClose) : null;
   const started = running || deleted.length > 0;
 
   const submit = async () => {

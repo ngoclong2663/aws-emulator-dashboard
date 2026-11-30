@@ -4,8 +4,9 @@ import { fetchTopology, fetchVpcs, fetchZones } from "../api/vpc-api";
 import { vpcKeys } from "../query-keys";
 import type { TTopology } from "../types";
 
-/** A NAT gateway takes a few seconds to appear or go, so the page polls until it settles. */
-const isSettling = (t: TTopology | undefined) => t?.natGateways.some((n) => n.state === "pending" || n.state === "deleting") ?? false;
+/** NAT gateways and load balancers take a few seconds to appear or go, so the page polls until they settle. */
+const isSettling = (t: TTopology | undefined) =>
+  t !== undefined && (t.natGateways.some((n) => n.state === "pending" || n.state === "deleting") || t.loadBalancers.some((l) => l.state === "provisioning"));
 
 export const useVpcs = () => useQuery({ queryKey: vpcKeys.list(), queryFn: fetchVpcs });
 export const useZones = () => useQuery({ queryKey: vpcKeys.zones(), queryFn: fetchZones, staleTime: Infinity });

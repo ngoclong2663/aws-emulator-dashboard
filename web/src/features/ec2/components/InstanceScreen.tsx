@@ -16,6 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmulatorUnavailable } from "@/features/emulator/components/EmulatorUnavailable";
 import { SimpleTable } from "@/components/console/SimpleTable";
+import { TargetGroupsTable } from "@/features/elb/components/ListScreens";
+import { useTargetGroups } from "@/features/elb/hooks/use-elb";
 import { useTopology } from "@/features/vpc/hooks/use-vpc";
 import { ruleText } from "@/features/vpc/rule-text";
 import { ApiClientError } from "@/lib/api-client";
@@ -36,6 +38,7 @@ const isMissing = (err: unknown) => err instanceof ApiClientError && (err.code =
 
 function NetworkTab({ instance }: { instance: TInstanceDetails }) {
   const topology = useTopology(instance.vpcId ?? "", instance.vpcId !== null);
+  const targetGroups = useTargetGroups({ instance: instance.id });
   const groups = topology.data?.securityGroups ?? [];
   const mine = groups.filter((g) => instance.groups.some((i) => i.id === g.id));
   const subnet = topology.data?.subnets.find((s) => s.id === instance.subnetId);
@@ -66,6 +69,15 @@ function NetworkTab({ instance }: { instance: TInstanceDetails }) {
           />
         </ConsoleContainer>
       ))}
+      <ConsoleContainer title="Target groups" counter={targetGroups.data ? `(${targetGroups.data.targetGroups.length})` : undefined}>
+        {targetGroups.isError ? (
+          <p className="text-muted-foreground">Couldn&apos;t load the target groups: {targetGroups.error.message}</p>
+        ) : targetGroups.data ? (
+          <TargetGroupsTable groups={targetGroups.data.targetGroups} empty="This instance isn't a target of any load balancer." />
+        ) : (
+          <Skeleton className="h-16 w-full" />
+        )}
+      </ConsoleContainer>
     </div>
   );
 }

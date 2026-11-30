@@ -21,6 +21,8 @@ const NAV: TNavSection[] = [
       { label: "Instances", href: "/ec2/instances" },
       { label: "Key pairs", href: "/ec2/key-pairs" },
       { label: "Launch templates", href: "/ec2/launch-templates" },
+      { label: "Load balancers", href: "/ec2/load-balancers" },
+      { label: "Target groups", href: "/ec2/target-groups" },
     ],
   },
   { service: "VPC", links: [{ label: "Your VPCs", href: "/vpc" }] },

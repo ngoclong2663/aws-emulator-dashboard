@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { elbKeys } from "@/features/elb/query-keys";
 import { vpcKeys } from "@/features/vpc/query-keys";
 
 import {
@@ -40,12 +41,12 @@ export const useKeyPairs = () => useQuery({ queryKey: ec2Keys.keyPairs(), queryF
 export const useTemplates = () => useQuery({ queryKey: ec2Keys.templates(), queryFn: fetchTemplates });
 export const useTemplate = (id: string) => useQuery({ queryKey: ec2Keys.template(id), queryFn: () => fetchTemplate(id) });
 
-/** Instances also show in the VPC map, so both are refreshed. */
+/** Instances also show in the VPC map and as targets, so all three are refreshed. */
 export function useEc2Mutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ec2Keys.all }), queryClient.invalidateQueries({ queryKey: vpcKeys.all })]),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ec2Keys.all }), queryClient.invalidateQueries({ queryKey: vpcKeys.all }), queryClient.invalidateQueries({ queryKey: elbKeys.all })]),
   });
 }
 

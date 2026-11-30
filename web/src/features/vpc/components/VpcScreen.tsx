@@ -17,6 +17,7 @@ import { ApiClientError } from "@/lib/api-client";
 
 import { useTopology } from "../hooks/use-vpc";
 import { DeleteVpcDialog } from "./DeleteVpcDialog";
+import { LoadBalancersTab } from "./LoadBalancersTab";
 import { NetworkNotice } from "./NetworkNotice";
 import { GatewaysTab, NetworkAclsTab, TagsTab } from "./OtherTabs";
 import { RouteTablesTab } from "./RouteTablesTab";
@@ -30,6 +31,7 @@ const TABS = [
   ["groups", "Security groups"],
   ["acls", "Network ACLs"],
   ["gateways", "Gateways and endpoints"],
+  ["balancers", "Load balancers"],
   ["tags", "Tags"],
 ] as const;
 
@@ -109,6 +111,9 @@ export function VpcScreen({ id }: { id: string }) {
             </TabsContent>
             <TabsContent value="gateways">
               <GatewaysTab topology={t} />
+            </TabsContent>
+            <TabsContent value="balancers">
+              <LoadBalancersTab topology={t} />
             </TabsContent>
             <TabsContent value="tags">
               <TagsTab topology={t} />
