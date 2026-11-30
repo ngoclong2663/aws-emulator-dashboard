@@ -1,7 +1,8 @@
 import type { TRouteTable, TSubnet, TTopology } from "./types";
 
 export type TNode = { id: string; title: string; detail: string; x: number; y: number };
-export type TSubnetNode = TNode & { kind: TSubnet["kind"] };
+export type TSubnetNode = TNode & { kind: TSubnet["kind"]; instances: TInstanceChip[] };
+export type TInstanceChip = { id: string; title: string; state: string; x: number; y: number };
 export type TEdge = { key: string; from: string; to: string; path: string; style: "solid" | "dashed" | "broken" };
 export type TLayout = {
   width: number;
@@ -16,6 +17,8 @@ export type TLayout = {
 export const NODE = { width: 250, height: 46 };
 const COLUMN = [16, 366, 716];
 const ROW = 58;
+export const CHIP = { width: 222, height: 22 };
+const CHIP_ROW = 26;
 const ZONE_LABEL = 26;
 const ZONE_GAP = 14;
 const TOP = 34;
@@ -33,11 +36,18 @@ export function layoutTopology(t: TTopology): TLayout {
   let y = TOP;
   for (const name of zoneNames) {
     const members = t.subnets.filter((s) => s.availabilityZone === name).sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
-    zones.push({ name, y, height: ZONE_LABEL + members.length * ROW });
-    members.forEach((s, i) =>
-      subnets.push({ id: s.id, title: label(s.name, s.id), detail: `${s.cidr} · ${s.kind}`, kind: s.kind, x: COLUMN[0], y: y + ZONE_LABEL + i * ROW }),
-    );
-    y += ZONE_LABEL + members.length * ROW + ZONE_GAP;
+    const top = y;
+    y += ZONE_LABEL;
+    for (const s of members) {
+      const below = y + NODE.height + 4;
+      const instances = t.instances
+        .filter((i) => i.subnetId === s.id)
+        .map((i, n) => ({ id: i.id, title: label(i.name, i.id), state: i.state, x: COLUMN[0] + NODE.width - CHIP.width, y: below + n * CHIP_ROW }));
+      subnets.push({ id: s.id, title: label(s.name, s.id), detail: `${s.cidr} · ${s.kind}`, kind: s.kind, x: COLUMN[0], y, instances });
+      y += ROW + instances.length * CHIP_ROW;
+    }
+    zones.push({ name, y: top, height: y - top });
+    y += ZONE_GAP;
   }
 
   const column = <TItem extends { id: string }>(items: TItem[], x: number, text: (item: TItem) => [string, string]): TNode[] =>

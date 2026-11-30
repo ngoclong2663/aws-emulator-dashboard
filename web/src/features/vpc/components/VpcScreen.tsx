@@ -78,7 +78,7 @@ export function VpcScreen({ id }: { id: string }) {
                 { label: "Default VPC", value: t.vpc.isDefault ? "Yes" : "No" },
                 { label: "DNS resolution", value: t.vpc.dnsSupport ? "On" : "Off" },
                 { label: "DNS hostnames", value: t.vpc.dnsHostnames ? "On" : "Off" },
-                { label: "Instances", value: t.instances.length ? t.instances.map((i) => i.name ?? i.id).join(", ") : "None" },
+                { label: "Instances", value: t.instances.length ? t.instances.map((i) => `${i.name ?? i.id} (${i.state})`).join(", ") : "None" },
               ]}
             />
           </ConsoleContainer>

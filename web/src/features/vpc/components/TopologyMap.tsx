@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
-import { connectedTo, layoutTopology, NODE, type TNode } from "../topology-layout";
+import { CHIP, connectedTo, layoutTopology, NODE, type TInstanceChip, type TNode } from "../topology-layout";
 import type { TSubnetKind, TTopology } from "../types";
 
 const KIND: Record<TSubnetKind, { box: string; mark: string; hint: string }> = {
@@ -43,6 +44,22 @@ function NodeBox({ node, box, selected, dim, onSelect }: NodeBoxProps) {
         {clip(node.detail, 36)}
       </text>
     </g>
+  );
+}
+
+/** An instance inside its subnet: green when running, grey otherwise. Opens the instance. */
+function InstanceChip({ chip, dim }: { chip: TInstanceChip; dim: boolean }) {
+  return (
+    <Link href={`/ec2/instances/${chip.id}`} aria-label={`Instance ${chip.title}, ${chip.state}`} className={cn("group/chip outline-none transition-opacity", dim && "opacity-30")}>
+      <title>{`${chip.title}\n${chip.id}\n${chip.state}`}</title>
+      <g transform={`translate(${chip.x},${chip.y})`}>
+        <rect width={CHIP.width} height={CHIP.height} rx={6} className="fill-card stroke-border group-hover/chip:stroke-link group-focus-visible/chip:stroke-link group-focus-visible/chip:[stroke-width:2.5]" />
+        <circle cx={12} cy={11} r={4} className={chip.state === "running" ? "fill-positive" : "fill-counter"} />
+        <text x={24} y={15} className="fill-foreground text-xs">
+          {clip(`${chip.title} · ${chip.state}`, 32)}
+        </text>
+      </g>
+    </Link>
   );
 }
 
@@ -102,6 +119,7 @@ export function TopologyMap({ topology }: { topology: TTopology }) {
             />
           ))}
           {layout.subnets.map((n) => box(n, KIND[n.kind].box))}
+          {layout.subnets.flatMap((n) => n.instances.map((i) => <InstanceChip key={i.id} chip={i} dim={lit !== null && !lit.has(n.id)} />))}
           {layout.tables.map((n) => box(n, "fill-card stroke-control"))}
           {layout.gateways.map((n) => box(n, "fill-card stroke-control"))}
         </svg>

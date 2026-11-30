@@ -9,8 +9,9 @@ const isSettling = (t: TTopology | undefined) => t?.natGateways.some((n) => n.st
 
 export const useVpcs = () => useQuery({ queryKey: vpcKeys.list(), queryFn: fetchVpcs });
 export const useZones = () => useQuery({ queryKey: vpcKeys.zones(), queryFn: fetchZones, staleTime: Infinity });
-export const useTopology = (id: string) =>
+export const useTopology = (id: string, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: vpcKeys.topology(id),
     queryFn: () => fetchTopology(id),
     refetchInterval: (query) => (isSettling(query.state.data) ? 2_000 : false),
