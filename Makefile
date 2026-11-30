@@ -152,21 +152,22 @@ backend-check: ## cargo fmt --check and clippy -D warnings
 parity: ## Compare the Next.js and Rust APIs step by step (needs both running, e.g. make web-rust)
 	python3 scripts/api-parity.py
 
-# --- Terraform against the emulator (infra/terraform-example) --------------------------------
+# --- Terraform against the emulator: infra/terraform-example, or TF_DIR=terraform-my-app -------
 # Terraform runs in Docker on the emulator container's network, so 127.0.0.1:9297 is the emulator.
+TF_DIR ?= terraform-example
 TF := docker run --rm --network container:$(CONTAINER) -e HOME=$(HOME) \
 	-e AWS_CA_BUNDLE=$(EMULATOR_DIR)/ca.pem -e TF_PLUGIN_CACHE_DIR=/plugins -v tf-plugin-cache:/plugins \
-	-v $(HOME)/.aws/emulator:$(HOME)/.aws/emulator:ro -v $(CURDIR)/infra/terraform-example:/work -w /work \
+	-v $(HOME)/.aws/emulator:$(HOME)/.aws/emulator:ro -v $(CURDIR)/infra/$(TF_DIR):/work -w /work \
 	hashicorp/terraform:latest
 
 tf-init: emulator
 	$(TF) init -input=false
 
-tf-plan: tf-init ## Terraform plan of the example stack against the emulator
+tf-plan: tf-init ## Terraform plan of the example stack against the emulator (TF_DIR=terraform-my-app: of my-app)
 	$(TF) plan -input=false
 
 tf-apply: tf-init ## Apply the example stack (VPC, subnets, EC2, S3, SQS, DynamoDB, SSM, IAM) to the emulator
 	$(TF) apply -auto-approve -input=false
 
-tf-destroy: tf-init ## Destroy the example stack
+tf-destroy: tf-init ## Destroy the example stack (refused for my-app: prevent_destroy)
 	$(TF) destroy -auto-approve -input=false

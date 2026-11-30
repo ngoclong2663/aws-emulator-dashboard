@@ -13,6 +13,20 @@ make tf-plan      # should print "No changes"
 make tf-destroy   # remove it
 ```
 
+## Keeping your own resources through a restart
+The emulator forgets everything when it stops, so anything you want to keep belongs in Terraform. [`infra/terraform-my-app/`](../../infra/terraform-my-app/main.tf) describes the `my-app` VPC and its security group:
+
+```bash
+make tf-plan  TF_DIR=terraform-my-app     # "No changes": the file matches what exists
+# after an emulator restart:
+rm infra/terraform-my-app/terraform.tfstate
+make tf-apply TF_DIR=terraform-my-app     # builds it again
+```
+
+- **Delete the state after a restart, before anything else.** The emulator gives out predictable IDs, so the same ID may now belong to something else, and Terraform would take it for yours.
+- `prevent_destroy` makes Terraform refuse to delete or replace these resources, `make tf-destroy` included.
+- To add a resource that already exists, write it in the file, then run `terraform import`. A plan with "0 to change" shows that the file is right.
+
 ## Provider configuration
 
 ```hcl
