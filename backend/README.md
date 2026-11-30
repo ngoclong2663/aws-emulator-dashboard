@@ -4,7 +4,7 @@ The `/api/v1` contract of the console in Rust (Axum 0.8), following [rust-skills
 
 ## Run it
 
-From the repository root. Rust is not needed on the host, because cargo runs in Docker; only `make be` uses the host's Rust ([rustup](https://rustup.rs)):
+From the repository root. The local targets use the host's Rust ([rustup](https://rustup.rs)). Compiling in Docker (`make backend`, `make web-rust`) needs 12 GB of Docker memory: `aws-sdk-ec2` needs 4 GB natively and is killed in an 8 GB VM.
 
 ```bash
 make web-rust        # emulator + Rust API on :8080 + console on :3000 calling the Rust API

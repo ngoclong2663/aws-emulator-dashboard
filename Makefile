@@ -13,11 +13,13 @@ BE_PORT       ?= 8081
 CONTAINER     := aws-emulator-$(EMULATOR_PORT)
 API_CONTAINER := emulator-console-api
 RUST_IMAGE    := emulator-console-rust-dev
-# Cargo runs in Docker (no Rust on the host). Named volumes keep the registry and build cache.
+# Cargo in Docker, for machines without Rust. Named volumes keep the registry and build cache.
 CARGO         := docker run --rm -v $(CURDIR)/backend:/work -v emulator-console-cargo:/usr/local/cargo/registry -v emulator-console-target:/work/target $(RUST_IMAGE) cargo
 # Rust on the host (rustup), for `make be`. The fallback covers terminals opened before the install.
 CARGO_LOCAL   := $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
-IMAGE         := aws-emulator
+# For tests and checks: the host's Rust when it's installed, otherwise Docker.
+CARGO_ANY     := $(if $(wildcard $(CARGO_LOCAL)),cd backend && "$(CARGO_LOCAL)",$(CARGO))
+IMAGE        := aws-emulator
 EMULATOR_DIR  := $(HOME)/.aws/emulator/$(EMULATOR_PORT)
 # Apple silicon reports arm64; the emulator package calls it aarch64.
 ARCH          := $(shell uname -m | sed -e 's/arm64/aarch64/')
@@ -31,7 +33,7 @@ endef
 
 .DEFAULT_GOAL := help
 .PHONY: help web web-rust emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build \
-	be fe backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-init tf-plan tf-apply tf-destroy
+	be fe docker-memory backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-init tf-plan tf-apply tf-destroy
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -93,7 +95,15 @@ build: install ## Production build of the console
 backend-image:
 	@docker image inspect $(RUST_IMAGE) >/dev/null 2>&1 || docker build -t $(RUST_IMAGE) -f backend/Dockerfile.dev backend
 
-backend-build: backend-image ## Build the Rust API (in Docker)
+# Compiling aws-sdk-ec2 runs out of memory in an 8 GB Docker VM, and could take the emulator down with it.
+docker-memory:
+	@gb=$$(( $$(docker info --format '{{.MemTotal}}') / 1000000000 )); \
+	if [ $$gb -lt 12 ] && [ -z "$(FORCE)" ]; then \
+		echo "Docker has $$gb GB of memory, too little to compile the Rust API. Run it on this machine instead: make be"; \
+		echo "(or give Docker 12 GB or more; FORCE=1 skips this check)"; exit 1; \
+	fi
+
+backend-build: docker-memory backend-image ## Build the Rust API in Docker (needs 12 GB of Docker memory)
 	$(CARGO) build -p api
 
 backend: emulator backend-build backend-stop ## Start the Rust API on 127.0.0.1:8080 with the latest build
@@ -131,13 +141,13 @@ backend-stop: ## Stop the Rust API
 backend-logs: ## Follow the Rust API logs
 	docker logs -f $(API_CONTAINER)
 
-# Two jobs: linking many AWS SDK test binaries at once runs out of memory in an 8 GB Docker VM.
-backend-test: backend-image ## Run the Rust unit tests
-	$(CARGO) test --workspace -j 2
+# Two jobs: linking many AWS SDK test binaries at once needs a lot of memory.
+backend-test: ## Run the Rust unit tests
+	$(CARGO_ANY) test --workspace -j 2
 
-backend-check: backend-image ## cargo fmt --check and clippy -D warnings
-	$(CARGO) fmt --all --check
-	$(CARGO) clippy --workspace --all-targets -- -D warnings
+backend-check: ## cargo fmt --check and clippy -D warnings
+	$(CARGO_ANY) fmt --all --check
+	$(CARGO_ANY) clippy --workspace --all-targets -- -D warnings
 
 parity: ## Compare the Next.js and Rust APIs step by step (needs both running, e.g. make web-rust)
 	python3 scripts/api-parity.py

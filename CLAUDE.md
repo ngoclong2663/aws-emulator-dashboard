@@ -24,7 +24,7 @@ make web-rust          # same, with the Rust API (backend/) serving /api/v1 on :
 make emulator-stop     # stop the emulator (all data is lost: it lives in memory)
 make emulator-restart  # restart with empty data
 make check             # typecheck + lint the console
-make backend-check     # cargo fmt --check + clippy -D warnings (cargo runs in Docker)
+make backend-check     # cargo fmt --check + clippy -D warnings (the host's Rust, or Docker without it)
 make backend-test      # Rust unit tests
 make parity            # compare the Next.js and Rust APIs (needs both running: make web-rust)
 make build             # production build
