@@ -105,8 +105,9 @@ backend-stop: ## Stop the Rust API
 backend-logs: ## Follow the Rust API logs
 	docker logs -f $(API_CONTAINER)
 
+# Two jobs: linking many AWS SDK test binaries at once runs out of memory in an 8 GB Docker VM.
 backend-test: backend-image ## Run the Rust unit tests
-	$(CARGO) test --workspace
+	$(CARGO) test --workspace -j 2
 
 backend-check: backend-image ## cargo fmt --check and clippy -D warnings
 	$(CARGO) fmt --all --check
