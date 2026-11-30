@@ -11,7 +11,7 @@ const SUBJECT: Record<string, string> = {
 
 export function conditionText(c: TCondition): string {
   const subject = c.field === "http-header" ? `header ${c.header ?? ""} is` : (SUBJECT[c.field] ?? `${c.field} is`);
-  return `${subject} ${c.values.join(" or ")}`;
+  return `${c.regex ? subject.replace(/ is$/, " matches the regex") : subject} ${c.values.join(" or ")}`;
 }
 
 /** "#{host}" and the like mean "unchanged", so only what changes is named. */

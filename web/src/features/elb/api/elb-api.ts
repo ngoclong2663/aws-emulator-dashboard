@@ -1,6 +1,7 @@
 import { apiClient } from "@/lib/api-client";
 
 import type { TCreateListenerBody, TCreateLoadBalancerBody, TCreateTargetGroupBody, THealthCheckBody, TTargetsBody, TUpdateListenerBody } from "../schemas/elb-schemas";
+import type { TCreateRuleBody, TUpdateRuleBody } from "../schemas/rule-schemas";
 import type { TLoadBalancer, TLoadBalancerDetails, TTargetGroup, TTargetGroupDetails } from "../types";
 
 export const fetchLoadBalancers = () => apiClient.get<{ loadBalancers: TLoadBalancer[] }>("/elb/load-balancers");
@@ -23,3 +24,8 @@ export const deleteTargetGroupApi = (arn: string) => apiClient.delete<void>("/el
 export const registerTargetsApi = (arn: string, body: TTargetsBody) => apiClient.post<void>(query("/elb/target-groups/targets", arn), body);
 export const deregisterTargetsApi = (arn: string, body: TTargetsBody) =>
   apiClient.delete<void>("/elb/target-groups/targets", { query: { arn }, body });
+
+export const createRuleApi = (body: TCreateRuleBody) => apiClient.post<{ arn: string }>("/elb/rules", body);
+export const updateRuleApi = (arn: string, body: TUpdateRuleBody) => apiClient.put<void>(query("/elb/rules", arn), body);
+export const deleteRuleApi = (arn: string) => apiClient.delete<void>("/elb/rules", { query: { arn } });
+export const setOrderApi = (listener: string, order: string[]) => apiClient.put<void>(`/elb/rules/priorities?listener=${encodeURIComponent(listener)}`, { order });

@@ -101,7 +101,7 @@ function ListenersSection({ lb }: { lb: TLoadBalancerDetails }) {
         </ConsoleContainer>
       ) : null}
       {lb.listeners.map((l) => (
-        <ListenerPanel key={l.arn} listener={l} answers={answering ? l.arn === answering.arn : null} onEdit={() => setEditing(l)} onDelete={() => setDeleting(l)} />
+        <ListenerPanel key={l.arn} lb={lb} listener={l} answers={answering ? l.arn === answering.arn : null} onEdit={() => setEditing(l)} onDelete={() => setDeleting(l)} />
       ))}
       {editing ? <ListenerDialog lb={lb} listener={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} /> : null}
       <ConfirmDeleteDialog
