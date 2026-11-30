@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved (2026-11-27). Not started |
+| **Status** | M1–M3 built (2026-11-30), in both APIs and the console |
 | **Goal** | A developer who applies their infrastructure code (Terraform, CDK, CloudFormation) to the emulator can **see** the network it produced, and check subnets, routes and security rules before deploying to AWS |
 | **Depends on** | Epics 1 and 4 |
 | **Background** | [docs/aws-emulator/vpc.md](../../docs/aws-emulator/vpc.md) |
@@ -21,6 +21,9 @@ The emulator stores VPC configuration realistically, but **no traffic flows**: r
 | CreateVpc adds a main route table, a default security group and a NACL | The topology shows the main route table; subnets with no explicit association use it |
 | Routes and associations are stored accurately | **Public / private / isolated** classification per subnet, derived from its route table (`0.0.0.0/0 → igw` = public, `→ nat` = private, neither = isolated) |
 | `DeleteVpc` fails with `DependencyViolation` while resources remain | "Delete VPC" deletes in reverse order (endpoints → NAT + Elastic IPs → route tables → security groups → gateways → subnets → VPC), showing progress |
+| Instances block deletion, and the emulator lets a gateway detach while in use | Deleting a VPC with instances, or the default VPC, is refused **before anything is touched** |
+| Routes to a deleted gateway become `blackhole` | Only an active default route makes a subnet public or private; blackholes are drawn in red |
+| `aws-sdk-ec2` needs 4 GB to compile natively and is killed in an 8 GB Docker VM | `make backend` refuses to build with less than 12 GB of Docker memory; `make be` is the normal way |
 | About 75% fidelity; peering, network interfaces and IPAM are weak | Out of scope |
 
 ## Scope
@@ -50,14 +53,18 @@ The emulator stores VPC configuration realistically, but **no traffic flows**: r
 ## API contract (Next.js and Rust, at parity)
 | Method | Path | AWS operations |
 |---|---|---|
-| GET / POST | `/vpc/vpcs` | `DescribeVpcs` + `DescribeSubnets` (counts); `CreateVpc` (or the template: many calls, in order) |
-| GET / DELETE | `/vpc/vpcs/:id` | One call that returns the whole topology (subnets, route tables, gateways, NAT, endpoints, security groups, NACLs); ordered delete |
-| POST / DELETE | `/vpc/vpcs/:id/subnets[/:subnetId]` | `CreateSubnet`, `DeleteSubnet` |
-| POST | `/vpc/route-tables/:id/routes` | `CreateRoute`, `DeleteRoute`; `/associations`: `AssociateRouteTable`, `DisassociateRouteTable` |
-| POST / DELETE | `/vpc/vpcs/:id/security-groups[/:groupId]` | `CreateSecurityGroup`, `DeleteSecurityGroup`; `/rules`: `Authorize/RevokeSecurityGroupIngress/Egress` |
+| GET / POST | `/vpc/vpcs` | `DescribeVpcs` + `DescribeSubnets` (counts); `CreateVpc`, with the 3-tier template as an option |
+| GET | `/vpc/vpcs/:id` | The whole topology in one response, including instances that aren't terminated |
+| POST | `/vpc/vpcs/:id/delete-next` | Deletes the next layer and says what it deleted; call again until `done`. Gives real progress, and a stopped delete resumes |
+| POST | `/vpc/vpcs/:id/subnets`, `/route-tables`, `/internet-gateway`, `/security-groups` | Create in the VPC (the gateway is also attached) |
+| DELETE | `/vpc/subnets/:id`, `/vpc/route-tables/:id`, `/vpc/security-groups/:id` | Delete one resource |
+| PUT | `/vpc/subnets/:id/route-table` | Associate, replace or disassociate (`routeTableId: null` goes back to the main table) |
+| POST / DELETE | `/vpc/route-tables/:id/routes[?destination=]` | `CreateRoute` (internet or NAT gateway), `DeleteRoute` |
+| POST | `/vpc/security-groups/:id/rules` | `AuthorizeSecurityGroupIngress/Egress` |
+| DELETE | `/vpc/security-groups/:id/rules/:ruleId?direction=` | `RevokeSecurityGroupIngress/Egress` |
 | GET | `/vpc/availability-zones` | `DescribeAvailabilityZones` |
 
-New error codes: `VPC_NOT_FOUND` (404), `CIDR_CONFLICT` and `CIDR_OUT_OF_RANGE` (400, field `cidr`), `DEPENDENCY_VIOLATION` (409).
+New error codes: `VPC_NOT_FOUND` and `VPC_RESOURCE_NOT_FOUND` (404), `SECURITY_GROUP_ALREADY_EXISTS`, `RULE_ALREADY_EXISTS`, `ROUTE_ALREADY_EXISTS`, `ALREADY_ASSOCIATED`, `CANNOT_DELETE` and `DEFAULT_VPC` (409), `CIDR_CONFLICT` and `CIDR_OUT_OF_RANGE` (400, field `cidr`), `DEPENDENCY_VIOLATION` (409).
 
 ## Build plan
 1. Both APIs (Next.js `web/src/server/vpc`, Rust `backend/crates/vpc` with `aws-sdk-ec2`), and VPC steps in `scripts/api-parity.py`.

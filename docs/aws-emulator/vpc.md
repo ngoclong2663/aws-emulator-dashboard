@@ -30,7 +30,14 @@ VPC is part of the **EC2 API** (query protocol, XML): `CreateVpc`, `CreateSubnet
 | Defaults on CreateVpc | Main route table with the `local` route, a `default` security group, and a network ACL |
 | Routing | Internet gateway attach, custom route tables, `0.0.0.0/0 → igw-…`, and subnet associations work |
 | Security groups | Ingress and egress rules stored; `DescribeSecurityGroupRules` lists them (the default egress allow-all included) |
-| NAT gateway, Elastic IP | Created; the NAT reports `pending` |
+| NAT gateway, Elastic IP | `pending` → `available` in about 2 s; `deleting` → `deleted` in about 2 s. The NAT has an Elastic IP but `DescribeNetworkInterfaces` doesn't list its interface |
+| CIDR details | Host bits are cleared (`10.0.0.5/16` → `10.0.0.0/16`). `InvalidSubnet.Range` means outside the VPC **or** not /16–/28. A second VPC range works, and subnets can use it |
+| Changing a subnet's route table | Associating again → `Resource.AlreadyAssociated`; use `ReplaceRouteTableAssociation` |
+| Deleted gateway | Its routes stay as `blackhole` |
+| Detaching an internet gateway | Succeeds even while a NAT gateway with a public IP uses the VPC: check the order yourself |
+| Security groups | Duplicate group or rule, unknown peer group and bad ports are rejected. Groups that reference each other can't be deleted (`DependencyViolation`): revoke the rules first. `default` → `CannotDelete` |
+| Instances | Keep their subnet and VPC from being deleted. Terminated ones drop out of `vpc-id` filters |
+| Missing resources | One code per type: `InvalidVpcID.NotFound`, `InvalidRouteTableID.NotFound`, `InvalidGroup.NotFound`… |
 | VPC endpoint (S3 gateway) | Created as `available` |
 | Delete with dependencies | `DependencyViolation`, as on AWS; deleting in reverse order works |
 | IDs | Predictable: `vpc-000000000000000a9`, `subnet-…b1` |
@@ -53,4 +60,4 @@ Terraform, CDK and CloudFormation can create the same resources against the emul
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator)
 - [Amazon VPC user guide](https://docs.aws.amazon.com/vpc/latest/userguide/)
-- Our probe script (JS SDK v3, emulator 1.0.635), 2026-11-27
+- Our probe scripts (JS SDK v3 and AWS CLI v2, emulator 1.0.635), 2026-11-27 and 2026-11-30
