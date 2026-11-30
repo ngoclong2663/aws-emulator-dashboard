@@ -73,3 +73,7 @@ export type TScanInput = {
   limit?: number;
   startKey?: TItem | null;
 };
+
+export type TTimeToLive = { status: string; attribute: string | null };
+export type TStreamView = "KEYS_ONLY" | "NEW_IMAGE" | "OLD_IMAGE" | "NEW_AND_OLD_IMAGES";
+export type TStatementResult = { items: TItem[]; nextToken: string | null };

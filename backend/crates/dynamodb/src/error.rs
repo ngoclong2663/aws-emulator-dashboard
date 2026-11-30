@@ -14,10 +14,24 @@ pub enum DynamoDbError {
     Emulator(#[from] EmulatorFilesError),
     #[error("{0}")]
     Invalid(String),
+    #[error("{message}")]
+    InvalidField {
+        field: &'static str,
+        message: String,
+    },
     #[error("the index {0} does not exist")]
     IndexNotFound(String),
     #[error("the item needs {attribute} as type {kind:?}")]
     MissingKey { attribute: String, kind: KeyType },
+}
+
+impl DynamoDbError {
+    pub fn field(field: &'static str, message: impl Into<String>) -> Self {
+        Self::InvalidField {
+            field,
+            message: message.into(),
+        }
+    }
 }
 
 impl From<DynamoDbError> for AppError {
@@ -26,6 +40,7 @@ impl From<DynamoDbError> for AppError {
             DynamoDbError::Aws(f) => f.into(),
             DynamoDbError::Emulator(e) => e.into(),
             DynamoDbError::Invalid(message) => AppError::validation(message),
+            DynamoDbError::InvalidField { field, message } => AppError::field(field, message),
             DynamoDbError::IndexNotFound(name) => AppError::not_found(
                 "INDEX_NOT_FOUND",
                 format!("The index {name} does not exist"),

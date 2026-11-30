@@ -30,6 +30,17 @@ where
             "/tables/{table}",
             get(handlers::get_table).delete(handlers::delete_table),
         )
+        .route("/partiql", post(handlers::execute))
+        .route(
+            "/tables/{table}/indexes",
+            post(handlers::create_index).delete(handlers::delete_index),
+        )
+        .route(
+            "/tables/{table}/ttl",
+            get(handlers::get_ttl).put(handlers::set_ttl),
+        )
+        .route("/tables/{table}/stream", put(handlers::set_stream))
+        .route("/tables/{table}/protection", put(handlers::set_protection))
         .route("/tables/{table}/count", post(handlers::count_items))
         .route("/tables/{table}/scan", post(handlers::scan_items))
         .route("/tables/{table}/query", post(handlers::query_items))

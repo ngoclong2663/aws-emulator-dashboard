@@ -74,3 +74,32 @@ export const queryBodySchema = z.object({
 
 export const putItemBodySchema = z.object({ item: itemSchema });
 export const deleteItemsBodySchema = z.object({ keys: z.array(itemSchema).min(1).max(1000) });
+
+export const indexNameSchema = z
+  .string()
+  .trim()
+  .min(3, "Use 3 to 255 characters")
+  .max(255, "Use 3 to 255 characters")
+  .regex(/^[a-zA-Z0-9_.-]+$/, "Use letters, digits, underscores, hyphens and dots only");
+export const createIndexSchema = z
+  .object({
+    name: indexNameSchema,
+    partitionKey: z.object({ name: attributeNameSchema, type: keyTypeSchema }),
+    sortKey: z.object({ name: attributeNameSchema, type: keyTypeSchema }).nullable().default(null),
+    projection: z.enum(["ALL", "KEYS_ONLY"]).default("ALL"),
+  })
+  .refine((v) => v.sortKey?.name !== v.partitionKey.name, { message: "The sort key must differ from the partition key", path: ["sortKey"] });
+export type TCreateIndexBody = z.output<typeof createIndexSchema>;
+export const indexQuerySchema = z.object({ name: z.string({ error: "name is required" }).min(1, "name is required").max(255) });
+
+export const ttlSchema = z.object({ enabled: z.boolean(), attribute: attributeNameSchema });
+export type TTtlBody = z.output<typeof ttlSchema>;
+/** Null turns the stream off. */
+export const streamSchema = z.object({ viewType: z.enum(["KEYS_ONLY", "NEW_IMAGE", "OLD_IMAGE", "NEW_AND_OLD_IMAGES"]).nullable() });
+export const protectionSchema = z.object({ enabled: z.boolean() });
+export const statementSchema = z.object({
+  statement: z.string().trim().min(1, "Enter a statement").max(8192, "At most 8,192 characters"),
+  limit: limitSchema,
+  nextToken: z.string().min(1).nullable().default(null),
+});
+export type TStatementBody = z.input<typeof statementSchema>;

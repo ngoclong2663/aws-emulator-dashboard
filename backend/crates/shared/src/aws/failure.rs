@@ -84,6 +84,10 @@ impl From<AwsFailure> for AppError {
                 AppError::not_found("TABLE_NOT_FOUND", "The table does not exist")
             }
             "ResourceInUseException" => AppError::conflict("TABLE_IN_USE", msg),
+            "DuplicateItemException" => AppError::conflict(
+                "ITEM_ALREADY_EXISTS",
+                "An item with this key already exists",
+            ),
             "ConditionalCheckFailedException" => AppError::conflict(
                 "CONDITION_FAILED",
                 "The condition on this write was not met",
@@ -222,6 +226,28 @@ impl From<AwsFailure> for AppError {
                 AppError::bad_request(
                     "PARAMETER_TOO_LARGE",
                     "A value can be at most 4 KB (Standard tier) or 8 KB (Advanced tier)",
+                )
+            }
+            "ValidationException"
+                if msg
+                    .to_lowercase()
+                    .contains("modified multiple times within a fixed interval") =>
+            {
+                AppError::conflict(
+                    "TTL_CHANGED_RECENTLY",
+                    "TTL was changed a moment ago. DynamoDB allows one change at a time: try again later.",
+                )
+            }
+            "ValidationException" if msg.to_lowercase().contains("index which already exists") => {
+                AppError::conflict(
+                    "INDEX_ALREADY_EXISTS",
+                    "The table already has an index with this name",
+                )
+            }
+            "ValidationException" if msg.to_lowercase().contains("protected against deletion") => {
+                AppError::conflict(
+                    "DELETION_PROTECTED",
+                    "The table has deletion protection. Turn it off first.",
                 )
             }
             "ValidationException" => AppError::bad_request("AWS_VALIDATION_ERROR", msg),

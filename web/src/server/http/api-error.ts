@@ -67,6 +67,8 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(404, "TABLE_NOT_FOUND", "The table does not exist");
     case "ResourceInUseException":
       return new ApiError(409, "TABLE_IN_USE", message);
+    case "DuplicateItemException":
+      return new ApiError(409, "ITEM_ALREADY_EXISTS", "An item with this key already exists");
     case "ConditionalCheckFailedException":
       return new ApiError(409, "CONDITION_FAILED", "The condition on this write was not met");
     case "TransactionCanceledException":
@@ -164,6 +166,15 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       }
       if (/item size has exceeded/i.test(message)) {
         return new ApiError(400, "ITEM_TOO_LARGE", "An item can be at most 400 KB");
+      }
+      if (/modified multiple times within a fixed interval/i.test(message)) {
+        return new ApiError(409, "TTL_CHANGED_RECENTLY", "TTL was changed a moment ago. DynamoDB allows one change at a time: try again later.");
+      }
+      if (/index which already exists/i.test(message)) {
+        return new ApiError(409, "INDEX_ALREADY_EXISTS", "The table already has an index with this name");
+      }
+      if (/protected against deletion/i.test(message)) {
+        return new ApiError(409, "DELETION_PROTECTED", "The table has deletion protection. Turn it off first.");
       }
       if (/support a maximum parameter value of/i.test(message)) {
         return new ApiError(400, "PARAMETER_TOO_LARGE", "A value can be at most 4 KB (Standard tier) or 8 KB (Advanced tier)");

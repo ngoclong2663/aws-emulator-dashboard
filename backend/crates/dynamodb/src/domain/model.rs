@@ -113,3 +113,36 @@ pub struct QueryRequest {
     pub limit: i32,
     pub start_key: Option<Item>,
 }
+
+#[derive(Debug, Clone)]
+pub struct NewIndex {
+    pub name: String,
+    pub partition_key: KeyAttribute,
+    pub sort_key: Option<KeyAttribute>,
+    pub keys_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TimeToLive {
+    pub status: String,
+    pub attribute: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatementResult {
+    pub items: Vec<Item>,
+    pub next_token: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum StreamView {
+    #[serde(rename = "KEYS_ONLY")]
+    KeysOnly,
+    #[serde(rename = "NEW_IMAGE")]
+    NewImage,
+    #[serde(rename = "OLD_IMAGE")]
+    OldImage,
+    #[serde(rename = "NEW_AND_OLD_IMAGES")]
+    NewAndOldImages,
+}

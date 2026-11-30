@@ -437,6 +437,73 @@ def scenario(base, sfx):
     step("ec2 key delete 2", "DELETE", f"/ec2/key-pairs?name={quoted}-ed", expect=204)
     step("ec2 key delete no name", "DELETE", "/ec2/key-pairs", expect=400)
     teardown("ec2", evpc)
+
+    # --- DynamoDB settings and PartiQL
+    dt = f"parity_s_{sfx}"
+    tbl = f"/dynamodb/tables/{dt}"
+    step("dds create", "POST", "/dynamodb/tables", {"name": dt, "partitionKey": {"name": "pk", "type": "S"}}, expect=201)
+
+    def active():
+        for _ in range(60):
+            t = call(base, "GET", tbl)[1] or {}
+            if t.get("status") == "ACTIVE" and all(i["status"] in (None, "ACTIVE") for i in t.get("indexes", [])):
+                break
+            time.sleep(0.5)
+
+    active()
+    for i in range(3):
+        step(f"dds put {i}", "PUT", f"{tbl}/items", {"item": {"pk": {"S": f"k{i}"}, "g": {"S": "x"}, "n": {"N": str(i)}}}, expect=204)
+    index = {"name": "byG", "partitionKey": {"name": "g", "type": "S"}, "sortKey": {"name": "n", "type": "N"}, "projection": "KEYS_ONLY"}
+    for label, patch in (("short name", {"name": "ab"}), ("bad name", {"name": "a b c"}), ("no name", {"name": ""}), ("same keys", {"sortKey": {"name": "g", "type": "S"}})):
+        step(f"dds index {label}", "POST", f"{tbl}/indexes", {**index, **patch}, expect=400)
+    step("dds index", "POST", f"{tbl}/indexes", index, expect=201)
+    step("dds index while updating", "POST", f"{tbl}/indexes", {**index, "name": "other"}, expect=409)
+    active()
+    step("dds index again", "POST", f"{tbl}/indexes", index, expect=409)
+    _, seen = step("dds with index", "GET", tbl, expect=200)
+    steps.append(("dds index facts", 200, (seen or {}).get("indexes"), True, 200))
+    step("dds query index", "POST", f"{tbl}/query", {"indexName": "byG", "partitionValue": "x"}, exact=True, expect=200)
+    step("dds delete index missing", "DELETE", f"{tbl}/indexes?name=nope", expect=404)
+    step("dds delete index no name", "DELETE", f"{tbl}/indexes", expect=400)
+    step("dds delete index", "DELETE", f"{tbl}/indexes?name=byG", expect=204)
+    active()
+    step("dds ttl off", "GET", f"{tbl}/ttl", exact=True, expect=200)
+    step("dds ttl no attribute", "PUT", f"{tbl}/ttl", {"enabled": True, "attribute": ""}, expect=400)
+    step("dds ttl no flag", "PUT", f"{tbl}/ttl", {"attribute": "exp"}, expect=400)
+    step("dds ttl on", "PUT", f"{tbl}/ttl", {"enabled": True, "attribute": "exp"}, expect=204)
+    step("dds ttl is on", "GET", f"{tbl}/ttl", expect=200)
+    step("dds ttl again", "PUT", f"{tbl}/ttl", {"enabled": False, "attribute": "exp"}, expect=409)
+    step("dds stream missing field", "PUT", f"{tbl}/stream", {}, expect=400)
+    step("dds stream on", "PUT", f"{tbl}/stream", {"viewType": "NEW_IMAGE"}, expect=204)
+    active()
+    step("dds stream other view", "PUT", f"{tbl}/stream", {"viewType": "KEYS_ONLY"}, expect=400)
+    _, seen = step("dds with stream", "GET", tbl, expect=200)
+    steps.append(("dds stream facts", 200, [(seen or {}).get(k) for k in ("streamEnabled", "streamViewType")], True, 200))
+    step("dds stream off", "PUT", f"{tbl}/stream", {"viewType": None}, expect=204)
+    active()
+    step("dds protect no flag", "PUT", f"{tbl}/protection", {}, expect=400)
+    step("dds protect", "PUT", f"{tbl}/protection", {"enabled": True}, expect=204)
+    active()
+    step("dds delete protected", "DELETE", tbl, expect=409)
+    step("dds unprotect", "PUT", f"{tbl}/protection", {"enabled": False}, expect=204)
+    active()
+    run = lambda label, text, status, **more: step(f"dds sql {label}", "POST", "/dynamodb/partiql", {"statement": text, **more}, expect=status)
+    run("select", f"SELECT * FROM \"{dt}\" WHERE pk = 'k1'", 200)
+    _, first = run("page", f"SELECT pk FROM \"{dt}\"", 200, limit=2)
+    run("next page", f"SELECT pk FROM \"{dt}\"", 200, limit=2, nextToken=(first or {}).get("nextToken"))
+    run("insert", f"INSERT INTO \"{dt}\" VALUE {{'pk':'new','m':{{'x':1}}}}", 200)
+    run("insert duplicate", f"INSERT INTO \"{dt}\" VALUE {{'pk':'new'}}", 409)
+    run("update", f"UPDATE \"{dt}\" SET g='y' WHERE pk='new'", 200)
+    step("dds sql read back", "POST", "/dynamodb/partiql", {"statement": f"SELECT * FROM \"{dt}\" WHERE pk = 'new'"}, exact=True, expect=200)
+    run("delete", f"DELETE FROM \"{dt}\" WHERE pk='new'", 200)
+    run("delete without key", f"DELETE FROM \"{dt}\" WHERE g='x'", 400)
+    run("bad", "SELEC", 400)
+    run("empty", " ", 400)
+    run("no table", "SELECT * FROM \"parity_no_table\"", 404)
+    step("dds sql limit", "POST", "/dynamodb/partiql", {"statement": "x", "limit": 0}, expect=400)
+    for label, method, path, body in (("ttl", "GET", "/ttl", None), ("stream", "PUT", "/stream", {"viewType": None}), ("protect", "PUT", "/protection", {"enabled": True}), ("index", "POST", "/indexes", index)):
+        step(f"dds missing table {label}", method, f"/dynamodb/tables/parity_no_table{path}", body, expect=404)
+    step("dds drop", "DELETE", tbl, expect=204)
     return steps
 
 

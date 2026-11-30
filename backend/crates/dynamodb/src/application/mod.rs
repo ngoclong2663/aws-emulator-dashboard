@@ -13,6 +13,7 @@ mod list_tables;
 mod put_item;
 mod query_items;
 mod scan_items;
+mod table_settings;
 
 pub use query_items::QueryInput;
 

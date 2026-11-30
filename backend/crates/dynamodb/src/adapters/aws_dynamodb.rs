@@ -2,15 +2,18 @@ use std::collections::{BTreeMap, HashMap};
 
 use async_trait::async_trait;
 use aws_sdk_dynamodb::types::{
-    AttributeDefinition, AttributeValue, BillingMode, DeleteRequest, KeySchemaElement,
-    KeyType as SdkKeyType, ScalarAttributeType, Select, TableDescription, WriteRequest,
+    AttributeDefinition, AttributeValue, BillingMode, CreateGlobalSecondaryIndexAction,
+    DeleteGlobalSecondaryIndexAction, DeleteRequest, GlobalSecondaryIndexUpdate, KeySchemaElement,
+    KeyType as SdkKeyType, Projection, ProjectionType, ScalarAttributeType, Select,
+    StreamSpecification, StreamViewType, TableDescription, TimeToLiveSpecification, WriteRequest,
 };
 use aws_smithy_types::{Blob, base64, date_time::Format};
 use shared::aws::{AwsClients, aws_failure};
 
 use crate::{
     domain::{
-        AttrValue, IndexSummary, Item, ItemsPage, KeyAttribute, KeyType, QueryRequest, TableDetails,
+        AttrValue, IndexSummary, Item, ItemsPage, KeyAttribute, KeyType, NewIndex, QueryRequest,
+        StatementResult, StreamView, TableDetails, TimeToLive,
     },
     error::DynamoDbError,
     ports::out::TableStore,
@@ -414,5 +417,162 @@ impl TableStore for AwsTableStore {
             }
         }
         Ok(deleted)
+    }
+
+    /// One index at a time: the table is UPDATING until it is built.
+    async fn create_index(&self, table: &str, index: &NewIndex) -> Result<(), DynamoDbError> {
+        let mut request = self.db().await?.update_table().table_name(table);
+        let mut create = CreateGlobalSecondaryIndexAction::builder().index_name(&index.name);
+        for (key, role) in std::iter::once((&index.partition_key, SdkKeyType::Hash))
+            .chain(index.sort_key.as_ref().map(|k| (k, SdkKeyType::Range)))
+        {
+            request = request.attribute_definitions(
+                AttributeDefinition::builder()
+                    .attribute_name(&key.name)
+                    .attribute_type(scalar(key.kind))
+                    .build()
+                    .map_err(invalid)?,
+            );
+            create = create.key_schema(
+                KeySchemaElement::builder()
+                    .attribute_name(&key.name)
+                    .key_type(role)
+                    .build()
+                    .map_err(invalid)?,
+            );
+        }
+        let projection = if index.keys_only {
+            ProjectionType::KeysOnly
+        } else {
+            ProjectionType::All
+        };
+        let create = create
+            .projection(Projection::builder().projection_type(projection).build())
+            .build()
+            .map_err(invalid)?;
+        request
+            .global_secondary_index_updates(
+                GlobalSecondaryIndexUpdate::builder().create(create).build(),
+            )
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn delete_index(&self, table: &str, name: &str) -> Result<(), DynamoDbError> {
+        let delete = DeleteGlobalSecondaryIndexAction::builder()
+            .index_name(name)
+            .build()
+            .map_err(invalid)?;
+        self.db()
+            .await?
+            .update_table()
+            .table_name(table)
+            .global_secondary_index_updates(
+                GlobalSecondaryIndexUpdate::builder().delete(delete).build(),
+            )
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn ttl(&self, table: &str) -> Result<TimeToLive, DynamoDbError> {
+        let out = self
+            .db()
+            .await?
+            .describe_time_to_live()
+            .table_name(table)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        let ttl = out.time_to_live_description();
+        Ok(TimeToLive {
+            status: ttl
+                .and_then(|t| t.time_to_live_status())
+                .map_or("DISABLED", |s| s.as_str())
+                .to_owned(),
+            attribute: ttl.and_then(|t| t.attribute_name()).map(str::to_owned),
+        })
+    }
+
+    async fn set_ttl(
+        &self,
+        table: &str,
+        enabled: bool,
+        attribute: &str,
+    ) -> Result<(), DynamoDbError> {
+        let spec = TimeToLiveSpecification::builder()
+            .enabled(enabled)
+            .attribute_name(attribute)
+            .build()
+            .map_err(invalid)?;
+        self.db()
+            .await?
+            .update_time_to_live()
+            .table_name(table)
+            .time_to_live_specification(spec)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn set_stream(&self, table: &str, view: Option<StreamView>) -> Result<(), DynamoDbError> {
+        let view = view.map(|v| match v {
+            StreamView::KeysOnly => StreamViewType::KeysOnly,
+            StreamView::NewImage => StreamViewType::NewImage,
+            StreamView::OldImage => StreamViewType::OldImage,
+            StreamView::NewAndOldImages => StreamViewType::NewAndOldImages,
+        });
+        let spec = StreamSpecification::builder()
+            .stream_enabled(view.is_some())
+            .set_stream_view_type(view)
+            .build()
+            .map_err(invalid)?;
+        self.db()
+            .await?
+            .update_table()
+            .table_name(table)
+            .stream_specification(spec)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn set_protection(&self, table: &str, enabled: bool) -> Result<(), DynamoDbError> {
+        self.db()
+            .await?
+            .update_table()
+            .table_name(table)
+            .deletion_protection_enabled(enabled)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(())
+    }
+
+    async fn execute(
+        &self,
+        statement: &str,
+        limit: i32,
+        next_token: Option<String>,
+    ) -> Result<StatementResult, DynamoDbError> {
+        let out = self
+            .db()
+            .await?
+            .execute_statement()
+            .statement(statement)
+            .limit(limit)
+            .set_next_token(next_token)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok(StatementResult {
+            items: out.items().iter().map(item_from_sdk).collect(),
+            next_token: out.next_token().map(str::to_owned),
+        })
     }
 }
