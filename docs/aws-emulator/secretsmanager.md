@@ -23,8 +23,12 @@ Secrets Manager stores secrets (database passwords, API keys) as **versions**. E
 | `RotateSecret` | Without a Lambda: `InvalidRequestException` ("No Lambda rotation function ARN…"), as on AWS |
 | Delete with a recovery window | `DeletionDate` = now + window. Reads fail with `InvalidRequestException` ("marked for deletion"); `ListSecrets` hides it unless `--include-planned-deletion` |
 | `RestoreSecret` | Brings it back with the current value |
-| Force delete | `--force-delete-without-recovery` removes it at once. **Difference:** force-deleting a name that doesn't exist returns success instead of `ResourceNotFoundException` |
-| Missing secret | `ResourceNotFoundException` |
+| Force delete | `--force-delete-without-recovery` takes effect within about 0.5 s. Until then the secret is still described and listed as scheduled for deletion, and its name can't be reused (`InvalidRequestException`). Force-deleting a name that doesn't exist returns success, **as on AWS** ([documented](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_DeleteSecret.html)) |
+| Missing secret | `ResourceNotFoundException` (the same name DynamoDB uses for a missing table) |
+| Secret with no value, or no such stage | `GetSecretValue` → `ResourceNotFoundException` ("…secret value for staging label…") |
+| `DeletedDate` | When deletion was **requested**. Only the `DeleteSecret` answer has the date it ends |
+| Reusing the name of a secret scheduled for deletion | `InvalidRequestException` |
+| `RestoreSecret` on an active secret | Succeeds, changes nothing |
 | `LastAccessedDate` | Rounded to the day, like AWS |
 
 ## 3. Using it
@@ -40,9 +44,9 @@ Add `--endpoint-url https://127.0.0.1:9297` and set `AWS_CA_BUNDLE=~/.aws/emulat
 ## 4. Practical rules
 1. Seed the secrets your app reads at startup with a script after every emulator start: the emulator keeps everything in memory.
 2. Rotation needs a Lambda function. Test rotation logic against real AWS, or call your rotation code directly.
-3. Don't rely on the force-delete error for a missing secret.
+3. Force delete never reports a missing secret, here or on AWS. Call `DescribeSecret` first if you need to know.
 
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator)
 - [AWS Secrets Manager user guide](https://docs.aws.amazon.com/secretsmanager/latest/userguide/)
-- Our probe script (AWS CLI v2), 2026-11-27
+- Our probe scripts (AWS CLI v2), 2026-11-27 and 2026-11-30

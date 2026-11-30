@@ -45,7 +45,15 @@ JSON protocol (`X-Amz-Target: AmazonSSM.<Operation>`).
 | Versions and history | Overwrite → version 2. History returns both values |
 | Labels | `LabelParameterVersion` works; `name:label` resolves to that version |
 | By path | Recursive returns the whole tree. Non-recursive on `/probe` returned 0 (only direct children count) |
-| Tiers | Standard rejects 4,097 characters (*"maximum parameter value of 4096 characters"*); Advanced accepts 8,000 |
+| Tiers | Standard takes 4,096 and Advanced 8,192 **bytes** (UTF-8). The error says "characters", but 1,366 `€` signs (4,098 bytes) are rejected. Advanced can't go back to Standard |
+| Type | Fixed at creation: changing it → `HierarchyTypeMismatchException` |
+| Empty value | Accepted (the console rejects it) |
+| Overwrite with tags | `ValidationException`: tags only at creation, then `AddTagsToResource`. Leaving `Description` out keeps it |
+| Names | Spaces → `ValidationException`; names starting with `aws` → `AccessDeniedException` |
+| One-level `DescribeParameters` | Returns direct parameters only, **never folders**: a tree must be built from the full list |
+| Public parameters in lists | Not listed by `DescribeParameters`; `GetParameter` reads them |
+| Missing version or label | `ParameterVersionNotFound`. Error messages for `ParameterNotFound` are empty |
+| Invalid labels | Returned in `InvalidLabels` (starting with a digit, `aws` or `ssm`), not as an error |
 | Tags | Work |
 | Public parameters | `/aws/service/global-infrastructure/regions/us-east-1/longName` → `US East (N. Virginia)` |
 | Batch delete | Works; unknown names are listed in `InvalidParameters` |
@@ -68,9 +76,9 @@ const { Parameters } = await ssm.send(new GetParametersByPathCommand({ Path: "/m
 1. Name parameters by app and environment (`/app/env/...`) and read them by path.
 2. Remember `WithDecryption: true` for SecureString, or you get ciphertext.
 3. Overwrite needs `Overwrite: true`. Use labels to pin a known-good version.
-4. Standard values are at most 4 KB.
+4. Standard values are at most 4 KB, counted in bytes: accented or non-Latin text reaches it sooner.
 
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator)
 - [Parameter Store user guide](https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html)
-- Our probe script (JS SDK v3, emulator 1.0.635), 2026-11-27
+- Our probe scripts (JS SDK v3 and AWS CLI v2, emulator 1.0.635), 2026-11-27 and 2026-11-30

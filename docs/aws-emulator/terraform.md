@@ -51,7 +51,7 @@ Set `AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem` so the provider trusts the emula
 | Apply (16 resources: VPC, subnets, IGW, route table, security group, EC2 instance, S3, SQS, DynamoDB, SSM, IAM) | **All created** with provider 5.x |
 | Second `plan` | **No changes**: no drift |
 | `destroy` | All 16 destroyed |
-| The console after apply | Shows the S3 bucket, SQS queue, DynamoDB table and IAM role (trusted entity `ec2.amazonaws.com`). VPC, EC2 and SSM pages are epics 6–8 |
+| The console after apply | Shows the S3 bucket, SQS queue, DynamoDB table, SSM parameter and IAM role (trusted entity `ec2.amazonaws.com`). VPC and EC2 pages are epics 7 and 8 |
 | **Provider 6.x** | **`aws_s3_bucket` hangs at "Still creating…"**: v6 reads bucket tags through the S3 Control API at `000000000000.s3-control.us-east-1.amazonaws.com`. Even with an `s3control` endpoint, v6 puts the account ID in the host (`000000000000.127.0.0.1`), which can't resolve. The emulator docs list S3 Control as unreachable for this reason. Use 5.x, or keep S3 buckets out of v6 configurations |
 
 ## Tips

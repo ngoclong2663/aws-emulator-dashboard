@@ -13,7 +13,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 3 | [IAM Viewer](epic3_iam_viewer/epic3_iam_viewer.md) | In progress | Users, roles, policies and access keys, with how the emulator evaluates policies |
 | 4 | [Rust Backend](epic4_rust_backend/epic4_rust_backend.md) | M1 built | The `/api/v1` contract in Rust (Axum), at full parity with the Next.js handlers |
 | 5 | [SQS Explorer](epic5_sqs_explorer/epic5_sqs_explorer.md) | M1–M3 built | Queues with live counts, send and poll messages, dead-letter redrive |
-| 6 | [Parameter Store and Secrets Manager](epic6_parameter_store/epic6_parameter_store.md) | Approved | App configuration by path (SecureString, versions, labels, export as .env) and secrets (versions, stages, recovery and restore) |
+| 6 | [Parameter Store and Secrets Manager](epic6_parameter_store/epic6_parameter_store.md) | M1–M4 built | App configuration by path (SecureString, versions, labels, export as .env) and secrets (versions, stages, recovery and restore) |
 | 7 | [VPC Viewer](epic7_vpc_viewer/epic7_vpc_viewer.md) | Approved | See the network your IaC created: topology, subnet types, routes, security rules |
 | 8 | [EC2 Instances](epic8_ec2_instances/epic8_ec2_instances.md) | Approved | Instances, launch, key pairs, launch templates; shown inside the VPC topology (no VM runs) |
 
