@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { vpcKeys } from "@/features/vpc/query-keys";
 
 import { fetchLoadBalancer, fetchLoadBalancers, fetchTargetGroup, fetchTargetGroups } from "../api/elb-api";
 import { elbKeys } from "../query-keys";
@@ -30,3 +32,27 @@ export const useTargetGroup = (arn: string) =>
     queryFn: () => fetchTargetGroup(arn),
     refetchInterval: (query) => (query.state.data?.targets.some((t) => isSettling(t.state)) ? POLL_MS : false),
   });
+
+/** Load balancers also show on the VPC map, so both are refreshed. */
+export function useElbMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: elbKeys.all }), queryClient.invalidateQueries({ queryKey: vpcKeys.all })]),
+  });
+}
+
+/** After a delete, the page still shows the deleted thing: refetching it would only flash "doesn't exist". */
+export function useElbDelete(deleteFn: (arn: string) => Promise<void>, ownKey: (arn: string) => readonly unknown[]) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteFn,
+    onSuccess: (_result, arn) => {
+      const own = JSON.stringify(ownKey(arn));
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: elbKeys.all, predicate: (q) => JSON.stringify(q.queryKey) !== own }),
+        queryClient.invalidateQueries({ queryKey: vpcKeys.all }),
+      ]);
+    },
+  });
+}

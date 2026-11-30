@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
+import { ConsoleButton } from "@/components/console/ConsoleButton";
 import { SimpleTable } from "@/components/console/SimpleTable";
 import { StatusIndicator } from "@/components/console/StatusIndicator";
 import { formatDateTime } from "@/lib/format";
@@ -10,6 +13,7 @@ import { useLoadBalancers, useTargetGroups } from "../hooks/use-elb";
 import { balancerStatus, stateText } from "../lib/status";
 import type { TLoadBalancer, TTargetGroup } from "../types";
 import { BalancerLink, GroupLink, linkClass, ListPage } from "./parts";
+import { CreateTargetGroupDialog } from "./TargetGroupDialogs";
 
 const vpcLink = (id: string | null) =>
   id ? (
@@ -21,14 +25,15 @@ const vpcLink = (id: string | null) =>
   );
 
 export function LoadBalancersScreen() {
+  const router = useRouter();
   const query = useLoadBalancers();
   const rows = query.data?.loadBalancers ?? [];
   return (
-    <ListPage title="Load balancers" count={query.data ? rows.length : undefined} description="Created by your infrastructure code or the AWS CLI." query={query}>
+    <ListPage title="Load balancers" count={query.data ? rows.length : undefined} description="They receive requests and pass them to target groups." query={query} actions={<ConsoleButton variant="primary" onClick={() => router.push("/ec2/load-balancers/create")}>Create load balancer</ConsoleButton>}>
       <SimpleTable<TLoadBalancer>
         rows={rows}
         keyOf={(l) => l.arn}
-        empty="No load balancers. Create one with Terraform or the AWS CLI."
+        empty="No load balancers yet."
         columns={[
           { header: "Name", cell: (l) => <BalancerLink arn={l.arn} /> },
           { header: "State", cell: (l) => <StatusIndicator type={balancerStatus(l.state)}>{stateText(l.state)}</StatusIndicator> },
@@ -73,11 +78,13 @@ export function TargetGroupsTable({ groups, empty }: { groups: TTargetGroup[]; e
 }
 
 export function TargetGroupsScreen() {
+  const [creating, setCreating] = useState(false);
   const query = useTargetGroups();
   const groups = query.data?.targetGroups ?? [];
   return (
-    <ListPage title="Target groups" count={query.data ? groups.length : undefined} description="Where load balancers send requests." query={query}>
-      <TargetGroupsTable groups={groups} empty="No target groups. Create one with Terraform or the AWS CLI." />
+    <ListPage title="Target groups" count={query.data ? groups.length : undefined} description="Where load balancers send requests." query={query} actions={<ConsoleButton variant="primary" onClick={() => setCreating(true)}>Create target group</ConsoleButton>}>
+      <TargetGroupsTable groups={groups} empty="No target groups yet." />
+      {creating ? <CreateTargetGroupDialog onClose={() => setCreating(false)} /> : null}
     </ListPage>
   );
 }

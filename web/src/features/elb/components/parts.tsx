@@ -50,10 +50,10 @@ export function PairsPanel({ title, pairs, empty }: { title: string; pairs: TPai
 }
 
 type TQuery = { data: unknown; error: Error | null; isError: boolean; isFetching: boolean; refetch: () => unknown };
-type DetailPageProps = { section: string; sectionHref: string; noun: string; missingCode: string; arn: string; query: TQuery; children: ReactNode };
+type DetailPageProps = { section: string; sectionHref: string; noun: string; missingCode: string; arn: string; query: TQuery; actions?: ReactNode; children: ReactNode };
 
 /** Title, loading, missing and error states shared by the detail pages. */
-export function DetailPage({ section, sectionHref, noun, missingCode, arn, query, children }: DetailPageProps) {
+export function DetailPage({ section, sectionHref, noun, missingCode, arn, query, actions, children }: DetailPageProps) {
   const router = useRouter();
   const err = query.error;
   const name = nameOfArn(arn) || noun;
@@ -64,7 +64,10 @@ export function DetailPage({ section, sectionHref, noun, missingCode, arn, query
       <ConsoleBreadcrumbs items={[{ label: "EC2", href: "/ec2/instances" }, { label: section, href: sectionHref }, { label: name }]} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="min-w-0 text-2xl leading-8 font-bold break-all">{name}</h1>
-        <RefreshButton onClick={() => query.refetch()} spinning={query.isFetching} />
+        <div className="flex flex-wrap gap-2">
+          <RefreshButton onClick={() => query.refetch()} spinning={query.isFetching} />
+          {actions}
+        </div>
       </div>
       <ElbNotice />
       {missing ? (
@@ -86,9 +89,9 @@ export function DetailPage({ section, sectionHref, noun, missingCode, arn, query
   );
 }
 
-type ListPageProps = { title: string; count: number | undefined; description: string; query: TQuery; children: ReactNode };
+type ListPageProps = { title: string; count: number | undefined; description: string; query: TQuery; actions?: ReactNode; children: ReactNode };
 
-export function ListPage({ title, count, description, query, children }: ListPageProps) {
+export function ListPage({ title, count, description, query, actions, children }: ListPageProps) {
   const err = query.error;
   return (
     <PageContent>
@@ -99,7 +102,12 @@ export function ListPage({ title, count, description, query, children }: ListPag
         title={title}
         counter={count === undefined ? undefined : `(${count})`}
         description={description}
-        actions={<RefreshButton onClick={() => query.refetch()} spinning={query.isFetching} />}
+        actions={
+          <>
+            <RefreshButton onClick={() => query.refetch()} spinning={query.isFetching} />
+            {actions}
+          </>
+        }
       >
         {err instanceof ApiClientError && err.status === 503 ? (
           <EmulatorUnavailable message={err.message} onRetry={() => query.refetch()} isRetrying={query.isFetching} />

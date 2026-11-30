@@ -1,10 +1,12 @@
 import { Fragment } from "react";
 
+import { ConsoleButton } from "@/components/console/ConsoleButton";
 import { ConsoleContainer } from "@/components/console/ConsoleContainer";
 import { SimpleTable } from "@/components/console/SimpleTable";
 import { StatusIndicator } from "@/components/console/StatusIndicator";
 
 import { actionText, conditionText, share } from "../lib/rule-text";
+import { isEditable } from "../lib/status";
 import type { TAction, TListener, TRule } from "../types";
 import { GroupLink } from "./parts";
 
@@ -28,21 +30,37 @@ type ListenerPanelProps = {
   listener: TListener;
   /** Null: not known for this load balancer. */
   answers: boolean | null;
+  onEdit: () => void;
+  onDelete: () => void;
 };
 
 /** A listener with its rules, in the order they are tried. */
-export function ListenerPanel({ listener, answers }: ListenerPanelProps) {
+export function ListenerPanel({ listener, answers, onEdit, onDelete }: ListenerPanelProps) {
   const tls = [listener.sslPolicy ? `Policy ${listener.sslPolicy}` : null, listener.certificateArns.length ? `Certificate ${listener.certificateArns.join(", ")}` : null].filter(Boolean);
   return (
     <ConsoleContainer
       title={`Listener ${listener.protocol}:${listener.port}`}
       description={tls.length ? tls.join(" · ") : undefined}
       actions={
-        answers === null ? undefined : answers ? (
-          <StatusIndicator type="success">Answers requests</StatusIndicator>
-        ) : (
-          <StatusIndicator type="stopped">Can&apos;t be reached in the emulator</StatusIndicator>
-        )
+        <>
+          {answers === null ? null : answers ? (
+            <StatusIndicator type="success" className="mr-2">
+              Answers requests
+            </StatusIndicator>
+          ) : (
+            <StatusIndicator type="stopped" className="mr-2">
+              Can&apos;t be reached in the emulator
+            </StatusIndicator>
+          )}
+          {isEditable(listener) ? (
+            <ConsoleButton aria-label={`Edit listener ${listener.port}`} onClick={onEdit}>
+              Edit
+            </ConsoleButton>
+          ) : null}
+          <ConsoleButton aria-label={`Delete listener ${listener.port}`} onClick={onDelete}>
+            Delete
+          </ConsoleButton>
+        </>
       }
     >
       <SimpleTable<TRule>
