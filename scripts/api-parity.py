@@ -349,6 +349,94 @@ def scenario(base, sfx):
     before = call(base, "GET", f"/vpc/vpcs/{fixed}")
     step("vpc delete default refused", "POST", f"/vpc/vpcs/{fixed}/delete-next", exact=True, expect=409)
     steps.append(("vpc default untouched", 200 if call(base, "GET", f"/vpc/vpcs/{fixed}") == before else 0, None, True, 200))
+
+    # --- EC2, in a VPC of its own
+    _, catalog = step("ec2 images", "GET", "/ec2/images", exact=True, expect=200)
+    step("ec2 images search", "GET", "/ec2/images?search=AL2023", exact=True, expect=200)
+    step("ec2 images none", "GET", "/ec2/images?search=zzzz", exact=True, expect=200)
+    step("ec2 types", "GET", "/ec2/instance-types", exact=True, expect=200)
+    images = (catalog or {}).get("images", [])
+    ami = (catalog or {}).get("latest") or "ami-0"
+    arm = next((i["id"] for i in images if i["architecture"] == "arm64"), "ami-0")
+    key = f"parity key/{sfx}"
+    quoted = key.replace(" ", "%20").replace("/", "%2F")
+    step("ec2 key create", "POST", "/ec2/key-pairs", {"name": key}, expect=201)
+    step("ec2 key duplicate", "POST", "/ec2/key-pairs", {"name": key}, expect=409)
+    step("ec2 key ed25519", "POST", "/ec2/key-pairs", {"name": f"{key}-ed", "type": "ed25519"}, expect=201)
+    for label, name in (("empty", ""), ("non-ascii", "\u00e9")):
+        step(f"ec2 key {label}", "POST", "/ec2/key-pairs", {"name": name}, expect=400)
+    step("ec2 key list", "GET", "/ec2/key-pairs", expect=200)
+    _, net = step("ec2 vpc", "POST", "/vpc/vpcs", {"name": "parity-ec2", "cidr": "10.68.0.0/16"}, expect=201)
+    evpc = (net or {}).get("id", "vpc-0")
+    _, net = step("ec2 subnet", "POST", f"/vpc/vpcs/{evpc}/subnets", {"cidr": "10.68.1.0/24", "availabilityZone": "us-east-1a"}, expect=201)
+    esub = (net or {}).get("id", "subnet-0")
+    _, net = step("ec2 group", "POST", f"/vpc/vpcs/{evpc}/security-groups", {"name": "web", "description": "web"}, expect=201)
+    good = {"name": "web", "imageId": ami, "instanceType": "t3.micro", "subnetId": esub, "groupIds": [(net or {}).get("id", "sg-0")], "keyName": key, "publicIp": "on", "volumeSize": 12, "userData": "#!/bin/sh\necho \u00e9"}
+    for label, patch, status in (
+        ("unknown image", {"imageId": "ami-0123456789abcdef0"}, 400), ("bad image", {"imageId": "x"}, 400), ("unknown type", {"instanceType": "t9.nano"}, 400), ("bad type", {"instanceType": "t3"}, 400),
+        ("wrong architecture", {"instanceType": "t4g.small"}, 400), ("arm image on x86", {"imageId": arm}, 400), ("unknown subnet", {"subnetId": "subnet-0123456789abcdef0"}, 400), ("bad subnet", {"subnetId": ""}, 400),
+        ("small volume", {"volumeSize": 7}, 400), ("zero volume", {"volumeSize": 0}, 400), ("count 0", {"count": 0}, 400), ("count 21", {"count": 21}, 400), ("unknown key", {"keyName": "parity-none"}, 404),
+        ("unknown group", {"groupIds": ["sg-0123456789abcdef0"]}, 404), ("bad group", {"groupIds": ["x"]}, 400), ("large user data", {"userData": "\u00e9" * 8193}, 400)):
+        step(f"ec2 launch {label}", "POST", "/ec2/instances", {**good, **patch}, expect=status)
+    step("ec2 launch no body", "POST", "/ec2/instances", expect=400)
+    _, run = step("ec2 launch", "POST", "/ec2/instances", good, expect=201)
+    i1 = ((run or {}).get("ids") or ["i-0"])[0]
+    _, run = step("ec2 launch two", "POST", "/ec2/instances", {"imageId": ami, "instanceType": "t3.nano", "subnetId": esub, "publicIp": "off", "count": 2}, expect=201)
+    pair = (run or {}).get("ids") or ["i-0", "i-0"]
+
+    def settle(*wanted):
+        for _ in range(40):
+            states = {x["id"]: x["state"] for x in (call(base, "GET", "/ec2/instances")[1] or {}).get("instances", [])}
+            if all(states.get(i) in wanted for i in (i1, *pair)):
+                break
+            time.sleep(0.5)
+
+    settle("running")
+    one = f"/ec2/instances/{i1}"
+    _, seen = step("ec2 get", "GET", one, expect=200)
+    facts = {k: (seen or {}).get(k) for k in ("name", "state", "type", "keyName", "userData", "instanceStatus", "terminationProtection")}
+    steps.append(("ec2 facts", 200 if facts["userData"] == good["userData"] and (seen or {}).get("publicIp") and (seen or {}).get("volumes", [{}])[0].get("size") == 12 else 0, {**facts, "keyName": None}, True, 200))
+    _, other = step("ec2 get second", "GET", f"/ec2/instances/{pair[0]}", expect=200)
+    steps.append(("ec2 no public ip", 200 if (other or {}).get("publicIp") is None else 0, None, True, 200))
+    step("ec2 list", "GET", "/ec2/instances", expect=200)
+    step("ec2 console", "GET", f"{one}/console", expect=200)
+    actions = "/ec2/instances/actions"
+    step("ec2 type while running", "PATCH", f"{one}/type", {"instanceType": "t3.small"}, expect=409)
+    step("ec2 reboot", "POST", actions, {"action": "reboot", "ids": [i1]}, expect=200)
+    step("ec2 stop with a missing one", "POST", actions, {"action": "stop", "ids": [i1, "i-0123456789abcdef0"]}, expect=404)
+    step("ec2 action none", "POST", actions, {"action": "stop", "ids": []}, expect=400)
+    step("ec2 action bad id", "POST", actions, {"action": "stop", "ids": ["x"]}, expect=400)
+    step("ec2 action unknown", "POST", actions, {"action": "explode", "ids": [i1]}, expect=400)
+    step("ec2 stop", "POST", actions, {"action": "stop", "ids": [i1, *pair]}, expect=200)
+    settle("stopped")
+    _, seen = step("ec2 stopped", "GET", one, expect=200)
+    steps.append(("ec2 public ip released", 200 if (seen or {}).get("publicIp") is None else 0, None, True, 200))
+    step("ec2 reboot stopped", "POST", actions, {"action": "reboot", "ids": [i1]}, expect=409)
+    for label, name, status in (("unknown", "t9.nano", 400), ("bad", "x", 400), ("wrong architecture", "t4g.small", 400), ("ok", "t3.small", 204)):
+        step(f"ec2 change type {label}", "PATCH", f"{one}/type", {"instanceType": name}, expect=status)
+    step("ec2 start", "POST", actions, {"action": "start", "ids": [i1, *pair]}, expect=200)
+    settle("running")
+    step("ec2 changed", "GET", one, expect=200)
+    step("ec2 vpc with instances", "GET", f"/vpc/vpcs/{evpc}", expect=200)
+    step("ec2 vpc delete refused", "POST", f"/vpc/vpcs/{evpc}/delete-next", expect=409)
+    step("ec2 terminate", "POST", actions, {"action": "terminate", "ids": [i1, *pair]}, expect=200)
+    settle("terminated")
+    step("ec2 terminated", "GET", one, expect=200)
+    step("ec2 start terminated", "POST", actions, {"action": "start", "ids": [i1]}, expect=409)
+    for label, method, path in (("get", "GET", ""), ("console", "GET", "/console")):
+        step(f"ec2 missing {label}", method, f"/ec2/instances/i-0123456789abcdef0{path}", expect=404)
+        step(f"ec2 bad id {label}", method, f"/ec2/instances/x{path}", expect=400)
+    step("ec2 missing type", "PATCH", "/ec2/instances/i-0123456789abcdef0/type", {"instanceType": "t3.small"}, expect=404)
+    step("ec2 templates", "GET", "/ec2/launch-templates", expect=200)
+    for label, tid, status in (("missing", "lt-0123456789abcdef0", 404), ("bad", "x", 400)):
+        step(f"ec2 template {label}", "GET", f"/ec2/launch-templates/{tid}", expect=status)
+        step(f"ec2 template launch {label}", "POST", f"/ec2/launch-templates/{tid}/launch", {"version": 1}, expect=status)
+    step("ec2 template no version", "POST", "/ec2/launch-templates/lt-0/launch", {}, expect=400)
+    step("ec2 key delete", "DELETE", f"/ec2/key-pairs?name={quoted}", expect=204)
+    step("ec2 key delete again", "DELETE", f"/ec2/key-pairs?name={quoted}", expect=404)
+    step("ec2 key delete 2", "DELETE", f"/ec2/key-pairs?name={quoted}-ed", expect=204)
+    step("ec2 key delete no name", "DELETE", "/ec2/key-pairs", expect=400)
+    teardown("ec2", evpc)
     return steps
 
 

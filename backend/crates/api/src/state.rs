@@ -1,5 +1,6 @@
 use axum::extract::FromRef;
 use dynamodb::DynamoDbState;
+use ec2::Ec2State;
 use iam::IamState;
 use s3::S3State;
 use secrets::SecretsState;
@@ -18,6 +19,7 @@ pub struct AppState {
     pub ssm: SsmState,
     pub secrets: SecretsState,
     pub vpc: VpcState,
+    pub ec2: Ec2State,
 }
 
 impl FromRef<AppState> for S3State {
@@ -59,5 +61,11 @@ impl FromRef<AppState> for SecretsState {
 impl FromRef<AppState> for VpcState {
     fn from_ref(app: &AppState) -> Self {
         app.vpc.clone()
+    }
+}
+
+impl FromRef<AppState> for Ec2State {
+    fn from_ref(app: &AppState) -> Self {
+        app.ec2.clone()
     }
 }

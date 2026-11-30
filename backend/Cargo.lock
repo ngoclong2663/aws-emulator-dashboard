@@ -30,6 +30,7 @@ dependencies = [
  "anyhow",
  "axum",
  "dynamodb",
+ "ec2",
  "figment",
  "iam",
  "s3",
@@ -1146,6 +1147,24 @@ dependencies = [
  "axum",
  "futures-util",
  "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "validator",
+]
+
+[[package]]
+name = "ec2"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-ec2",
+ "aws-sdk-ssm",
+ "aws-smithy-types",
+ "axum",
  "serde",
  "serde_json",
  "shared",

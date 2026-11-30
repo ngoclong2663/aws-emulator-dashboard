@@ -86,7 +86,26 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
     case "MissingParameter":
       return new ApiError(400, "AWS_VALIDATION_ERROR", message);
-    // EC2 (VPC)
+    // EC2. A missing instance or template is "NotFound" in some calls and "Malformed" in others (measured).
+    case "InvalidInstanceID.NotFound":
+    case "InvalidInstanceID.Malformed":
+      return new ApiError(404, "INSTANCE_NOT_FOUND", "The instance does not exist");
+    case "InvalidLaunchTemplateId.NotFound":
+    case "InvalidLaunchTemplateId.Malformed":
+    case "InvalidLaunchTemplateId.VersionNotFound":
+      return new ApiError(404, "LAUNCH_TEMPLATE_NOT_FOUND", "The launch template, or this version of it, does not exist");
+    case "InvalidKeyPair.NotFound":
+      return new ApiError(404, "KEY_PAIR_NOT_FOUND", "The key pair does not exist");
+    case "InvalidKeyPair.Duplicate":
+      return new ApiError(409, "KEY_PAIR_ALREADY_EXISTS", "A key pair with this name already exists");
+    case "IncorrectInstanceState":
+      return new ApiError(409, "INCORRECT_INSTANCE_STATE", message);
+    case "OperationNotPermitted":
+      return new ApiError(409, "TERMINATION_PROTECTED", "An instance has termination protection. Turn it off first.");
+    case "InvalidInstanceAttributeValue":
+    case "InvalidParameter":
+      return new ApiError(400, "AWS_VALIDATION_ERROR", message);
+    // VPC
     case "InvalidVpcID.NotFound":
       return new ApiError(404, "VPC_NOT_FOUND", "The VPC does not exist");
     case "InvalidSubnet.Conflict":

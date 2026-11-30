@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam", "crates/sqs", "crates/ssm", "crates/secrets", "crates/vpc"]
+members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam", "crates/sqs", "crates/ssm", "crates/secrets", "crates/vpc", "crates/ec2"]
 
 [workspace.package]
 edition = "2024"
@@ -58,6 +58,7 @@ sqs = { path = "crates/sqs" }
 ssm = { path = "crates/ssm" }
 secrets = { path = "crates/secrets" }
 vpc = { path = "crates/vpc" }
+ec2 = { path = "crates/ec2" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.

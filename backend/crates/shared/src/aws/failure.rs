@@ -102,7 +102,33 @@ impl From<AwsFailure> for AppError {
             "UnmodifiableEntity" | "UnmodifiableEntityException" => {
                 AppError::conflict("IAM_UNMODIFIABLE", msg)
             }
-            // EC2 (VPC)
+            // EC2. A missing instance or template is "NotFound" in some calls and "Malformed" in
+            // others (measured).
+            "InvalidInstanceID.NotFound" | "InvalidInstanceID.Malformed" => {
+                AppError::not_found("INSTANCE_NOT_FOUND", "The instance does not exist")
+            }
+            "InvalidLaunchTemplateId.NotFound"
+            | "InvalidLaunchTemplateId.Malformed"
+            | "InvalidLaunchTemplateId.VersionNotFound" => AppError::not_found(
+                "LAUNCH_TEMPLATE_NOT_FOUND",
+                "The launch template, or this version of it, does not exist",
+            ),
+            "InvalidKeyPair.NotFound" => {
+                AppError::not_found("KEY_PAIR_NOT_FOUND", "The key pair does not exist")
+            }
+            "InvalidKeyPair.Duplicate" => AppError::conflict(
+                "KEY_PAIR_ALREADY_EXISTS",
+                "A key pair with this name already exists",
+            ),
+            "IncorrectInstanceState" => AppError::conflict("INCORRECT_INSTANCE_STATE", msg),
+            "OperationNotPermitted" => AppError::conflict(
+                "TERMINATION_PROTECTED",
+                "An instance has termination protection. Turn it off first.",
+            ),
+            "InvalidInstanceAttributeValue" | "InvalidParameter" => {
+                AppError::bad_request("AWS_VALIDATION_ERROR", msg)
+            }
+            // VPC
             "InvalidVpcID.NotFound" => {
                 AppError::not_found("VPC_NOT_FOUND", "The VPC does not exist")
             }
