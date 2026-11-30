@@ -56,6 +56,6 @@ Set `AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem` so the provider trusts the emula
 
 ## Tips
 - **Run Terraform where `127.0.0.1:9297` is the emulator.** The make targets run it in Docker on the emulator container's network; on Linux you can also run it on the host.
-- **State is local** (`infra/terraform-example/terraform.tfstate`, git-ignored). The emulator forgets everything when it stops, so after `make emulator-restart` delete the state file (or run `terraform apply` again) instead of trusting the old state.
+- **State is local** (`infra/terraform-example/terraform.tfstate`, git-ignored). The emulator forgets everything when it stops, so after a restart **delete the state file** and apply again. Applying over the old state fails while refreshing it (`InvalidGroupId.Malformed` for the security group, measured).
 - Only resources are emulated: an `aws_instance` reaches `running` with IPs, but no machine boots and `user_data` never runs. See [ec2.md](ec2.md).
 - To check what your real modules produce, point the same provider block at the emulator in a separate workspace, with `terraform workspace` or a separate backend.
