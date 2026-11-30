@@ -23,6 +23,17 @@ EC2 runs virtual machines (**instances**) from machine images (**AMIs**), with a
 | Console output | A **synthetic** Linux boot log (kernel, systemd, cloud-init lines). It isn't from a real boot |
 | **SSH / network** | **Nothing listens**: port 22 on the instance IP is closed |
 | **User data** | **Never runs**: the boot log doesn't show it, and there's no machine to run it |
+| **Launches AWS refuses** | **Accepted by the emulator:** an unknown AMI, a subnet that doesn't exist (the instance then has no VPC), a root volume smaller than the image, and a type of another architecture. The console checks these itself |
+| Launches the emulator refuses | Unknown type, key pair or security group; a group of another VPC; a count of 0 |
+| Actions on several instances | All or nothing: one unknown ID fails the whole call |
+| Starting a running instance, stopping a stopped one | Succeeds, changes nothing. Rebooting a stopped one, or acting on a terminated one → `IncorrectInstanceState` |
+| Changing the type | Stopped instances only. A type of another architecture is accepted, and the instance's architecture changes with it |
+| Termination protection | Enforced (`OperationNotPermitted`) |
+| Missing instance | `InvalidInstanceID.NotFound` in some calls, `.Malformed` in others, for the same well-formed ID |
+| Missing launch template | A deleted one → `InvalidLaunchTemplateId.NotFound`; an ID the emulator never issued → `.Malformed` |
+| Key pairs | RSA and ED25519, PEM and PPK. Deleting a missing one succeeds |
+| Launch templates, continued | Versions inherit from a source version; launching from a version, and overriding its settings, work |
+| Catalogue | 73 Amazon images (20 match `al2023`) and 1,437 instance types |
 | Terraform `aws_instance` | Created and stable (no drift) with provider 5.x |
 
 ## 3. Using it
@@ -35,9 +46,10 @@ aws ec2 describe-instances --query 'Reservations[].Instances[].[InstanceId,State
 ## 4. Practical rules
 1. Use the emulator to check **what** your code launches (type, AMI, subnet, security groups, tags, launch templates), not **whether it works** on the machine.
 2. Run your app's processes locally (Docker Compose) and point them at the emulator for S3, SQS, DynamoDB and the rest.
-3. Don't wait for user data or for SSM agents to report in: nothing boots.
+3. A launch that works here can still fail on AWS: check the image, subnet, volume size and architecture (the console's form does).
+4. Don't wait for user data or for SSM agents to report in: nothing boots.
 
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator)
 - [Amazon EC2 user guide](https://docs.aws.amazon.com/ec2/latest/userguide/)
-- Our probe scripts (JS SDK v3, Terraform), 2026-11-27
+- Our probe scripts (JS SDK v3, AWS CLI v2, Terraform), 2026-11-27 and 2026-11-30
