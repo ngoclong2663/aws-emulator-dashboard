@@ -60,7 +60,7 @@ So session stores, queues, rate limiters with Lua, leaderboards and pub/sub **ca
 ## 4. Terraform (measured)
 `aws_elasticache_subnet_group`, `_parameter_group`, `_replication_group` (also sharded, and with an AUTH token), `_cluster`, `_serverless_cache`, `_user` and `_user_group` apply and destroy. Each cache takes 30 s: the provider waits before it checks.
 
-Three problems:
+Adding replicas or shards and changing the node type happen in place, and the data of a group without cluster mode was still there after each. Four problems:
 1. **A replication group is replaced by every later apply, which deletes its data**, because the port it reports isn't the one that was asked for. Add this until it is fixed:
    ```hcl
    lifecycle { ignore_changes = [port] }
@@ -68,6 +68,7 @@ Three problems:
    With it, the plan says "No changes".
 2. `user_group_ids` on a new replication group fails (see above).
 3. Write access strings as AWS returns them (`on ~app:* -@all +@read +set`, with `-@all`), or each plan shows a change.
+4. With cluster mode, turning backups on later fails (`SnapshottingClusterId cannot be set…`): the provider sends a setting that cluster mode doesn't allow. Set `snapshot_retention_limit` when you create the group; it can be changed afterwards.
 
 AUTH tokens and user passwords are **written in Terraform's state**.
 
