@@ -17,15 +17,22 @@
 | Disabled rule | Delivers nothing |
 | Dead-letter queue of a target | Receives what can't be delivered |
 | Archive and replay | Work. Replayed events have `replay-name` |
+| Pattern operators that match correctly | Also `suffix`, `wildcard`, `anything-but`, `cidr`, `equals-ignore-case` and `$or` |
+| Refused as on AWS | Bad names, patterns, `rate` and `cron` expressions, a schedule on a custom bus, a target without its role, more than 5 targets on a rule, more than 10 events in a call, a `source` that starts with `aws.`, deleting the default bus, a bus with rules or a rule with targets |
+| Accepted without a word | A target that doesn't exist, and an event for a bus that doesn't exist (it gets an event ID and is lost) |
+| Metrics (`AWS/Events`) | `FailedInvocations` per rule. Matches are counted per bus, not per rule |
+| Archives | Make a rule of their own, `Events-Archive-<name>`, managed by AWS |
+| Connections | Keep their secret: the value is never returned |
 | Events from AWS services | S3 "Object Created" arrives. Others weren't tried |
 
 ## 3. Schedules and pipes
 | | |
 |---|---|
 | Rule with `rate(1 minute)` | Runs about every minute |
-| Scheduler `rate(1 minute)` and `at(…)` | Run |
+| Scheduler `rate(1 minute)` and `at(…)` | Run. Time zones and roles are validated, `ActionAfterCompletion: DELETE` deletes, and deleting a group deletes its schedules |
 | Pipe from SQS to Lambda | Delivers in about 1 s |
-| `cron(…)` expressions, flexible windows, enrichment in pipes | Not tried |
+| `cron(…)` | Accepted and validated. Whether it runs on time wasn't tried |
+| Flexible windows, enrichment in pipes | Not tried |
 
 Everything, schedules too, is lost when the emulator stops.
 
