@@ -26,9 +26,9 @@ export function RecentWidget({ className }: { className?: string }) {
         <ul className="gap-x-10 sm:columns-2">
           {recent.map((id) => (
             <li key={id} className="break-inside-avoid border-b border-rule">
-              <Link href={SERVICES[id].href} className="flex h-11 items-center gap-3 font-semibold text-foreground hover:text-link hover:underline">
+              <Link href={SERVICES[id].href} className="group flex h-11 items-center gap-3 font-semibold text-foreground">
                 <ServiceIcon service={SERVICES[id]} />
-                {SERVICES[id].name}
+                <span className="underline decoration-link-line underline-offset-4 group-hover:decoration-current">{SERVICES[id].name}</span>
               </Link>
             </li>
           ))}

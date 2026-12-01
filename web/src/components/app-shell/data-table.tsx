@@ -23,7 +23,7 @@ export function DataRow({ className, ...props }: ComponentProps<typeof TableRow>
   return (
     <TableRow
       className={cn(
-        "h-10 border-rule hover:bg-raised data-[state=selected]:bg-active data-[state=selected]:shadow-[inset_0_0_0_1px_var(--link)] [&>td]:px-3",
+        "h-10 border-rule hover:bg-raised data-[state=selected]:bg-active data-[state=selected]:shadow-[inset_0_0_0_1px_var(--info)] [&>td]:px-3",
         className,
       )}
       {...props}

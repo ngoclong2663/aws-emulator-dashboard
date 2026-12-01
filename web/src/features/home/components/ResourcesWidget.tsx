@@ -26,7 +26,7 @@ export function ResourcesWidget({ className }: { className?: string }) {
           {counts.map(({ service, label, href, count, failed }) => (
             <li key={href} className="flex h-11 break-inside-avoid items-center gap-3 border-b border-rule">
               <ServiceIcon service={SERVICES[service]} size="sm" />
-              <Link href={href} className="min-w-0 flex-1 truncate text-foreground hover:text-link hover:underline">
+              <Link href={href} className="min-w-0 flex-1 truncate text-link hover:text-link-hover">
                 {label}
               </Link>
               {hydrated && failed ? (

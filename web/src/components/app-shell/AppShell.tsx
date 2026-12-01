@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 /** The content area of a page outside any service, on the grey ground of the AWS console's home. */
 export function PlainFrame({ children }: { children: ReactNode }) {
   return (
-    <main className="min-w-0 flex-1 bg-raised">
+    <main className="min-w-0 flex-1 bg-ground">
       <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-5 px-4 py-5 md:px-10 md:py-8">{children}</div>
     </main>
   );

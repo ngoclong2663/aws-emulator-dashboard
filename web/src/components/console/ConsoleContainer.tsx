@@ -16,7 +16,7 @@ type ConsoleContainerProps = {
   bodyClassName?: string;
 };
 
-/** Cloudscape container: 16px radius, divider-coloured edge, header with counter and actions. */
+/** Cloudscape container: square corners, divider-coloured edge, header with counter and actions. */
 export function ConsoleContainer({
   title,
   counter,

@@ -12,7 +12,7 @@ export type TCrumb = { label: string; href?: string; onClick?: () => void; mono?
 export function ConsoleBreadcrumbs({ items }: { items: TCrumb[] }) {
   const { toggleSidebar, isMobile, open, openMobile } = useSidebar();
   return (
-    <div data-slot="page-bar" className="sticky top-(--shell-top) z-20 -mx-4 -mt-4 flex min-h-10 items-center gap-3 border-b border-rule bg-background px-4 py-1 md:-mx-10 md:-mt-5">
+    <div data-slot="page-bar" className="sticky top-(--shell-top) z-20 -mx-4 -mt-4 flex min-h-10 items-center gap-3 border-b border-rule bg-ground px-4 py-1 md:-mx-10 md:-mt-5">
       <button
         type="button"
         onClick={toggleSidebar}

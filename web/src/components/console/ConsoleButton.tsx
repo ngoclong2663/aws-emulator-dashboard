@@ -12,14 +12,14 @@ const VARIANTS = {
   // Every variant sets its own hover, open (aria-expanded) and dark-hover colours, so the
   // ghost base's `hover:text-foreground` / `hover:bg-muted` never leak through.
   primary:
-    "h-8 rounded-full border-2 border-primary bg-primary px-5 font-bold text-primary-foreground hover:border-link-hover hover:bg-link-hover hover:text-primary-foreground aria-expanded:border-link-hover aria-expanded:bg-link-hover aria-expanded:text-primary-foreground dark:hover:bg-link-hover",
+    "h-8 rounded-lg border border-button bg-button px-4 font-bold text-button-ink hover:border-button-hover hover:bg-button-hover hover:text-button-ink aria-expanded:border-button-hover aria-expanded:bg-button-hover aria-expanded:text-button-ink dark:hover:bg-button-hover",
   normal:
-    "h-8 rounded-full border-2 border-link bg-background px-5 font-bold text-link hover:border-link-hover hover:bg-active hover:text-link-hover aria-expanded:bg-active aria-expanded:text-link-hover dark:hover:bg-active",
-  link: "h-8 rounded-full border-2 border-transparent bg-transparent px-3 font-bold text-link hover:bg-active hover:text-link-hover aria-expanded:bg-active aria-expanded:text-link-hover dark:hover:bg-active",
-  icon: "size-8 rounded-full border-2 border-transparent bg-transparent p-0 text-interactive hover:bg-active hover:text-link-hover aria-expanded:bg-active aria-expanded:text-link-hover dark:hover:bg-active",
+    "h-8 rounded-lg border border-link bg-background px-4 font-bold text-link hover:bg-accent hover:text-link aria-expanded:bg-accent aria-expanded:text-link dark:hover:bg-accent",
+  link: "h-8 rounded-lg border border-transparent bg-transparent px-3 font-bold text-link hover:bg-accent hover:text-link aria-expanded:bg-accent aria-expanded:text-link dark:hover:bg-accent",
+  icon: "size-8 rounded-lg border border-transparent bg-transparent p-0 text-interactive hover:bg-accent hover:text-link aria-expanded:bg-accent aria-expanded:text-link dark:hover:bg-accent",
 } as const;
 
-/** Cloudscape-style button composed on the shadcn Button (pill, 2px border, bold label). */
+/** The AWS console's button, composed on the shadcn Button (black, 4px corners, bold label). */
 export function ConsoleButton({ variant = "normal", className, ...props }: ConsoleButtonProps) {
   return (
     <Button

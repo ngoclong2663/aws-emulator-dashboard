@@ -26,7 +26,7 @@ function NavSections({ service, pathname }: NavSectionsProps) {
                 href={link.href}
                 onClick={() => setOpenMobile(false)}
                 aria-current={active ? "page" : undefined}
-                className={cn("flex h-8 items-center hover:text-link hover:underline", active ? "font-bold text-link" : "text-interactive")}
+                className={cn("flex h-8 items-center hover:text-info hover:underline", active ? "font-bold text-info" : "text-interactive")}
               >
                 {link.label}
               </Link>
@@ -50,7 +50,7 @@ export function AppSidebar({ service }: { service: TService }) {
     <Sidebar collapsible="offcanvas" className="top-(--shell-top) h-[calc(100svh-var(--shell-top))] border-r border-sidebar-border">
       <SidebarHeader className="flex-row items-center justify-between border-b border-rule py-3 pr-4 pl-6">
         <h2 className="min-w-0 text-lg leading-6 font-bold">
-          <Link href={service.href} onClick={() => setOpenMobile(false)} className="text-foreground hover:text-link">
+          <Link href={service.href} onClick={() => setOpenMobile(false)} className="text-foreground hover:text-info">
             {service.title}
           </Link>
         </h2>

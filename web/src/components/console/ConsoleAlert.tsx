@@ -17,12 +17,12 @@ const STYLES = {
   error: { icon: CircleAlertIcon, box: "border-negative bg-pill-negative", ink: "text-negative" },
 } as const;
 
-/** Cloudscape alert: tinted box with a 2px coloured edge and a status icon. */
+/** Cloudscape alert: tinted box with a coloured edge and a status icon. */
 export function ConsoleAlert({ type = "info", title, children, action, className }: ConsoleAlertProps) {
   const style = STYLES[type];
   const Icon = style.icon;
   return (
-    <div role={type === "error" ? "alert" : "status"} className={cn("flex gap-3 rounded-xl border-2 px-4 py-3", style.box, className)}>
+    <div role={type === "error" ? "alert" : "status"} className={cn("flex gap-3 rounded-container border px-4 py-3", style.box, className)}>
       <Icon className={cn("mt-0.5 size-4 shrink-0", style.ink)} aria-hidden="true" />
       <div className="min-w-0 flex-1 text-foreground">
         {title ? <p className="font-bold">{title}</p> : null}

@@ -36,7 +36,7 @@ function NodeBox({ node, box, selected, dim, onSelect }: NodeBoxProps) {
       className={cn("group/node cursor-pointer outline-none transition-opacity", dim && "opacity-30")}
     >
       <title>{`${node.title}\n${node.id}\n${node.detail}`}</title>
-      <rect width={NODE.width} height={NODE.height} rx={8} strokeWidth={selected ? 2.5 : 1} className={cn(box, "group-focus-visible/node:stroke-link group-focus-visible/node:[stroke-width:3]")} />
+      <rect width={NODE.width} height={NODE.height} rx={8} strokeWidth={selected ? 2.5 : 1} className={cn(box, "group-focus-visible/node:stroke-info group-focus-visible/node:[stroke-width:3]")} />
       <text x={12} y={19} className="fill-foreground text-[13px] font-bold">
         {clip(node.title, 30)}
       </text>
@@ -56,7 +56,7 @@ function ChipLink({ chip, dim }: { chip: TChip; dim: boolean }) {
     <Link href={chip.href} aria-label={`${CHIP_NAME[chip.kind]} ${chip.title}, ${chip.state}`} className={cn("group/chip outline-none transition-opacity", dim && "opacity-30")}>
       <title>{`${CHIP_NAME[chip.kind]}\n${chip.title}\n${chip.state}`}</title>
       <g transform={`translate(${chip.x},${chip.y})`}>
-        <rect width={CHIP.width} height={CHIP.height} rx={6} className="fill-card stroke-border group-hover/chip:stroke-link group-focus-visible/chip:stroke-link group-focus-visible/chip:[stroke-width:2.5]" />
+        <rect width={CHIP.width} height={CHIP.height} rx={6} className="fill-card stroke-border group-hover/chip:stroke-info group-focus-visible/chip:stroke-info group-focus-visible/chip:[stroke-width:2.5]" />
         {chip.kind === "instance" ? (
           <circle cx={12} cy={11} r={4} className={mark} />
         ) : chip.kind === "cache" ? (
@@ -125,7 +125,7 @@ export function TopologyMap({ topology }: { topology: TTopology }) {
               fill="none"
               strokeWidth={lit?.has(e.key) ? 2.5 : 1.5}
               strokeDasharray={e.style === "solid" ? undefined : "5 4"}
-              className={cn("transition-opacity", e.style === "broken" ? "stroke-negative" : lit?.has(e.key) ? "stroke-link" : "stroke-control", lit && !lit.has(e.key) && "opacity-20")}
+              className={cn("transition-opacity", e.style === "broken" ? "stroke-negative" : lit?.has(e.key) ? "stroke-info" : "stroke-control", lit && !lit.has(e.key) && "opacity-20")}
             />
           ))}
           {layout.subnets.map((n) => box(n, KIND[n.kind].box))}

@@ -60,8 +60,8 @@ export function DeleteObjectsDialog({ bucket, target, onOpenChange, onDeleted }:
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel variant="ghost" className="rounded-full font-bold text-link">Cancel</AlertDialogCancel>
-          <AlertDialogAction className="rounded-full px-5 font-bold" disabled={mutation.isPending} onClick={onDelete}>
+          <AlertDialogCancel variant="ghost" className="font-bold text-link">Cancel</AlertDialogCancel>
+          <AlertDialogAction className="bg-button px-4 font-bold text-button-ink hover:bg-button-hover hover:text-button-ink" disabled={mutation.isPending} onClick={onDelete}>
             {mutation.isPending ? "Deleting…" : "Delete"}
           </AlertDialogAction>
         </AlertDialogFooter>
