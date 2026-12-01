@@ -1,5 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
+import { ConsoleButton } from "@/components/console/ConsoleButton";
 import { ListPage } from "@/components/console/ResourcePages";
 import { SimpleTable } from "@/components/console/SimpleTable";
 import { formatDateTime, pluralize } from "@/lib/format";
@@ -24,14 +27,20 @@ function toRows(instances: TInstance[], clusters: TCluster[]): TRow[] {
 }
 
 export function DatabasesScreen() {
+  const router = useRouter();
   const query = useDatabases();
   const rows = query.data ? toRows(query.data.instances, query.data.clusters) : [];
+  const create = (
+    <ConsoleButton variant="primary" onClick={() => router.push("/rds/databases/create")}>
+      Create database
+    </ConsoleButton>
+  );
   return (
-    <ListPage root={ROOT} title="Databases" count={query.data ? rows.length : undefined} description="Instances and clusters, created by your infrastructure code or the AWS CLI." notice={<RdsNotice />} query={query}>
+    <ListPage root={ROOT} title="Databases" count={query.data ? rows.length : undefined} description="Instances and clusters. Clusters are created by your infrastructure code or the AWS CLI." notice={<RdsNotice />} query={query} actions={create}>
       <SimpleTable<TRow>
         rows={rows}
         keyOf={(r) => r.key}
-        empty="No databases. Create one with Terraform or the AWS CLI."
+        empty="No databases."
         columns={[
           {
             header: "Identifier",

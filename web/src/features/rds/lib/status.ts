@@ -16,5 +16,5 @@ export const statusText = (status: string) => (status ? status[0].toUpperCase() 
 export const databaseHref = (id: string, cluster: boolean) => `/rds/databases/${cluster ? "cluster" : "instance"}/${encodeURIComponent(id)}`;
 export const parameterGroupHref = (name: string) => `/rds/parameter-groups/${encodeURIComponent(name)}`;
 
-/** Only PostgreSQL instances were tried with a client (measured). */
-export const hasPsql = (engine: string) => engine === "postgres";
+/** "shop-2026-12-01-0930", a name that is free unless it was used this minute. */
+export const snapshotName = (id: string) => `${id}-${new Date().toISOString().slice(0, 16).replace("T", "-").replace(":", "")}`;

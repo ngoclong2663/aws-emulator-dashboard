@@ -2,20 +2,31 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
+import { ConfirmDeleteDialog } from "@/components/console/ConfirmDeleteDialog";
 import { ConsoleContainer } from "@/components/console/ConsoleContainer";
 import { DetailPage, ListPage } from "@/components/console/ResourcePages";
-import { SimpleTable } from "@/components/console/SimpleTable";
+import { RowAction, SimpleTable } from "@/components/console/SimpleTable";
 import { TextFilter } from "@/components/console/TextFilter";
 import { useVpcs } from "@/features/vpc/hooks/use-vpc";
+import { errorMessage } from "@/lib/form-errors";
 import { formatDateTime, pluralize } from "@/lib/format";
 
-import { useDatabases, useParameterGroups, useParameters, useSnapshots, useSubnetGroups } from "../hooks/use-rds";
-import { parameterGroupHref } from "../lib/status";
+import { deleteSnapshotApi } from "../api/rds-api";
+import { useDatabases, useParameterGroups, useParameters, useRdsMutation, useSnapshots, useSubnetGroups } from "../hooks/use-rds";
+import { databaseHref, parameterGroupHref } from "../lib/status";
 import type { TParameter, TParameterGroup, TSnapshot, TSubnetGroup } from "../types";
 import { DatabaseLink, DatabaseStatus, linkClass, RdsNotice, ROOT } from "./parts";
+import { RestoreDialog } from "./SnapshotDialogs";
 
+/** Clusters' snapshots are read only, and automated ones go with their database. */
 export function SnapshotsScreen() {
+  const router = useRouter();
+  const [restoring, setRestoring] = useState<TSnapshot | null>(null);
+  const [deleting, setDeleting] = useState<TSnapshot | null>(null);
+  const del = useRdsMutation(deleteSnapshotApi);
   const query = useSnapshots();
   const databases = useDatabases();
   const rows = query.data?.snapshots ?? [];
@@ -35,7 +46,53 @@ export function SnapshotsScreen() {
           { header: "Engine", cell: (s) => `${s.engine} ${s.engineVersion}` },
           { header: "Storage", numeric: true, cell: (s) => (s.kind === "cluster" ? "-" : `${s.storage} GiB`) },
           { header: "Created", cell: (s) => <span className="num">{formatDateTime(s.createdAt) ?? "-"}</span> },
+          {
+            header: "Actions",
+            cell: (s) =>
+              s.kind === "instance" ? (
+                <span className="flex justify-end gap-3">
+                  <RowAction label={`Restore ${s.id}`} disabled={s.status !== "available" || databases.isPending} onClick={() => setRestoring(s)}>
+                    Restore
+                  </RowAction>
+                  {s.type === "manual" ? (
+                    <RowAction label={`Delete ${s.id}`} disabled={s.status !== "available"} onClick={() => setDeleting(s)}>
+                      Delete
+                    </RowAction>
+                  ) : null}
+                </span>
+              ) : null,
+          },
         ]}
+      />
+      {restoring ? (
+        <RestoreDialog
+          snapshot={restoring}
+          sourceExists={exists(restoring)}
+          onClose={() => setRestoring(null)}
+          onRestored={(id) => {
+            setRestoring(null);
+            router.push(databaseHref(id, false));
+          }}
+        />
+      ) : null}
+      <ConfirmDeleteDialog
+        key={deleting?.id ?? ""}
+        open={deleting !== null}
+        title="Delete snapshot"
+        description={<>Deletes {deleting?.id}. There is no undo. Databases restored from it stay.</>}
+        confirmText={deleting?.id ?? ""}
+        pending={del.isPending}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        onConfirm={async () => {
+          if (!deleting) return;
+          try {
+            await del.mutateAsync(deleting.id);
+            toast.success(`Deleted snapshot ${deleting.id}`);
+            setDeleting(null);
+          } catch (err) {
+            toast.error(errorMessage(err, "The snapshot could not be deleted"));
+          }
+        }}
       />
     </ListPage>
   );

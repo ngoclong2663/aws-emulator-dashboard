@@ -16,22 +16,21 @@ import { secretHref } from "@/features/secrets/components/CreateSecretDialog";
 import { formatBytesText, formatDateTime, pluralize } from "@/lib/format";
 
 import { useInstance, useLog } from "../hooks/use-rds";
-import { hasPsql, parameterGroupHref } from "../lib/status";
+import { connectCommand } from "../lib/connect";
+import { parameterGroupHref } from "../lib/status";
 import type { TInstanceDetails, TLogFile } from "../types";
+import { InstanceActions } from "./InstanceActions";
 import { DatabaseLink, DatabaseStatus, EventsPanel, linkClass, NetworkPanel, RdsNotice, ROOT } from "./parts";
 
 const onOff = (on: boolean) => (on ? "On" : "Off");
 
-/** The port is inside the emulator's container. Whatever address the emulator names, the container's own works. */
 function ConnectPanel({ db }: { db: TInstanceDetails }) {
   const health = useEmulatorHealth();
-  const emulator = health.data ? new URL(health.data.endpoint).port : "9297";
+  const command = connectCommand(db, health.data ? new URL(health.data.endpoint).port : "9297");
+  if (!command) return null;
   return (
     <ConsoleContainer title="Connect" description="The database's port is inside the emulator's container, so run this in a terminal. It asks for the master password.">
-      <CopyText
-        label="command"
-        value={`docker run --rm -it --network container:aws-emulator-${emulator} postgres:17 psql "host=127.0.0.1 port=${db.port} user=${db.username} dbname=${db.databaseName ?? "postgres"}"`}
-      />
+      <CopyText label="command" value={command} />
     </ConsoleContainer>
   );
 }
@@ -100,7 +99,7 @@ export function InstanceScreen({ id }: { id: string }) {
   const query = useInstance(id);
   const db = query.data;
   return (
-    <DetailPage root={ROOT} section="Databases" sectionHref="/rds/databases" name={id} noun="database" missingCode="DATABASE_NOT_FOUND" notice={<RdsNotice />} query={query}>
+    <DetailPage root={ROOT} section="Databases" sectionHref="/rds/databases" name={id} noun="database" missingCode="DATABASE_NOT_FOUND" notice={<RdsNotice />} query={query} actions={db ? <InstanceActions db={db} /> : null}>
       {db ? (
         <>
           {db.pending.length ? (
@@ -147,7 +146,7 @@ export function InstanceScreen({ id }: { id: string }) {
               ]}
             />
           </ConsoleContainer>
-          {hasPsql(db.engine) && db.port !== null && db.status === "available" ? <ConnectPanel db={db} /> : null}
+          <ConnectPanel db={db} />
           <Configuration db={db} />
           <NetworkPanel vpcId={db.vpcId} subnetGroup={db.subnetGroup} subnetIds={db.subnetIds} securityGroupIds={db.securityGroupIds} zone={db.availabilityZone} />
           <EventsPanel events={db.events} />
