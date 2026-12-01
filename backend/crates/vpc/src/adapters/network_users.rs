@@ -147,9 +147,42 @@ async fn gateway_attachments(aws: &Clients) -> R<Vec<NetworkUser>> {
         .collect())
 }
 
+/// Clusters and replication groups have interfaces, serverless caches don't. They name their
+/// subnets, not their VPC.
+async fn serverless_caches(aws: &Clients) -> R<Vec<NetworkUser>> {
+    let found = all!(aws.elasticache.describe_serverless_caches());
+    if found.is_empty() {
+        return Ok(vec![]);
+    }
+    let subnets = all!(aws.ec2.describe_subnets());
+    Ok(found
+        .iter()
+        .map(|c| {
+            let id = owned(c.serverless_cache_name());
+            let own = subnets
+                .iter()
+                .find(|s| c.subnet_ids().iter().any(|x| s.subnet_id() == Some(x)));
+            NetworkUser {
+                kind: BlockerKind::ServerlessCache,
+                description: format!("serverless cache {id}"),
+                id,
+                vpc_id: owned(own.and_then(|s| s.vpc_id())),
+                subnet_ids: c.subnet_ids().to_vec(),
+                group_ids: c.security_group_ids().to_vec(),
+                database: None,
+            }
+        })
+        .collect())
+}
+
 pub async fn network_users(aws: &Clients) -> R<Vec<NetworkUser>> {
-    let (a, b, c) = tokio::try_join!(databases(aws), mount_targets(aws), gateway_attachments(aws))?;
-    Ok([a, b, c].concat())
+    let (a, b, c, d) = tokio::try_join!(
+        databases(aws),
+        mount_targets(aws),
+        gateway_attachments(aws),
+        serverless_caches(aws)
+    )?;
+    Ok([a, b, c, d].concat())
 }
 
 pub async fn mount_target_groups(aws: &Clients, id: &str) -> R<Vec<String>> {

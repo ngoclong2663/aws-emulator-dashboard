@@ -41,7 +41,7 @@ export type TSecurityGroup = { id: string; name: string; description: string; is
 
 export type TNaclEntry = { direction: TDirection; ruleNumber: number; protocol: string; fromPort: number | null; toPort: number | null; cidr: string; action: string };
 export type TNetworkAcl = { id: string; name: string | null; isDefault: boolean; subnetIds: string[]; entries: TNaclEntry[] };
-export type TBlockerKind = "interface" | "load-balancer" | "database" | "mount-target" | "transit-gateway";
+export type TBlockerKind = "interface" | "load-balancer" | "database" | "mount-target" | "transit-gateway" | "serverless-cache";
 /** Something this page doesn't manage that still uses the VPC. Databases, for example, have no network interface in the emulator. */
 export type TBlocker = { id: string; kind: TBlockerKind; description: string; loadBalancerArn: string | null };
 export type TVpcLoadBalancer = { arn: string; name: string; type: string; scheme: string; state: string; subnetIds: string[] };

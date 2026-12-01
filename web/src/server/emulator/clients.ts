@@ -7,6 +7,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { EC2Client } from "@aws-sdk/client-ec2";
 import { ElasticLoadBalancingV2Client } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { EFSClient } from "@aws-sdk/client-efs";
+import { ElastiCacheClient } from "@aws-sdk/client-elasticache";
 import { IAMClient } from "@aws-sdk/client-iam";
 import { RDSClient } from "@aws-sdk/client-rds";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -34,6 +35,7 @@ type TClients = {
   elb: ElasticLoadBalancingV2Client;
   rds: RDSClient;
   efs: EFSClient;
+  elasticache: ElastiCacheClient;
   ca: Buffer;
 };
 
@@ -105,7 +107,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -123,6 +125,7 @@ export async function getClients(): Promise<TClients> {
     elb: new ElasticLoadBalancingV2Client(base),
     rds: new RDSClient(base),
     efs: new EFSClient(base),
+    elasticache: new ElastiCacheClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

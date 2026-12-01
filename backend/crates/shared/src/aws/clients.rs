@@ -27,6 +27,7 @@ pub struct Clients {
     pub elb: aws_sdk_elasticloadbalancingv2::Client,
     pub rds: aws_sdk_rds::Client,
     pub efs: aws_sdk_efs::Client,
+    pub elasticache: aws_sdk_elasticache::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -143,6 +144,7 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         elb: aws_sdk_elasticloadbalancingv2::Client::new(&config),
         rds: aws_sdk_rds::Client::new(&config),
         efs: aws_sdk_efs::Client::new(&config),
+        elasticache: aws_sdk_elasticache::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

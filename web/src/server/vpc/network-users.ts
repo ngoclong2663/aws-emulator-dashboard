@@ -1,7 +1,8 @@
 import "server-only";
 
-import { paginateDescribeTransitGatewayVpcAttachments } from "@aws-sdk/client-ec2";
+import { paginateDescribeSubnets, paginateDescribeTransitGatewayVpcAttachments } from "@aws-sdk/client-ec2";
 import { DescribeMountTargetSecurityGroupsCommand, paginateDescribeFileSystems, paginateDescribeMountTargets } from "@aws-sdk/client-efs";
+import { paginateDescribeServerlessCaches } from "@aws-sdk/client-elasticache";
 import { paginateDescribeDBClusters, paginateDescribeDBInstances, paginateDescribeDBSubnetGroups } from "@aws-sdk/client-rds";
 
 import type { TBlockerKind, TVpcDatabase } from "@/features/vpc/types";
@@ -87,9 +88,25 @@ async function gatewayAttachments(): Promise<TNetworkUser[]> {
     }));
 }
 
+/** Clusters and replication groups have interfaces, serverless caches don't. They name their subnets, not their VPC. */
+async function serverlessCaches(): Promise<TNetworkUser[]> {
+  const { ec2, elasticache } = await getClients();
+  const all = await collect(paginateDescribeServerlessCaches({ client: elasticache }, {}), (p) => p.ServerlessCaches);
+  if (all.length === 0) return [];
+  const subnets = await collect(paginateDescribeSubnets({ client: ec2 }, {}), (p) => p.Subnets);
+  return all.map((c) => ({
+    kind: "serverless-cache",
+    id: c.ServerlessCacheName ?? "",
+    description: `serverless cache ${c.ServerlessCacheName}`,
+    vpcId: subnets.find((s) => c.SubnetIds?.includes(s.SubnetId ?? ""))?.VpcId ?? "",
+    subnetIds: c.SubnetIds ?? [],
+    groupIds: c.SecurityGroupIds ?? [],
+  }));
+}
+
 /** In the emulator none of these has a network interface, so EC2 would delete the network under them (measured). */
 export async function networkUsers(): Promise<TNetworkUser[]> {
-  return (await Promise.all([databases(), mountTargets(), gatewayAttachments()])).flat();
+  return (await Promise.all([databases(), mountTargets(), gatewayAttachments(), serverlessCaches()])).flat();
 }
 
 const inUse = (what: string, users: TNetworkUser[]) =>

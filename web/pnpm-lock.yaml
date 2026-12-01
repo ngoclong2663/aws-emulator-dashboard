@@ -178,6 +178,9 @@ importers:
       '@aws-sdk/client-elastic-load-balancing-v2':
         specifier: ^3.1179.0
         version: 3.1179.0
+      '@aws-sdk/client-elasticache':
+        specifier: ^3.1180.0
+        version: 3.1180.0
       '@aws-sdk/client-iam':
         specifier: ^3.1178.0
         version: 3.1178.0
@@ -306,6 +309,10 @@ packages:
 
   '@aws-sdk/client-elastic-load-balancing-v2@3.1179.0':
     resolution: {integrity: sha512-cEVCngjOx3LArPb52LnTAxQQPyhTDS7AdrO7uKZjLBZKLl9EtRqSu7nFtMUnOCBhU3qhHhDwZVIBzKeXwbA7gw==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-elasticache@3.1180.0':
+    resolution: {integrity: sha512-pM1a3OvR9UhcoGoxOzNJBjufwvNuGBjscn/570vi0xdEZdtpNa7yt6j9SbSS5KZ1VMg6n2IUN4Pb3kDkEWALnQ==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-iam@3.1178.0':
@@ -3285,6 +3292,17 @@ snapshots:
       tslib: 2.9.1
 
   '@aws-sdk/client-elastic-load-balancing-v2@3.1179.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.99
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-elasticache@3.1180.0':
     dependencies:
       '@aws-sdk/core': 3.981.2
       '@aws-sdk/credential-provider-node': 3.972.99

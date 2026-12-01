@@ -1143,6 +1143,16 @@ def scenario(base, sfx):
     must("rdsw all gone", until(False))
     rds("DeleteDBParameterGroup", DBParameterGroupName=named)
     rds("DeleteDBSubnetGroup", DBSubnetGroupName=named)
+    ec = lambda action, **f: aws("elasticache", "POST", "/", {"Action": action, "Version": "2015-02-02", **f})
+    for engine in ("valkey", "redis", "memcached"):
+        s, _ = ec("CreateServerlessCache", ServerlessCacheName=named, Engine=engine, **{f"SubnetIds.SubnetId.{i + 1}": v for i, v in enumerate(nsub)}, **{"SecurityGroupIds.SecurityGroupId.1": nsg})
+        must(f"net serverless {engine} made", s == 200)
+        protects(f"serverless {engine}", "serverless-cache", True)
+        for _ in range(40):
+            if ec("DeleteServerlessCache", ServerlessCacheName=named)[0] == 200:
+                break
+            time.sleep(0.5)
+        must(f"net serverless {engine} gone", until(False))
     _, text = efs("POST", "/file-systems", {"CreationToken": named})
     fsid = (re.search(r'"FileSystemId":\s*"([^"]+)"', text) or [None, ""])[1]
     for _ in range(40):

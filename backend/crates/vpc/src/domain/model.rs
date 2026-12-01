@@ -195,6 +195,7 @@ pub enum BlockerKind {
     Database,
     MountTarget,
     TransitGateway,
+    ServerlessCache,
 }
 
 /// Something the console doesn't manage here that still uses the VPC. Databases, for example, have
