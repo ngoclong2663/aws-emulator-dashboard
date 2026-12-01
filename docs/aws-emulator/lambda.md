@@ -1,0 +1,79 @@
+# Lambda in AWS Emulator
+
+> Tested against **AWS Emulator 1.0.635** (2026-12-01) in Docker on macOS, in separate emulators, with the AWS CLI v2 and Terraform (provider 5.x). 123 language checks also ran on real Node 22 and Python 3.12, to know what is right. **1.0.961**, the newest LTS that day: see §6. Everything here is **measured** by our own probes, unless it says otherwise.
+
+## 1. In short
+**Your code really runs, in Node.js and Python, and triggers work. But the interpreters are the emulator's own, and functions can't reach databases or the internet.**
+
+| Your function | Use the emulator? |
+|---|---|
+| Calls AWS services (S3, DynamoDB, SQS, SNS, SSM, Secrets Manager) in Node.js or Python | **Yes** |
+| Is started by SQS, DynamoDB streams, S3, SNS, EventBridge, an HTTP API or a URL | **Yes** |
+| Connects to PostgreSQL, MySQL or Redis | **No** |
+| Calls an API on the internet, or a container on your machine | **No** |
+| Uses packages with native code (numpy, pydantic, cryptography, Prisma's engine) | **No** |
+| Is written in Java, .NET, Ruby, Go or Rust | **No**: `InvalidRuntimeException` at the first call |
+
+- **Fidelity (1.0.635):** 2,688 of 3,112 checks pass (**86%**).
+- No Docker and no setting are needed: the image holds neither Node nor Python.
+
+## 2. Running code
+| | |
+|---|---|
+| Runtimes | `nodejs20.x`, `nodejs22.x`, `python3.12` and `python3.13` ran. Others can be created but not called |
+| Environment variables, handler, context, request ID | Work |
+| Errors and stack traces, `FunctionError` | As on AWS |
+| Timeout | Enforced (`Sandbox.Timedout`) |
+| AWS SDK | Included, for both. It finds the emulator by itself: no endpoint to set |
+| Logs | In `/aws/lambda/<name>`, with `START`, `END` and `REPORT` |
+| Layers, versions, aliases, dry run, reserved concurrency 0 | Work |
+| Payload over 6 MB | Refused (413) |
+| **State between calls** | **None on 1.0.635**: global variables and `/tmp` start again each time, so caching a connection or a secret isn't tested |
+| Container images | Not tested: needs an image in the emulator's ECR |
+
+## 3. The interpreters
+| | Same answer as the real one | Missing or wrong |
+|---|---|---|
+| Node.js | 51 of 69 checks | `node:module`, `http2`, `tty`, `util/types`, `console`; RSA, EC and scrypt; `Intl` time zones; `AbortSignal.timeout`; web streams; `AsyncLocalStorage`; WebAssembly; child processes |
+| Python | 47 of 54 checks | Threads, sockets, XML (`expat`), `bz2`, multiprocessing, listing `/tmp` |
+
+**Wrong without an error (Node.js):** `new URL("../b", base)` keeps the `..`, `AsyncLocalStorage` gives `null` after an `await`, and error texts differ ("cannot read property 'x' of null").
+
+| Packages | Work | Don't |
+|---|---|---|
+| Node.js (bundled with esbuild, CommonJS) | zod, lodash, dayjs, uuid, bcryptjs, middy, Hono, the AWS SDK and `lib-dynamodb` | Express, axios, jsonwebtoken, Powertools, `pg`, `ioredis` |
+| Python | boto3, Powertools, PyJWT, PyYAML, Jinja2, dateutil | requests, pydantic, FastAPI, Flask, SQLAlchemy, numpy, cryptography, `pg8000`, `redis` |
+
+- **Bundle Node.js functions** as CommonJS. A package of 9,800 files failed with "Cannot find module 'index'"; 5,000 files worked. An ESM bundle that uses `createRequire` fails, because `node:module` is missing.
+
+## 4. Network
+A function reaches the emulator's own AWS services, and function URLs. Nothing else:
+- The internet: "addresses no service this emulator serves".
+- Node.js: every TCP connection fails (`ENOSYS`), also to the emulator's own RDS and ElastiCache.
+- Python: a raw socket does connect to the emulator's RDS and ElastiCache, but the drivers we tried don't load.
+
+## 5. Triggers (all delivered, about 1 s)
+| | |
+|---|---|
+| SQS | Also removes the message, and a message that fails goes to the dead-letter queue after `maxReceiveCount` |
+| DynamoDB streams, S3 notifications, SNS | Work. Permissions are checked: without `add-permission`, EventBridge doesn't call the function |
+| Asynchronous calls | Failures go to the destination and to the dead-letter queue |
+| Function URL, HTTP API | Real addresses, `https://127.0.0.1:<random port>/…`. **The port is inside the container**: your machine can't reach it |
+| EventBridge, Scheduler, Pipes, Step Functions | See [eventbridge.md](eventbridge.md) |
+
+### Memory
+Each function's code stays in the emulator's memory. One 34 MB package took it to 575 MB, and about 30 functions to 958 MB. **An emulator limited to 600 MB was killed by it, which loses everything.** The normal limit is 2 GB: watch it with large packages.
+
+### Terraform
+Function, alias, URL, event source mapping, permission and log group apply, show no drift, and destroy. A function takes 5 s, an SQS queue 25 s.
+
+## 6. 1.0.961
+- Variables and `/tmp` are kept between calls, as on AWS.
+- Node.js 53 of 69, Python 49 of 54 (threads work). Express, `pg`, `ioredis` and axios still fail.
+- A function URL without authentication also needs the `lambda:InvokeFunction` permission, or answers 403.
+
+## Sources
+- Our probes, 2026-12-01
+- [What is AWS Emulator](https://docs.aws.amazon.com/emulator/latest/userguide/what-is-service.html): nothing about Lambda
+- [An issue of October 2026](https://github.com/aws/aws-emulator/blob/main/issues/things-that-do-not-work/20261022T213144Z-lambda-invoke-refuses-every-real-invocation-with-notimplemented.md) says that calling a function isn't implemented. **It no longer holds** on either version we tested
+- [AWS Emulator releases](https://github.com/aws/aws-emulator/releases) (fidelity scores)
