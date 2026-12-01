@@ -4,6 +4,7 @@ import { CircleAlertIcon, CircleCheckIcon, GlobeIcon, LoaderCircleIcon, MoonIcon
 import { useTheme } from "next-themes";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 import { useEmulatorHealth } from "../hooks/use-emulator-health";
 
@@ -11,7 +12,8 @@ import { useEmulatorHealth } from "../hooks/use-emulator-health";
 export function EmulatorTopNavItems() {
   const { data, isPending } = useEmulatorHealth();
   const { resolvedTheme, setTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
+  // Only the browser knows the theme: until it has matched the server's page, the button is the light one.
+  const isDark = useHydrated() && resolvedTheme === "dark";
   const connected = data?.status === "connected";
 
   const statusText = isPending ? "Checking" : connected ? "Emulator connected" : data?.status === "auth_error" ? "Auth error" : "Emulator not running";
