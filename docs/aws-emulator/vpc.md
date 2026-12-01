@@ -36,8 +36,8 @@ VPC is part of the **EC2 API** (query protocol, XML): `CreateVpc`, `CreateSubnet
 | Deleted gateway | Its routes stay as `blackhole` |
 | Detaching an internet gateway | Succeeds even while a NAT gateway with a public IP uses the VPC: check the order yourself |
 | Security groups | Duplicate group or rule, unknown peer group and bad ports are rejected. Groups that reference each other can't be deleted (`DependencyViolation`): revoke the rules first. `default` → `CannotDelete` |
-| **No network interface, so nothing keeps the network** (measured, once active) | RDS, Aurora, DocumentDB, Neptune, EFS, transit gateway attachments, OpenSearch, Redshift, EKS, MSK, MQ, MemoryDB, DAX, FSx, API Gateway VPC links. **The emulator deletes the subnet under them; AWS refuses.** The console refuses for the first six, and warns about the others: no API lists them by VPC (Cloud Control only knows what it created itself) |
-| Protected, as on AWS | Lambda, ElastiCache clusters (**not serverless caches**: see [elasticache.md](elasticache.md)), ECS tasks, Route 53 Resolver endpoints |
+| **No network interface, so nothing keeps the network** (measured, once active) | RDS, Aurora, DocumentDB, Neptune, EFS, transit gateway attachments, ElastiCache serverless caches, OpenSearch, Redshift, EKS, MSK, MQ, MemoryDB, DAX, FSx, API Gateway VPC links. **The emulator deletes the subnet under them; AWS refuses.** The console refuses for the first seven, and warns about the others: no API lists them by VPC (Cloud Control only knows what it created itself) |
+| Protected, as on AWS | Lambda, ElastiCache clusters and replication groups, ECS tasks, Route 53 Resolver endpoints |
 | Load balancers, standalone network interfaces | They keep the subnet and VPC from being deleted. The console refuses before deleting anything, and lists them |
 | Instances | Keep their subnet and VPC from being deleted. Terminated ones drop out of `vpc-id` filters |
 | Missing resources | One code per type: `InvalidVpcID.NotFound`, `InvalidRouteTableID.NotFound`, `InvalidGroup.NotFound`… |

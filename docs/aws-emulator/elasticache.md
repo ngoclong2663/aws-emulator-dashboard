@@ -27,7 +27,7 @@ The query protocol with XML responses, like RDS. Identifiers are kept in lower c
 | Reboot | The data is kept. AWS loses it |
 | Snapshots | Of groups and of Redis or Valkey nodes. **Restoring gives a new cache with the data** |
 | Delete | With or without a final snapshot. A primary can't be deleted alone. Deletes release the network |
-| Users and user groups | Enforced on connections: keys, commands and passwords. **A group with user groups can't be created** (`UserGroupNotFound`): create it, then add them with a modify |
+| Users and user groups | Enforced on connections: keys, commands and passwords. **A group with user groups can't be created** (`UserGroupNotFound`): create it, then add them with a modify. **Deleting a cache leaves it in its user group**, which then can't be deleted: detach the group first, or create a cache with the same name and detach it |
 | Parameters, events, tags | Work. `CONFIG SET` is refused, as on AWS |
 | TLS and AUTH | Work, with the emulator's own certificate (`~/.aws/emulator/<port>/ca.pem`). Both tokens are accepted while one is rotated |
 | Cluster mode | `CLUSTER SLOTS` and `NODES`, `MOVED` and `CROSSSLOT` are correct, and `redis-cli -c` follows them |
@@ -50,9 +50,9 @@ So session stores, queues, rate limiters with Lua, leaderboards and pub/sub **ca
 | Area | Result (measured) |
 |---|---|
 | Endpoints | `127.0.x.y` and a random port, **inside the emulator's container**. The port you ask for is ignored |
-| **Security groups are enforced** | A group must allow the **logical port, 6379**, or connections are reset. The source doesn't matter: any range or group opens it. A cache without a subnet group has no security group, and is open |
+| **Security groups are enforced** | An inbound TCP rule must allow **the port asked for at creation** (6379 by default), or connections are reset. The API doesn't return that port: the endpoint's is another one. The source doesn't matter: any range or group opens it, IPv6 too. Serverless caches need 6379 for both endpoints. A cache without a subnet group has no security group, and is open |
 | Clusters and replication groups | Leave network interfaces, so their VPC, subnets and groups can't be deleted, as on AWS |
-| **Serverless caches** | **Leave nothing: the emulator deletes their security group, subnets and VPC under them**, for all three engines. AWS refuses. A serverless cache lists its subnets, so it can be protected |
+| **Serverless caches** | **Leave nothing: the emulator deletes their security group, subnets and VPC under them**, for all three engines. AWS refuses. **The console refuses too**, in both APIs: a serverless cache lists its subnets and security groups |
 | `EMULATOR_LISTENER_PORT_RANGE` | Caches take their ports from it, with the address `127.0.0.1`. **When it is used up there is no error:** the cache gets an AWS-like name that nothing answers |
 
 **Never connect to an endpoint that ends in `.amazonaws.com`**: it isn't the emulator.
@@ -87,8 +87,9 @@ docker run --rm -it --network container:aws-emulator-9297 redis:7-alpine redis-c
 1. Use it to check **infrastructure code**: subnet, parameter and security groups, users, replicas, snapshots.
 2. Use a **real Valkey or Redis container** for your app and its tests.
 3. Put `ignore_changes = [port]` on every replication group.
-4. A refused connection is usually a security group without 6379.
-5. Test failover on AWS: the endpoint behaves differently.
+4. A refused connection is usually a security group without 6379. The cache's page in the console says so.
+5. Remove user groups from a cache before deleting it.
+6. Test failover on AWS: the endpoint behaves differently.
 
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator) (fidelity scores, `issues/`)

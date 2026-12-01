@@ -6,6 +6,7 @@ You can apply Terraform to the emulator, then look at the result in the Emulator
 - a VPC, 2 public + 2 private subnets, an internet gateway, a route table and associations, and a security group;
 - an EC2 instance (AMI from the public SSM parameter), behind a load balancer (target group, listener and one rule);
 - a PostgreSQL database in the private subnets, with a managed password;
+- a Valkey replication group with two nodes, whose security group lets the web servers in;
 - an S3 bucket, an SQS queue, a DynamoDB table, an SSM parameter and an IAM role.
 
 ```bash
@@ -54,6 +55,7 @@ provider "aws" {
     dynamodb = var.emulator
     elbv2    = var.emulator
     rds      = var.emulator
+    elasticache = var.emulator
     # add every service your configuration uses
   }
 }
@@ -65,10 +67,11 @@ Set `AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem` so the provider trusts the emula
 
 | Check | Result |
 |---|---|
-| Apply (24 resources: VPC, subnets, IGW, route table, security groups, EC2 instance, load balancer, RDS, S3, SQS, DynamoDB, SSM, IAM) | **All created** with provider 5.x. The load balancer takes 1 minute and the database 80 s: the provider waits before it checks |
+| Apply (27 resources: VPC, subnets, IGW, route table, security groups, EC2 instance, load balancer, RDS, ElastiCache, S3, SQS, DynamoDB, SSM, IAM) | **All created** with provider 5.x. The load balancer takes 1 minute, the database 80 s and the cache 30 s: the provider waits before it checks |
 | Second `plan` | **No changes**: no drift |
-| `destroy` | All 24 destroyed |
-| The console after apply | Shows everything: the S3 bucket, SQS queue, DynamoDB table, SSM parameter and IAM role (trusted entity `ec2.amazonaws.com`). The VPC page draws the network with the instance, the load balancer and the database inside their subnets, and the EC2 and RDS pages show them |
+| `destroy` | All 27 destroyed |
+| The console after apply | Shows everything: the S3 bucket, SQS queue, DynamoDB table, SSM parameter and IAM role (trusted entity `ec2.amazonaws.com`). The VPC page draws the network with the instance, the load balancer, the database and the cache inside their subnets, and the EC2, RDS and ElastiCache pages show them |
+| `aws_elasticache_replication_group` | Needs `lifecycle { ignore_changes = [port] }`: without it, **every apply replaces the cache and its data is lost**. See [elasticache.md](elasticache.md) |
 | **Provider 6.x** | **`aws_s3_bucket` hangs at "Still creating…"**: v6 reads bucket tags through the S3 Control API at `000000000000.s3-control.us-east-1.amazonaws.com`. Even with an `s3control` endpoint, v6 puts the account ID in the host (`000000000000.127.0.0.1`), which can't resolve. The emulator docs list S3 Control as unreachable for this reason. Use 5.x, or keep S3 buckets out of v6 configurations |
 
 ## Tips
