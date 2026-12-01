@@ -6,6 +6,7 @@ use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
 use ec2::{Ec2State, Ec2UseCases, adapters::AwsComputeStore};
 use elb::{ElbState, ElbUseCases, adapters::AwsBalancerStore};
 use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
+use rds::{RdsState, RdsUseCases, adapters::AwsDatabaseStore};
 use s3::{S3State, S3UseCases, adapters::AwsS3Store};
 use secrets::{SecretsState, SecretsUseCases, adapters::AwsSecretStore};
 use shared::aws::AwsClients;
@@ -26,6 +27,7 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let parameter_store = Arc::new(AwsParameterStore::new(aws.clone()));
     let compute_store = Arc::new(AwsComputeStore::new(aws.clone()));
     let balancer_store = Arc::new(AwsBalancerStore::new(aws.clone()));
+    let database_store = Arc::new(AwsDatabaseStore::new(aws.clone()));
     let network_store = Arc::new(AwsNetworkStore::new(aws.clone()));
     let secret_store = Arc::new(AwsSecretStore::new(aws.clone()));
 
@@ -56,6 +58,9 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         elb: ElbState {
             use_cases: ElbUseCases::new(balancer_store),
+        },
+        rds: RdsState {
+            use_cases: RdsUseCases::new(database_store),
         },
         aws,
     }

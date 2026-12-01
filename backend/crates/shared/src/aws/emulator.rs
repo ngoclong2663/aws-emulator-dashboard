@@ -148,6 +148,13 @@ pub fn iso_from_millis(millis: i64) -> String {
     aws_smithy_types_iso(Duration::from_millis(millis.max(0) as u64))
 }
 
+/// Nanoseconds since the Unix epoch. Rounded to milliseconds like the JavaScript SDK does, and not
+/// truncated: the emulator sends microseconds.
+pub fn iso_from_nanos(nanos: i128) -> String {
+    let rounded = (nanos + 500_000).div_euclid(1_000_000);
+    iso_from_millis(i64::try_from(rounded).unwrap_or(i64::MAX))
+}
+
 /// Current time as RFC 3339 with milliseconds.
 pub fn now_iso() -> String {
     let now = std::time::SystemTime::now()
@@ -175,4 +182,18 @@ fn aws_smithy_types_iso(since_epoch: Duration) -> String {
     let mo = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if mo <= 2 { y + 1 } else { y };
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}.{millis:03}Z")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounds_to_the_nearest_millisecond() {
+        let at = |nanos: i128| iso_from_nanos(10_000_000_000 + nanos);
+        assert_eq!(at(884_680_000), "1970-01-01T00:00:10.885Z");
+        assert_eq!(at(913_053_000), "1970-01-01T00:00:10.913Z");
+        assert_eq!(at(999_900_000), "1970-01-01T00:00:11.000Z");
+        assert_eq!(at(0), "1970-01-01T00:00:10.000Z");
+    }
 }

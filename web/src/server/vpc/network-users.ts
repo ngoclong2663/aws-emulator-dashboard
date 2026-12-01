@@ -4,14 +4,14 @@ import { paginateDescribeTransitGatewayVpcAttachments } from "@aws-sdk/client-ec
 import { DescribeMountTargetSecurityGroupsCommand, paginateDescribeFileSystems, paginateDescribeMountTargets } from "@aws-sdk/client-efs";
 import { paginateDescribeDBClusters, paginateDescribeDBInstances, paginateDescribeDBSubnetGroups } from "@aws-sdk/client-rds";
 
-import type { TBlockerKind } from "@/features/vpc/types";
+import type { TBlockerKind, TVpcDatabase } from "@/features/vpc/types";
 import { getClients } from "@/server/emulator/clients";
 import { ApiError } from "@/server/http/api-error";
 
 import { collect } from "./shared";
 
 /** Something that lives in subnets without a network interface to show for it. */
-export type TNetworkUser = { kind: TBlockerKind; id: string; description: string; vpcId: string; subnetIds: string[]; groupIds: string[] };
+export type TNetworkUser = { kind: TBlockerKind; id: string; description: string; vpcId: string; subnetIds: string[]; groupIds: string[]; database?: TVpcDatabase };
 
 /** RDS and Aurora, and also DocumentDB and Neptune: the RDS API lists them all (measured). Cluster members are covered by their cluster. */
 async function databases(): Promise<TNetworkUser[]> {
@@ -25,6 +25,13 @@ async function databases(): Promise<TNetworkUser[]> {
     const group = groups.find((g) => g.DBSubnetGroupName === name);
     return { vpcId: group?.VpcId ?? "", subnetIds: (group?.Subnets ?? []).map((s) => s.SubnetIdentifier ?? "") };
   };
+  const toDatabase = (cluster: boolean, id = "", engine = "", status = "", group?: string): TVpcDatabase => ({
+    id,
+    cluster,
+    engine,
+    status,
+    subnetIds: networkOf(group).subnetIds.sort(),
+  });
   const groupIds = (list: { VpcSecurityGroupId?: string }[] | undefined) => (list ?? []).map((g) => g.VpcSecurityGroupId ?? "");
   return [
     ...instances
@@ -35,6 +42,7 @@ async function databases(): Promise<TNetworkUser[]> {
         description: `database ${i.DBInstanceIdentifier}`,
         ...networkOf(i.DBSubnetGroup?.DBSubnetGroupName),
         groupIds: groupIds(i.VpcSecurityGroups),
+        database: toDatabase(false, i.DBInstanceIdentifier, i.Engine, i.DBInstanceStatus, i.DBSubnetGroup?.DBSubnetGroupName),
       })),
     ...clusters.map((c) => ({
       kind: "database" as const,
@@ -42,6 +50,7 @@ async function databases(): Promise<TNetworkUser[]> {
       description: `database cluster ${c.DBClusterIdentifier}`,
       ...networkOf(c.DBSubnetGroup),
       groupIds: groupIds(c.VpcSecurityGroups),
+      database: toDatabase(true, c.DBClusterIdentifier, c.Engine, c.Status, c.DBSubnetGroup),
     })),
   ];
 }

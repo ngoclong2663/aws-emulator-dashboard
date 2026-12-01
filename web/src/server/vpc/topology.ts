@@ -231,6 +231,7 @@ export async function getTopology(id: string): Promise<TTopology> {
         .map((i) => ({ id: i.InstanceId ?? "", name: nameOf(i.Tags), state: i.State?.Name ?? "", subnetId: i.SubnetId ?? null })),
     ),
     loadBalancers: loadBalancers.map(({ arn, name, type, scheme, state, zones }) => ({ arn, name, type, scheme, state, subnetIds: zones.map((z) => z.subnetId) })),
+    databases: byId(users.filter((u) => u.vpcId === id).flatMap((u) => (u.database ? [u.database] : []))),
     blockers: byId([
       ...interfaces.filter(isBlocker).map((n): TBlocker => {
         const description = n.Description ?? "";

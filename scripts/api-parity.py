@@ -863,6 +863,15 @@ def scenario(base, sfx):
         must(f"elbw {label} deleted", status == 200 and (out or {}).get("done"))
         step(f"elbw {label} gone", "GET", f"/vpc/vpcs/{target}", expect=404)
 
+    # --- RDS: what the emulator holds, compared exactly.
+    _, seen = step("rds list", "GET", "/rds/databases", exact=True, expect=200)
+    for x in (seen or {}).get("instances", [])[:5]:
+        step(f"rds user instance {x['id']}", "GET", f"/rds/instances/{x['id']}", exact=True, expect=200)
+    for x in (seen or {}).get("clusters", [])[:5]:
+        step(f"rds user cluster {x['id']}", "GET", f"/rds/clusters/{x['id']}", exact=True, expect=200)
+    step("rds list snapshots", "GET", "/rds/snapshots", exact=True, expect=200)
+    step("rds list subnet groups", "GET", "/rds/subnet-groups", exact=True, expect=200)
+
     # --- What uses a network without a network interface: the emulator would delete the network under it.
     _, made = step("net vpc", "POST", "/vpc/vpcs", {"name": f"parity-net-{sfx}", "cidr": "10.71.0.0/16"}, expect=201)
     nv = (made or {}).get("id", "vpc-0")
@@ -918,6 +927,75 @@ def scenario(base, sfx):
         protects(engine, "database", True)
         rds("DeleteDBCluster", DBClusterIdentifier=named, SkipFinalSnapshot="true")
         must(f"net {engine} gone", until(False))
+    # RDS, read only: the same database seen by both APIs, without what differs by nature.
+    def facts_of(value):
+        text = json.dumps(value, sort_keys=True).replace(sfx, "X")
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"(vpc|subnet|sg|db|cluster)-[0-9a-zA-Z]{17,}", r"\1-ID", text)
+        text = re.sub(r"secret:rds![^\"]*", "secret:ID", text)
+        return re.sub(r'"(port|size)": \d+', r'"\1": 0', text)
+
+    def same(label, path):
+        _, got = step(f"rds {label}", "GET", path, expect=200)
+        steps.append((f"rds {label} values", 200, facts_of(got), True, 200))
+        return got or {}
+
+    managed = {k: v for k, v in login.items() if k != "MasterUserPassword"} | {"ManageMasterUserPassword": "true"}
+    s, _ = rds("CreateDBInstance", DBInstanceIdentifier=named, Engine="postgres", EngineVersion="17", DBInstanceClass="db.t3.micro", AllocatedStorage="20", DBName="app", BackupRetentionPeriod="2", MultiAZ="true", **{"Tags.Tag.1.Key": "b", "Tags.Tag.1.Value": "2", "Tags.Tag.2.Key": "a", "Tags.Tag.2.Value": "1"}, **managed)
+    must("rds instance made", s == 200)
+    s, _ = rds("CreateDBCluster", DBClusterIdentifier=f"{named}-c", Engine="aurora-postgresql", DatabaseName="app", EnableHttpEndpoint="true", **managed)
+    must("rds cluster made", s == 200)
+    for member in ("b", "a"):
+        rds("CreateDBInstance", DBInstanceIdentifier=f"{named}-{member}", DBClusterIdentifier=f"{named}-c", Engine="aurora-postgresql", DBInstanceClass="db.r6g.large")
+    state = lambda id_: (call(base, "GET", f"/rds/instances/{id_}")[1] or {}).get("status")
+    for id_ in (named, f"{named}-a", f"{named}-b"):
+        next((True for _ in range(60) if state(id_) == "available" or time.sleep(0.5)), False)
+    rds("CreateDBParameterGroup", DBParameterGroupName=named, DBParameterGroupFamily="postgres17", Description="parity")
+    rds("ModifyDBInstance", DBInstanceIdentifier=named, DBInstanceClass="db.t3.small", AllocatedStorage="30", MasterUserPassword=uuid.uuid4().hex, ManageMasterUserPassword="false", ApplyImmediately="false")
+    rds("CreateDBSnapshot", DBInstanceIdentifier=named, DBSnapshotIdentifier=f"{named}-s")
+    rds("CreateDBClusterSnapshot", DBClusterIdentifier=f"{named}-c", DBClusterSnapshotIdentifier=f"{named}-cs")
+    time.sleep(3)
+    got = same("instance", f"/rds/instances/{named}")
+    must("rds pending", {"key": "Class", "value": "db.t3.small"} in got.get("pending", []) and {"key": "Storage (GiB)", "value": "30"} in got.get("pending", []))
+    must("rds tags sorted", [x["key"] for x in got.get("tags", [])] == ["a", "b"])
+    must("rds never shows a password", "assword" not in json.dumps({k: v for k, v in got.items() if k not in ("pending", "events")}))
+    must("rds network", got.get("vpcId") == nv and got.get("subnetIds") == sorted(nsub) and got.get("securityGroupIds") == [nsg])
+    member = same("member", f"/rds/instances/{named}-a")
+    must("rds member of", member.get("clusterId") == f"{named}-c")
+    cluster = same("cluster", f"/rds/clusters/{named}-c")
+    must("rds cluster members", [m["id"] for m in cluster.get("members", [])] == [f"{named}-a", f"{named}-b"] and sum(m["writer"] for m in cluster.get("members", [])) == 1)
+    must("rds cluster network", cluster.get("vpcId") == nv and cluster.get("subnetIds") == sorted(nsub))
+    listed = same("databases of vpc", f"/rds/databases?vpc={nv}")
+    must("rds listed", [i["id"] for i in listed.get("instances", [])] == [named, f"{named}-a", f"{named}-b"] and [c["id"] for c in listed.get("clusters", [])] == [f"{named}-c"])
+    step("rds databases", "GET", "/rds/databases", expect=200)
+    log = (got.get("logs") or [{"name": "none"}])[0]["name"]
+    _, text = step("rds log", "GET", f"/rds/instances/{named}/log?file={urllib.parse.quote(log, safe='')}", expect=200)
+    must("rds log has text", (text or {}).get("text"))
+    _, snaps = step("rds snapshots", "GET", "/rds/snapshots", expect=200)
+    steps.append(("rds snapshots values", 200, facts_of(sorted((x for x in (snaps or {}).get("snapshots", []) if sfx in x["id"] and x["type"] == "manual"), key=lambda x: x["id"])), True, 200))
+    _, groups_ = step("rds subnet groups", "GET", "/rds/subnet-groups", expect=200)
+    steps.append(("rds subnet group values", 200, facts_of([g for g in (groups_ or {}).get("subnetGroups", []) if g["name"] == named]), True, 200))
+    _, groups_ = step("rds parameter groups", "GET", "/rds/parameter-groups", expect=200)
+    steps.append(("rds parameter group values", 200, facts_of([g for g in (groups_ or {}).get("parameterGroups", []) if g["name"] == named or g["name"].startswith("default.")]), True, 200))
+    step("rds parameters", "GET", f"/rds/parameter-groups/{named}", exact=True, expect=200)
+    step("rds default parameters", "GET", "/rds/parameter-groups/default.postgres17", exact=True, expect=200)
+    topology = call(base, "GET", f"/vpc/vpcs/{nv}")[1] or {}
+    steps.append(("rds in the vpc", 200, facts_of(topology.get("databases")), True, 200))
+    must("rds in the vpc, members left out", [d["id"] for d in topology.get("databases", [])] == [named, f"{named}-c"])
+    for label, path, code in (("instance", "/rds/instances/parity-none", 404), ("cluster", "/rds/clusters/parity-none", 404), ("log", f"/rds/instances/{named}/log?file=none", 404), ("log of none", "/rds/instances/parity-none/log?file=x", 404), ("log without file", f"/rds/instances/{named}/log", 400), ("log empty file", f"/rds/instances/{named}/log?file=", 400), ("parameters", "/rds/parameter-groups/parity-none", 404), ("bad instance", "/rds/instances/1x", 400), ("bad cluster", "/rds/clusters/a_b", 400), ("long id", f"/rds/instances/{'a' * 64}", 400), ("bad group", "/rds/parameter-groups/a_b", 400), ("bad vpc", "/rds/databases?vpc=x", 400), ("empty vpc", "/rds/databases?vpc=", 400)):
+        step(f"rds missing {label}", "GET", path, expect=code)
+    step("rds other vpc", "GET", "/rds/databases?vpc=vpc-0123456789abcdef0", exact=True, expect=200)
+    for id_ in (named, f"{named}-a", f"{named}-b"):
+        rds("DeleteDBInstance", DBInstanceIdentifier=id_, SkipFinalSnapshot="true", DeleteAutomatedBackups="true")
+    for _ in range(60):
+        if rds("DescribeDBInstances", DBInstanceIdentifier=f"{named}-b")[0] != 200 and rds("DescribeDBInstances", DBInstanceIdentifier=f"{named}-a")[0] != 200:
+            break
+        time.sleep(0.5)
+    rds("DeleteDBCluster", DBClusterIdentifier=f"{named}-c", SkipFinalSnapshot="true")
+    rds("DeleteDBSnapshot", DBSnapshotIdentifier=f"{named}-s")
+    rds("DeleteDBClusterSnapshot", DBClusterSnapshotIdentifier=f"{named}-cs")
+    must("rds all gone", until(False))
+    rds("DeleteDBParameterGroup", DBParameterGroupName=named)
     rds("DeleteDBSubnetGroup", DBSubnetGroupName=named)
     _, text = efs("POST", "/file-systems", {"CreationToken": named})
     fsid = (re.search(r'"FileSystemId":\s*"([^"]+)"', text) or [None, ""])[1]

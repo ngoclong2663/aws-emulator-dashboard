@@ -29,3 +29,4 @@ secrets = { workspace = true }
 vpc = { workspace = true }
 ec2 = { workspace = true }
 elb = { workspace = true }
+rds = { workspace = true }

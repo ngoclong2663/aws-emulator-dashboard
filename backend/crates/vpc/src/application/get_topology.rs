@@ -1,6 +1,6 @@
 use super::{VpcUseCases, check_id};
 use crate::{
-    domain::{BlockerKind, NetworkUser, Subnet, Topology, rules},
+    domain::{BlockerKind, Subnet, Topology, rules},
     error::VpcError,
 };
 
@@ -73,8 +73,10 @@ impl VpcUseCases {
                 b.kind = BlockerKind::LoadBalancer;
             }
         }
-        let here = users.iter().filter(|u| u.vpc_id == id);
-        blockers.extend(here.map(NetworkUser::as_blocker));
+        let here: Vec<_> = users.iter().filter(|u| u.vpc_id == id).collect();
+        blockers.extend(here.iter().map(|u| u.as_blocker()));
+        let mut databases: Vec<_> = here.iter().filter_map(|u| u.database.clone()).collect();
+        databases.sort_by(|a, b| a.id.cmp(&b.id));
         blockers.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(Topology {
             vpc,
@@ -87,6 +89,7 @@ impl VpcUseCases {
             network_acls,
             instances,
             load_balancers,
+            databases,
             blockers,
         })
     }

@@ -45,6 +45,8 @@ export type TBlockerKind = "interface" | "load-balancer" | "database" | "mount-t
 /** Something this page doesn't manage that still uses the VPC. Databases, for example, have no network interface in the emulator. */
 export type TBlocker = { id: string; kind: TBlockerKind; description: string; loadBalancerArn: string | null };
 export type TVpcLoadBalancer = { arn: string; name: string; type: string; scheme: string; state: string; subnetIds: string[] };
+/** `subnetIds`: those of its subnet group. It can be in any of them. */
+export type TVpcDatabase = { id: string; cluster: boolean; engine: string; status: string; subnetIds: string[] };
 export type TVpcInstance = { id: string; name: string | null; state: string; subnetId: string | null };
 
 export type TTopology = {
@@ -59,6 +61,7 @@ export type TTopology = {
   /** Not terminated. They block deleting the VPC. */
   instances: TVpcInstance[];
   loadBalancers: TVpcLoadBalancer[];
+  databases: TVpcDatabase[];
   /** They also block deleting the VPC. */
   blockers: TBlocker[];
 };

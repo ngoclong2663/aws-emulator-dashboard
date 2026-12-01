@@ -173,6 +173,16 @@ impl From<AwsFailure> for AppError {
                 AppError::not_found("LISTENER_NOT_FOUND", "The listener does not exist")
             }
             "RuleNotFound" => AppError::not_found("RULE_NOT_FOUND", "The rule does not exist"),
+            "DBInstanceNotFound" | "DBClusterNotFoundFault" => {
+                AppError::not_found("DATABASE_NOT_FOUND", "The database does not exist")
+            }
+            "DBLogFileNotFoundFault" => {
+                AppError::not_found("LOG_FILE_NOT_FOUND", "The database has no such log file")
+            }
+            "DBParameterGroupNotFound" => AppError::not_found(
+                "PARAMETER_GROUP_NOT_FOUND",
+                "The parameter group does not exist",
+            ),
             "ParameterNotFound" => {
                 AppError::not_found("PARAMETER_NOT_FOUND", "The parameter does not exist")
             }

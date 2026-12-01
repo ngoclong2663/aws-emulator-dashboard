@@ -3,7 +3,7 @@ use aws_sdk_rds::types::{DbSubnetGroup, VpcSecurityGroupMembership};
 use shared::aws::{Clients, aws_failure};
 
 use crate::{
-    domain::{BlockerKind, NetworkUser},
+    domain::{BlockerKind, Database, NetworkUser},
     error::VpcError,
 };
 
@@ -24,6 +24,12 @@ macro_rules! all {
 
 fn owned(value: Option<&str>) -> String {
     value.unwrap_or_default().to_owned()
+}
+
+fn sorted(ids: &[String]) -> Vec<String> {
+    let mut ids = ids.to_vec();
+    ids.sort();
+    ids
 }
 
 fn network_of(groups: &[DbSubnetGroup], name: Option<&str>) -> (String, Vec<String>) {
@@ -57,6 +63,13 @@ async fn databases(aws: &Clients) -> R<Vec<NetworkUser>> {
             let id = owned(i.db_instance_identifier());
             let name = i.db_subnet_group().and_then(|g| g.db_subnet_group_name());
             let (vpc_id, subnet_ids) = network_of(&groups, name);
+            let database = Some(Database {
+                id: id.clone(),
+                cluster: false,
+                engine: owned(i.engine()),
+                status: owned(i.db_instance_status()),
+                subnet_ids: sorted(&subnet_ids),
+            });
             NetworkUser {
                 kind: BlockerKind::Database,
                 description: format!("database {id}"),
@@ -64,11 +77,19 @@ async fn databases(aws: &Clients) -> R<Vec<NetworkUser>> {
                 vpc_id,
                 subnet_ids,
                 group_ids: group_ids(i.vpc_security_groups()),
+                database,
             }
         });
     let clustered = clusters.iter().map(|c| {
         let id = owned(c.db_cluster_identifier());
         let (vpc_id, subnet_ids) = network_of(&groups, c.db_subnet_group());
+        let database = Some(Database {
+            id: id.clone(),
+            cluster: true,
+            engine: owned(c.engine()),
+            status: owned(c.status()),
+            subnet_ids: sorted(&subnet_ids),
+        });
         NetworkUser {
             kind: BlockerKind::Database,
             description: format!("database cluster {id}"),
@@ -76,6 +97,7 @@ async fn databases(aws: &Clients) -> R<Vec<NetworkUser>> {
             vpc_id,
             subnet_ids,
             group_ids: group_ids(c.vpc_security_groups()),
+            database,
         }
     });
     Ok(single.chain(clustered).collect())
@@ -93,6 +115,7 @@ async fn mount_targets(aws: &Clients) -> R<Vec<NetworkUser>> {
             vpc_id: owned(m.vpc_id()),
             subnet_ids: vec![m.subnet_id().to_owned()],
             group_ids: vec![],
+            database: None,
         }));
     }
     Ok(found)
@@ -118,6 +141,7 @@ async fn gateway_attachments(aws: &Clients) -> R<Vec<NetworkUser>> {
                 vpc_id: owned(a.vpc_id()),
                 subnet_ids: a.subnet_ids().to_vec(),
                 group_ids: vec![],
+                database: None,
             }
         })
         .collect())

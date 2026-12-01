@@ -65,6 +65,7 @@ secrets = { path = "crates/secrets" }
 vpc = { path = "crates/vpc" }
 ec2 = { path = "crates/ec2" }
 elb = { path = "crates/elb" }
+rds = { path = "crates/rds" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.

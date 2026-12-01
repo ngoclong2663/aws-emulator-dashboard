@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use aws_sdk_elasticloadbalancingv2::{Client, primitives::DateTime, types as aws};
-use shared::aws::{AwsClients, aws_failure, iso_from_millis};
+use shared::aws::{AwsClients, aws_failure, iso_from_nanos};
 
 use crate::{
     domain::{
@@ -68,14 +68,8 @@ fn text(value: Option<&str>) -> Option<String> {
     value.filter(|v| !v.is_empty()).map(str::to_owned)
 }
 
-/// The emulator sends microseconds. Rounded, like the JavaScript SDK does, and not truncated.
-fn millis(date: &DateTime) -> i64 {
-    let rounded = (date.as_nanos() + 500_000).div_euclid(1_000_000);
-    i64::try_from(rounded).unwrap_or(i64::MAX)
-}
-
 fn iso(date: Option<&DateTime>) -> Option<String> {
-    date.map(|d| iso_from_millis(millis(d)))
+    date.map(|d| iso_from_nanos(d.as_nanos()))
 }
 
 fn pair(key: Option<&str>, value: Option<&str>) -> Pair {
@@ -786,19 +780,5 @@ fn to_action(network: bool, a: &NewAction, stickiness: Option<(bool, Option<i32>
                 .forward_config(config)
                 .build()
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rounds_to_the_nearest_millisecond() {
-        let at = |nanos| millis(&DateTime::from_secs_and_nanos(10, nanos));
-        assert_eq!(at(884_680_000), 10_885);
-        assert_eq!(at(913_053_000), 10_913);
-        assert_eq!(at(999_900_000), 11_000);
-        assert_eq!(at(0), 10_000);
     }
 }

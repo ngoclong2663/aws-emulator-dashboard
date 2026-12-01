@@ -143,6 +143,16 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
     case "RuleNotFound":
     case "RuleNotFoundException":
       return new ApiError(404, "RULE_NOT_FOUND", "The rule does not exist");
+    // RDS. The SDK adds "Fault" to some of the codes.
+    case "DBInstanceNotFound":
+    case "DBInstanceNotFoundFault":
+    case "DBClusterNotFoundFault":
+      return new ApiError(404, "DATABASE_NOT_FOUND", "The database does not exist");
+    case "DBLogFileNotFoundFault":
+      return new ApiError(404, "LOG_FILE_NOT_FOUND", "The database has no such log file");
+    case "DBParameterGroupNotFound":
+    case "DBParameterGroupNotFoundFault":
+      return new ApiError(404, "PARAMETER_GROUP_NOT_FOUND", "The parameter group does not exist");
     case "ParameterNotFound":
       return new ApiError(404, "PARAMETER_NOT_FOUND", "The parameter does not exist");
     case "ParameterVersionNotFound":

@@ -3,6 +3,7 @@ use dynamodb::DynamoDbState;
 use ec2::Ec2State;
 use elb::ElbState;
 use iam::IamState;
+use rds::RdsState;
 use s3::S3State;
 use secrets::SecretsState;
 use shared::aws::AwsClients;
@@ -22,6 +23,7 @@ pub struct AppState {
     pub vpc: VpcState,
     pub ec2: Ec2State,
     pub elb: ElbState,
+    pub rds: RdsState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -75,5 +77,11 @@ impl FromRef<AppState> for Ec2State {
 impl FromRef<AppState> for ElbState {
     fn from_ref(app: &AppState) -> Self {
         app.elb.clone()
+    }
+}
+
+impl FromRef<AppState> for RdsState {
+    fn from_ref(app: &AppState) -> Self {
+        app.rds.clone()
     }
 }

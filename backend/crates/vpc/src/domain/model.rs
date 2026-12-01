@@ -208,6 +208,17 @@ pub struct Blocker {
     pub load_balancer_arn: Option<String>,
 }
 
+/// `subnet_ids`: those of its subnet group. It can be in any of them.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Database {
+    pub id: String,
+    pub cluster: bool,
+    pub engine: String,
+    pub status: String,
+    pub subnet_ids: Vec<String>,
+}
+
 /// Something that lives in subnets without a network interface to show for it.
 #[derive(Debug, Clone)]
 pub struct NetworkUser {
@@ -218,6 +229,7 @@ pub struct NetworkUser {
     pub subnet_ids: Vec<String>,
     /// Empty for mount targets: theirs take a call for each.
     pub group_ids: Vec<String>,
+    pub database: Option<Database>,
 }
 
 impl NetworkUser {
@@ -257,6 +269,7 @@ pub struct Topology {
     /// Not terminated. They block deleting the VPC.
     pub instances: Vec<Instance>,
     pub load_balancers: Vec<LoadBalancer>,
+    pub databases: Vec<Database>,
     /// They also block deleting the VPC.
     pub blockers: Vec<Blocker>,
 }
