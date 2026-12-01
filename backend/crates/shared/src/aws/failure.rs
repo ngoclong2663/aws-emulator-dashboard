@@ -176,6 +176,15 @@ impl From<AwsFailure> for AppError {
             "DBInstanceNotFound" | "DBClusterNotFoundFault" => {
                 AppError::not_found("DATABASE_NOT_FOUND", "The database does not exist")
             }
+            "ReplicationGroupNotFoundFault"
+            | "CacheClusterNotFound"
+            | "ServerlessCacheNotFoundFault" => {
+                AppError::not_found("CACHE_NOT_FOUND", "The cache does not exist")
+            }
+            "CacheParameterGroupNotFound" => AppError::not_found(
+                "PARAMETER_GROUP_NOT_FOUND",
+                "The parameter group does not exist",
+            ),
             "DBInstanceAlreadyExists" => AppError::conflict(
                 "DATABASE_ALREADY_EXISTS",
                 "A database with this identifier already exists",

@@ -933,6 +933,9 @@ def scenario(base, sfx):
         text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
         text = re.sub(r"(vpc|subnet|sg|db|cluster)-[0-9a-zA-Z]{17,}", r"\1-ID", text)
         text = re.sub(r"secret:rds![^\"]*", "secret:ID", text)
+        text = re.sub(r'"address": "127\.0[^"]*"', '"address": "LOCAL"', text)
+        text = re.sub(r'"address": "[^"]*\.amazonaws\.com"', '"address": "AWS"', text)
+        text = re.sub(r"eni-[0-9a-f]+", "eni-ID", text)
         return re.sub(r'"(port|size)": \d+', r'"\1": 0', text)
 
     def same(label, path):
@@ -1153,6 +1156,123 @@ def scenario(base, sfx):
                 break
             time.sleep(0.5)
         must(f"net serverless {engine} gone", until(False))
+    # --- ElastiCache, read only: every kind of cache in the same VPC, seen by both APIs.
+    for path in ("/elasticache/caches", "/elasticache/snapshots", "/elasticache/subnet-groups", "/elasticache/parameter-groups", "/elasticache/parameter-groups/default.valkey8", "/elasticache/parameter-groups/default.redis7.cluster.on", "/elasticache/users"):
+        step(f"ec list {path[13:]}", "GET", path, exact=path.count("parameter") > 0, expect=200)
+    for x in (call(base, "GET", "/elasticache/caches")[1] or {}).get("caches", [])[:5]:
+        step(f"ec user cache {x['id']}", "GET", f"/elasticache/{ {'group': 'groups', 'cluster': 'clusters'}.get(x['kind'], x['kind']) }/{x['id']}", exact=True, expect=200)
+    s, _ = ec("CreateCacheSubnetGroup", CacheSubnetGroupName=named, CacheSubnetGroupDescription="parity", **{f"SubnetIds.SubnetIdentifier.{i + 1}": v for i, v in enumerate(nsub)})
+    must("ec subnet group made", s == 200)
+    place = {"CacheNodeType": "cache.t3.micro", "CacheSubnetGroupName": named, "SecurityGroupIds.SecurityGroupId.1": nsg}
+    group = lambda suffix, **f: ec("CreateReplicationGroup", ReplicationGroupId=f"{named}-{suffix}", ReplicationGroupDescription="parity", **place, **f)
+    s, _ = group("g", Engine="valkey", EngineVersion="8.0", NumCacheClusters="2", AutomaticFailoverEnabled="true", MultiAZEnabled="true", SnapshotRetentionLimit="2", **{"Tags.Tag.1.Key": "b", "Tags.Tag.1.Value": "2", "Tags.Tag.2.Key": "a", "Tags.Tag.2.Value": "1"})
+    must("ec group made", s == 200)
+    s, _ = group("s", Engine="redis", NumNodeGroups="2", ReplicasPerNodeGroup="1", AutomaticFailoverEnabled="true")
+    must("ec sharded group made", s == 200)
+    s, _ = group("t", Engine="redis", NumCacheClusters="1", TransitEncryptionEnabled="true", AuthToken=uuid.uuid4().hex)
+    must("ec tls group made", s == 200)
+    for suffix, engine, nodes in (("c", "redis", "1"), ("m", "memcached", "2")):
+        s, _ = ec("CreateCacheCluster", CacheClusterId=f"{named}-{suffix}", Engine=engine, NumCacheNodes=nodes, **place)
+        must(f"ec {engine} made", s == 200)
+    s, _ = ec("CreateCacheCluster", CacheClusterId=f"{named}-n", Engine="redis", NumCacheNodes="1", CacheNodeType="cache.t3.micro")
+    must("ec without a network made", s == 200)
+    s, _ = ec("CreateServerlessCache", ServerlessCacheName=f"{named}-v", Engine="valkey", **{f"SubnetIds.SubnetId.{i + 1}": v for i, v in enumerate(nsub)}, **{"SecurityGroupIds.SecurityGroupId.1": nsg})
+    must("ec serverless made", s == 200)
+    ec("CreateUser", UserId=f"{named}-u", UserName="app", Engine="redis", AccessString="on ~app:* -@all +@read", **{"Passwords.member.1": uuid.uuid4().hex})
+    ec("CreateUserGroup", UserGroupId=f"{named}-ug", Engine="redis", **{"UserIds.member.1": "default", "UserIds.member.2": f"{named}-u"})
+    ec("CreateCacheParameterGroup", CacheParameterGroupName=named, CacheParameterGroupFamily="valkey8", Description="parity")
+    ec("ModifyCacheParameterGroup", CacheParameterGroupName=named, **{"ParameterNameValues.ParameterNameValue.1.ParameterName": "maxmemory-policy", "ParameterNameValues.ParameterNameValue.1.ParameterValue": "allkeys-lru"})
+    every = [("group", "g"), ("group", "s"), ("group", "t"), ("cluster", "c"), ("cluster", "m"), ("cluster", "n"), ("serverless", "v")]
+    path_of = lambda kind, id_: f"/elasticache/{ {'group': 'groups', 'cluster': 'clusters'}.get(kind, kind) }/{id_}"
+    for kind, suffix in every:
+        ready = next((True for _ in range(60) if (call(base, "GET", path_of(kind, f"{named}-{suffix}"))[1] or {}).get("status") == "available" or time.sleep(0.5)), False)
+        must(f"ec {suffix} available", ready)
+    ec("CreateSnapshot", SnapshotName=f"{named}-sg", ReplicationGroupId=f"{named}-g")
+    ec("CreateSnapshot", SnapshotName=f"{named}-sc", CacheClusterId=f"{named}-c")
+    ec("CreateServerlessCacheSnapshot", ServerlessCacheName=f"{named}-v", ServerlessCacheSnapshotName=f"{named}-sv")
+    ec("ModifyReplicationGroup", ReplicationGroupId=f"{named}-t", AuthToken=uuid.uuid4().hex, AuthTokenUpdateStrategy="ROTATE", ApplyImmediately="true")
+    time.sleep(5)
+    seen_by = {}
+    for kind, suffix in every:
+        _, got = step(f"ec {suffix}", "GET", path_of(kind, f"{named}-{suffix}"), expect=200)
+        steps.append((f"ec {suffix} values", 200, facts_of(got), True, 200))
+        seen_by[suffix] = got or {}
+    _, got = step("ec node of a group", "GET", path_of("cluster", f"{named}-g-001"), expect=200)
+    steps.append(("ec node of a group values", 200, facts_of(got), True, 200))
+    must("ec node names its group", (got or {}).get("groupId") == f"{named}-g")
+    g = seen_by["g"]
+    must("ec group", (g.get("nodeCount"), g.get("shardCount"), g.get("clusterMode"), g.get("vpcId"), g.get("subnetIds"), g.get("securityGroupIds"), g.get("multiAz"), g.get("backupDays")) == (2, 1, False, nv, sorted(nsub), [nsg], True, 2))
+    must("ec group roles", [n["role"] for s in g.get("shards", []) for n in s["nodes"]] == ["primary", "replica"])
+    must("ec group tags sorted", [x["key"] for x in g.get("tags", [])] == ["a", "b"])
+    must("ec group endpoints", g.get("primary", {}).get("served") and g.get("reader") and g.get("configuration") is None)
+    must("ec sharded", (seen_by["s"].get("shardCount"), seen_by["s"].get("nodeCount"), seen_by["s"].get("clusterMode")) == (2, 4, True) and seen_by["s"].get("primary") is None and (seen_by["s"].get("configuration") or {}).get("served"))
+    must("ec tls and token", seen_by["t"].get("tls") and seen_by["t"].get("auth") == "token")
+    must("ec token waits", [p["key"] for p in seen_by["t"].get("pending", [])] == ["AUTH token"])
+    must("ec memcached isn't served", seen_by["m"].get("access") is None and (seen_by["m"].get("configuration") or {}).get("served") is False)
+    must("ec without groups is open", seen_by["n"].get("access") is True and seen_by["n"].get("vpcId") is None)
+    must("ec serverless", seen_by["v"].get("vpcId") == nv and seen_by["v"].get("subnetIds") == sorted(nsub) and seen_by["v"].get("tls"))
+    must("ec refused by its group", [seen_by[x].get("access") for x in "gstcv"] == [False] * 5)
+    access = lambda: [(call(base, "GET", path_of(k, f"{named}-{x}"))[1] or {}).get("access") for k, x in every if x in "gscv"]
+    for label, low, high, proto, want in (("another port", 7000, 7001, "tcp", False), ("udp", 6379, 6379, "udp", False), ("its port", 6379, 6379, "tcp", True), ("a range", 6000, 8000, "tcp", True)):
+        rule = {"GroupId": nsg, "IpPermissions.1.IpProtocol": proto, "IpPermissions.1.FromPort": str(low), "IpPermissions.1.ToPort": str(high), "IpPermissions.1.IpRanges.1.CidrIp": "10.71.0.0/16"}
+        ec2("AuthorizeSecurityGroupIngress", **rule)
+        got = access()
+        steps.append((f"ec access {label}", 200, got, True, 200))
+        must(f"ec access {label} true", got == [want] * 4)
+        ec2("RevokeSecurityGroupIngress", **rule)
+    _, got = step("ec caches of the vpc", "GET", f"/elasticache/caches?vpc={nv}", expect=200)
+    steps.append(("ec caches of the vpc values", 200, facts_of(got), True, 200))
+    must("ec listed", [(c["id"], c["kind"]) for c in (got or {}).get("caches", [])] == sorted((f"{named}-{x}", k) for k, x in every if x != "n"))
+    _, got = step("ec snapshots", "GET", "/elasticache/snapshots", expect=200)
+    mine = sorted((x for x in (got or {}).get("snapshots", []) if sfx in x["name"]), key=lambda x: x["name"])
+    steps.append(("ec snapshots values", 200, facts_of(mine), True, 200))
+    must("ec snapshots kinds", [(x["kind"], x["sourceId"]) for x in mine] == [("cluster", f"{named}-c"), ("group", f"{named}-g"), ("serverless", f"{named}-v")])
+    _, got = step("ec subnet groups", "GET", "/elasticache/subnet-groups", expect=200)
+    steps.append(("ec subnet group values", 200, facts_of([x for x in (got or {}).get("subnetGroups", []) if x["name"] == named]), True, 200))
+    _, got = step("ec parameters", "GET", f"/elasticache/parameter-groups/{named}", exact=True, expect=200)
+    must("ec parameter set here", [(p["name"], p["value"]) for p in (got or {}).get("parameters", []) if p["source"] == "user"] == [("maxmemory-policy", "allkeys-lru")])
+    _, got = step("ec users", "GET", "/elasticache/users", expect=200)
+    mine = {"users": [x for x in (got or {}).get("users", []) if sfx in x["id"]], "groups": [x for x in (got or {}).get("groups", []) if sfx in x["id"]]}
+    steps.append(("ec users values", 200, facts_of(mine), True, 200))
+    must("ec user", [(x["name"], x["authentication"], x["passwordCount"], x["groupIds"]) for x in mine["users"]] == [("app", "password", 1, [f"{named}-ug"])])
+    for label, path, code in (("group", "/groups/parity-none", 404), ("cluster", "/clusters/parity-none", 404), ("serverless", "/serverless/parity-none", 404), ("parameters", "/parameter-groups/parity-none", 404), ("bad group", "/groups/1x", 400), ("bad cluster", "/clusters/a_b", 400), ("bad serverless", f"/serverless/{'a' * 51}", 400), ("bad parameters", "/parameter-groups/a_b", 400), ("bad vpc", "/caches?vpc=x", 400), ("empty vpc", "/caches?vpc=", 400)):
+        step(f"ec missing {label}", "GET", f"/elasticache{path}", expect=code)
+    step("ec other vpc", "GET", "/elasticache/caches?vpc=vpc-0123456789abcdef0", exact=True, expect=200)
+    topology = call(base, "GET", f"/vpc/vpcs/{nv}")[1] or {}
+    steps.append(("ec in the vpc", 200, facts_of(topology.get("caches")), True, 200))
+    must("ec in the vpc, nodes left out", [(c["id"], c["kind"]) for c in topology.get("caches", [])] == sorted((f"{named}-{x}", k) for k, x in every if x != "n"))
+    owners = sorted((b["kind"], (b["cache"] or {}).get("kind"), (b["cache"] or {}).get("id")) for b in topology.get("blockers", []))
+    steps.append(("ec blockers", 200, facts_of(owners), True, 200))
+    must("ec blockers name their cache", owners == sorted([("cache", "group", f"{named}-g")] * 2 + [("cache", "group", f"{named}-s")] * 4 + [("cache", "group", f"{named}-t"), ("cache", "cluster", f"{named}-c")] + [("cache", "cluster", f"{named}-m")] * 2 + [("serverless-cache", "serverless", f"{named}-v")]))
+    _, refused = step("ec vpc delete", "POST", f"/vpc/vpcs/{nv}/delete-next", expect=409)
+    must("ec vpc delete says why", {b["kind"] for b in (refused or {}).get("error", {}).get("details", {}).get("blockers", [])} == {"cache", "serverless-cache"})
+    for action, key, names in (("DeleteReplicationGroup", "ReplicationGroupId", "gst"), ("DeleteCacheCluster", "CacheClusterId", "cmn"), ("DeleteServerlessCache", "ServerlessCacheName", "v")):
+        for x in names:
+            for _ in range(40):
+                if ec(action, **{key: f"{named}-{x}"})[0] in (200, 404):
+                    break
+                time.sleep(0.5)
+    must("ec all gone", until(False))
+    ec("DeleteUserGroup", UserGroupId=f"{named}-ug")
+    for _ in range(40):
+        if ec("DeleteUser", UserId=f"{named}-u")[0] in (200, 404):
+            break
+        time.sleep(0.5)
+    for action, key, x in (("DeleteSnapshot", "SnapshotName", "sg"), ("DeleteSnapshot", "SnapshotName", "sc"), ("DeleteServerlessCacheSnapshot", "ServerlessCacheSnapshotName", "sv")):
+        for _ in range(40):
+            if ec(action, **{key: f"{named}-{x}"})[0] == 404:
+                break
+            time.sleep(0.5)
+    # A group's automated snapshots outlive it.
+    _, text = ec("DescribeSnapshots", SnapshotSource="automated")
+    for name in set(re.findall(rf"<SnapshotName>(automatic\.{named}[^<]*)</SnapshotName>", text)):
+        ec("DeleteSnapshot", SnapshotName=name)
+    must("ec snapshots gone", not [x for x in (call(base, "GET", "/elasticache/snapshots")[1] or {}).get("snapshots", []) if sfx in x["name"]])
+    ec("DeleteCacheParameterGroup", CacheParameterGroupName=named)
+    for _ in range(40):
+        if ec("DeleteCacheSubnetGroup", CacheSubnetGroupName=named)[0] in (200, 404):
+            break
+        time.sleep(0.5)
     _, text = efs("POST", "/file-systems", {"CreationToken": named})
     fsid = (re.search(r'"FileSystemId":\s*"([^"]+)"', text) or [None, ""])[1]
     for _ in range(40):

@@ -1,6 +1,6 @@
 use super::{VpcUseCases, check_id};
 use crate::{
-    domain::{BlockerKind, Subnet, Topology, rules},
+    domain::{BlockerKind, Cache, CacheKind, CacheRef, Subnet, Topology, rules},
     error::VpcError,
 };
 
@@ -22,6 +22,7 @@ impl VpcUseCases {
             mut blockers,
             load_balancers,
             users,
+            caches,
         ) = tokio::try_join!(
             self.store.subnets(Some(id)),
             self.store.route_tables(id),
@@ -34,6 +35,7 @@ impl VpcUseCases {
             self.store.blockers(id),
             self.store.load_balancers(id),
             self.store.network_users(),
+            self.store.caches(),
         )?;
 
         let main = route_tables.iter().find(|t| t.main);
@@ -71,6 +73,12 @@ impl VpcUseCases {
             b.load_balancer_arn = rules::balancer_of(&b.description, &load_balancers);
             if b.load_balancer_arn.is_some() {
                 b.kind = BlockerKind::LoadBalancer;
+            } else if let Some(cache) = rules::cache_of(&b.description, &caches) {
+                b.kind = BlockerKind::Cache;
+                b.cache = Some(CacheRef {
+                    id: cache.id.clone(),
+                    kind: cache.kind,
+                });
             }
         }
         let here: Vec<_> = users.iter().filter(|u| u.vpc_id == id).collect();
@@ -78,6 +86,18 @@ impl VpcUseCases {
         let mut databases: Vec<_> = here.iter().filter_map(|u| u.database.clone()).collect();
         databases.sort_by(|a, b| a.id.cmp(&b.id));
         blockers.sort_by(|a, b| a.id.cmp(&b.id));
+        let is_here = |c: &Cache| match c.kind {
+            CacheKind::Serverless => c
+                .subnet_ids
+                .iter()
+                .any(|x| subnets.iter().any(|s| &s.id == x)),
+            _ => c.vpc_id == id,
+        };
+        let mut caches: Vec<_> = caches.into_iter().filter(is_here).collect();
+        caches.sort_by(|a, b| (&a.id, a.kind).cmp(&(&b.id, b.kind)));
+        for cache in &mut caches {
+            cache.subnet_ids.sort();
+        }
         Ok(Topology {
             vpc,
             subnets,
@@ -90,6 +110,7 @@ impl VpcUseCases {
             instances,
             load_balancers,
             databases,
+            caches,
             blockers,
         })
     }

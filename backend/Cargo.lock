@@ -31,6 +31,7 @@ dependencies = [
  "axum",
  "dynamodb",
  "ec2",
+ "elasticache",
  "elb",
  "figment",
  "iam",
@@ -1301,6 +1302,23 @@ name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+
+[[package]]
+name = "elasticache"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-ec2",
+ "aws-sdk-elasticache",
+ "axum",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "validator",
+]
 
 [[package]]
 name = "elb"

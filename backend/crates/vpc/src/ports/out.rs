@@ -2,7 +2,7 @@ use async_trait::async_trait;
 
 use crate::{
     domain::{
-        Association, Blocker, Endpoint, Instance, InternetGateway, LoadBalancer, NatGateway,
+        Association, Blocker, Cache, Endpoint, Instance, InternetGateway, LoadBalancer, NatGateway,
         NetworkAcl, NetworkUser, NewRule, NewSubnet, RawSubnet, RouteTable, SecurityGroup, Vpc,
         Zone,
     },
@@ -37,6 +37,8 @@ pub trait NetworkStore: Send + Sync + 'static {
     /// them (measured).
     async fn network_users(&self) -> R<Vec<NetworkUser>>;
     async fn mount_target_groups(&self, id: &str) -> R<Vec<String>>;
+    /// All of them, nodes of replication groups inside their group.
+    async fn caches(&self) -> R<Vec<Cache>>;
     /// By name, each with its subnets in zone order.
     async fn load_balancers(&self, vpc: &str) -> R<Vec<LoadBalancer>>;
     async fn association(&self, subnet: &str) -> R<Option<Association>>;

@@ -195,6 +195,8 @@ pub enum BlockerKind {
     Database,
     MountTarget,
     TransitGateway,
+    /// Behind a network interface.
+    Cache,
     ServerlessCache,
 }
 
@@ -207,6 +209,8 @@ pub struct Blocker {
     pub kind: BlockerKind,
     pub description: String,
     pub load_balancer_arn: Option<String>,
+    /// The one behind a network interface, or a serverless one.
+    pub cache: Option<CacheRef>,
 }
 
 /// `subnet_ids`: those of its subnet group. It can be in any of them.
@@ -218,6 +222,37 @@ pub struct Database {
     pub engine: String,
     pub status: String,
     pub subnet_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CacheKind {
+    Cluster,
+    Group,
+    Serverless,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CacheRef {
+    pub id: String,
+    pub kind: CacheKind,
+}
+
+/// `subnet_ids`: those it may live in.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cache {
+    pub id: String,
+    pub kind: CacheKind,
+    pub engine: String,
+    pub status: String,
+    pub subnet_ids: Vec<String>,
+    /// Empty for serverless caches: they name their subnets only.
+    #[serde(skip)]
+    pub vpc_id: String,
+    /// The clusters behind its network interfaces.
+    #[serde(skip)]
+    pub member_ids: Vec<String>,
 }
 
 /// Something that lives in subnets without a network interface to show for it.
@@ -240,6 +275,10 @@ impl NetworkUser {
             kind: self.kind,
             description: self.description.clone(),
             load_balancer_arn: None,
+            cache: (self.kind == BlockerKind::ServerlessCache).then(|| CacheRef {
+                id: self.id.clone(),
+                kind: CacheKind::Serverless,
+            }),
         }
     }
 }
@@ -271,6 +310,7 @@ pub struct Topology {
     pub instances: Vec<Instance>,
     pub load_balancers: Vec<LoadBalancer>,
     pub databases: Vec<Database>,
+    pub caches: Vec<Cache>,
     /// They also block deleting the VPC.
     pub blockers: Vec<Blocker>,
 }

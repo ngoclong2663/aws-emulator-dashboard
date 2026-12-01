@@ -1,6 +1,7 @@
 use axum::extract::FromRef;
 use dynamodb::DynamoDbState;
 use ec2::Ec2State;
+use elasticache::ElastiCacheState;
 use elb::ElbState;
 use iam::IamState;
 use rds::RdsState;
@@ -24,6 +25,7 @@ pub struct AppState {
     pub ec2: Ec2State,
     pub elb: ElbState,
     pub rds: RdsState,
+    pub elasticache: ElastiCacheState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -83,5 +85,11 @@ impl FromRef<AppState> for ElbState {
 impl FromRef<AppState> for RdsState {
     fn from_ref(app: &AppState) -> Self {
         app.rds.clone()
+    }
+}
+
+impl FromRef<AppState> for ElastiCacheState {
+    fn from_ref(app: &AppState) -> Self {
+        app.elasticache.clone()
     }
 }

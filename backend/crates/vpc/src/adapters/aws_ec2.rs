@@ -9,10 +9,10 @@ use aws_sdk_ec2::{
 };
 use shared::aws::{AwsClients, aws_failure};
 
-use super::network_users;
+use super::{caches, network_users};
 use crate::{
     domain::{
-        Association, Blocker, BlockerKind, Direction, Endpoint, Instance, InternetGateway,
+        Association, Blocker, BlockerKind, Cache, Direction, Endpoint, Instance, InternetGateway,
         LoadBalancer, NaclEntry, Named, NatGateway, NetworkAcl, NetworkUser, NewRule, NewSubnet,
         RawSubnet, Route, RouteTable, SecurityGroup, SecurityRule, Tag, Vpc, Zone, cidr::Cidr,
         rules::target_type,
@@ -470,12 +470,17 @@ impl NetworkStore for AwsNetworkStore {
                 kind: BlockerKind::Interface,
                 description: owned(n.description()),
                 load_balancer_arn: None,
+                cache: None,
             })
             .collect())
     }
 
     async fn network_users(&self) -> R<Vec<NetworkUser>> {
         network_users::network_users(&self.aws.get().await?).await
+    }
+
+    async fn caches(&self) -> R<Vec<Cache>> {
+        caches::caches(&self.aws.get().await?).await
     }
 
     async fn mount_target_groups(&self, id: &str) -> R<Vec<String>> {

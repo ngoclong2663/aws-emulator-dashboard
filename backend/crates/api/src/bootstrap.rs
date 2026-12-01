@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
 use ec2::{Ec2State, Ec2UseCases, adapters::AwsComputeStore};
+use elasticache::{ElastiCacheState, ElastiCacheUseCases, adapters::AwsCacheStore};
 use elb::{ElbState, ElbUseCases, adapters::AwsBalancerStore};
 use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
 use rds::{RdsState, RdsUseCases, adapters::AwsDatabaseStore};
@@ -28,6 +29,7 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let compute_store = Arc::new(AwsComputeStore::new(aws.clone()));
     let balancer_store = Arc::new(AwsBalancerStore::new(aws.clone()));
     let database_store = Arc::new(AwsDatabaseStore::new(aws.clone()));
+    let cache_store = Arc::new(AwsCacheStore::new(aws.clone()));
     let network_store = Arc::new(AwsNetworkStore::new(aws.clone()));
     let secret_store = Arc::new(AwsSecretStore::new(aws.clone()));
 
@@ -61,6 +63,9 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         rds: RdsState {
             use_cases: RdsUseCases::new(database_store),
+        },
+        elasticache: ElastiCacheState {
+            use_cases: ElastiCacheUseCases::new(cache_store),
         },
         aws,
     }

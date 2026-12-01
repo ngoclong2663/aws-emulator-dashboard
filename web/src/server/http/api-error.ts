@@ -143,6 +143,15 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
     case "RuleNotFound":
     case "RuleNotFoundException":
       return new ApiError(404, "RULE_NOT_FOUND", "The rule does not exist");
+    // ElastiCache. The emulator leaves "Fault" out of some codes.
+    case "ReplicationGroupNotFoundFault":
+    case "CacheClusterNotFound":
+    case "CacheClusterNotFoundFault":
+    case "ServerlessCacheNotFoundFault":
+      return new ApiError(404, "CACHE_NOT_FOUND", "The cache does not exist");
+    case "CacheParameterGroupNotFound":
+    case "CacheParameterGroupNotFoundFault":
+      return new ApiError(404, "PARAMETER_GROUP_NOT_FOUND", "The parameter group does not exist");
     // RDS. The SDK adds "Fault" to some of the codes.
     case "DBInstanceNotFound":
     case "DBInstanceNotFoundFault":

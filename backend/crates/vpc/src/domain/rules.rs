@@ -1,6 +1,8 @@
 //! Pure VPC rules, unit tested.
 
-use super::{Association, LoadBalancer, NewRule, RouteTable, SubnetKind, TargetType, cidr::Cidr};
+use super::{
+    Association, Cache, LoadBalancer, NewRule, RouteTable, SubnetKind, TargetType, cidr::Cidr,
+};
 
 type Check = Result<(), &'static str>;
 
@@ -33,6 +35,15 @@ pub fn balancer_of(description: &str, all: &[LoadBalancer]) -> Option<String> {
     all.iter()
         .find(|l| l.arn.ends_with(&suffix))
         .map(|l| l.arn.clone())
+}
+
+/// Their interfaces are described as "ElastiCache <cluster>-<node>", where the cluster is a node of
+/// a group or stands alone.
+pub fn cache_of<'a>(description: &str, all: &'a [Cache]) -> Option<&'a Cache> {
+    let (member, node) = description.strip_prefix("ElastiCache ")?.rsplit_once('-')?;
+    let is_node = node.len() == 4 && node.bytes().all(|b| b.is_ascii_digit());
+    all.iter()
+        .find(|c| is_node && c.member_ids.iter().any(|id| id == member))
 }
 
 pub fn target_type(target: &str) -> TargetType {
@@ -131,7 +142,7 @@ pub fn table_change(current: Option<&Association>, wanted: Option<&str>) -> Tabl
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::{Direction, Route};
+    use crate::domain::{CacheKind, Direction, Route};
 
     fn table(target: &str, state: &str) -> RouteTable {
         let route = |destination: &str, target: &str, state: &str| Route {
@@ -270,5 +281,25 @@ mod tests {
         assert_eq!(balancer_of("ELB web/aaaa", &all), None);
         assert_eq!(balancer_of("Interface for a Lambda", &all), None);
         assert_eq!(balancer_of("", &all), None);
+    }
+
+    #[test]
+    fn finds_the_cache_of_an_interface() {
+        let cache = |id: &str, members: &[&str]| Cache {
+            id: id.into(),
+            kind: CacheKind::Group,
+            engine: "valkey".into(),
+            status: "available".into(),
+            subnet_ids: vec![],
+            vpc_id: "vpc-1".into(),
+            member_ids: members.iter().map(|m| m.to_string()).collect(),
+        };
+        let all = [cache("a", &["a-001", "a-002"]), cache("b", &["b-0001-001"])];
+        let id = |text| cache_of(text, &all).map(|c| c.id.as_str());
+        assert_eq!(id("ElastiCache a-002-0001"), Some("a"));
+        assert_eq!(id("ElastiCache b-0001-001-0001"), Some("b"));
+        assert_eq!(id("ElastiCache a-001"), None);
+        assert_eq!(id("ElastiCache c-001-0001"), None);
+        assert_eq!(id("Interface for a Lambda"), None);
     }
 }

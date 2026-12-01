@@ -24,6 +24,7 @@ import {
 
 import type { TBlocker, TNaclEntry, TRoute, TRouteTable, TSecurityRule, TSubnetKind, TTargetType, TTopology, TVpcSummary, TZone } from "@/features/vpc/types";
 import { listLoadBalancers } from "@/server/elb/load-balancers";
+import { placedCaches, type TPlacedCache } from "@/server/elasticache/caches";
 import { getClients } from "@/server/emulator/clients";
 import { ApiError } from "@/server/http/api-error";
 
@@ -80,6 +81,12 @@ const isBlocker = (n: NetworkInterface) =>
 const balancerOf = (description: string, arns: string[]) =>
   description.startsWith("ELB ") ? (arns.find((arn) => arn.endsWith(`:loadbalancer/${description.slice(4)}`)) ?? null) : null;
 
+/** Their interfaces are described as "ElastiCache <cluster>-<node>", where the cluster is a node of a group or stands alone. */
+const cacheOf = (description: string, caches: TPlacedCache[]) => {
+  const member = /^ElastiCache (.+)-\d{4}$/.exec(description)?.[1];
+  return caches.find((c) => member !== undefined && c.memberIds.includes(member)) ?? null;
+};
+
 function toEntry(e: NetworkAclEntry): TNaclEntry {
   return {
     direction: e.Egress ? "outbound" : "inbound",
@@ -124,7 +131,7 @@ export async function getTopology(id: string): Promise<TTopology> {
   const client = { client: ec2 };
   const inVpc = { Filters: [{ Name: "vpc-id", Values: [id] }] };
   const attribute = (name: "enableDnsSupport" | "enableDnsHostnames") => ec2.send(new DescribeVpcAttributeCommand({ VpcId: id, Attribute: name }));
-  const [support, hostnames, subnets, tables, igws, nats, endpoints, groups, acls, reservations, interfaces, loadBalancers, users] = await Promise.all([
+  const [support, hostnames, subnets, tables, igws, nats, endpoints, groups, acls, reservations, interfaces, loadBalancers, users, allCaches] = await Promise.all([
     attribute("enableDnsSupport"),
     attribute("enableDnsHostnames"),
     collect(paginateDescribeSubnets(client, inVpc), (p) => p.Subnets),
@@ -138,6 +145,7 @@ export async function getTopology(id: string): Promise<TTopology> {
     collect(paginateDescribeNetworkInterfaces(client, inVpc), (p) => p.NetworkInterfaces),
     listLoadBalancers(id),
     networkUsers(),
+    placedCaches(),
   ]);
   const groupIds = groups.map((g) => g.GroupId ?? "");
   const rules = groupIds.length
@@ -232,6 +240,7 @@ export async function getTopology(id: string): Promise<TTopology> {
     ),
     loadBalancers: loadBalancers.map(({ arn, name, type, scheme, state, zones }) => ({ arn, name, type, scheme, state, subnetIds: zones.map((z) => z.subnetId) })),
     databases: byId(users.filter((u) => u.vpcId === id).flatMap((u) => (u.database ? [u.database] : []))),
+    caches: allCaches.filter((c) => c.vpcId === id).map(({ id: cacheId, kind, engine, status, subnetIds }) => ({ id: cacheId, kind, engine, status, subnetIds })),
     blockers: byId([
       ...interfaces.filter(isBlocker).map((n): TBlocker => {
         const description = n.Description ?? "";
@@ -239,9 +248,16 @@ export async function getTopology(id: string): Promise<TTopology> {
           description,
           loadBalancers.map((l) => l.arn),
         );
-        return { id: n.NetworkInterfaceId ?? "", kind: arn ? "load-balancer" : "interface", description, loadBalancerArn: arn };
+        const cache = cacheOf(description, allCaches);
+        return {
+          id: n.NetworkInterfaceId ?? "",
+          kind: arn ? "load-balancer" : cache ? "cache" : "interface",
+          description,
+          loadBalancerArn: arn,
+          cache: cache && { id: cache.id, kind: cache.kind },
+        };
       }),
-      ...users.filter((u) => u.vpcId === id).map(({ id: userId, kind, description }): TBlocker => ({ id: userId, kind, description, loadBalancerArn: null })),
+      ...users.filter((u) => u.vpcId === id).map(({ id: userId, kind, description }): TBlocker => ({ id: userId, kind, description, loadBalancerArn: null, cache: kind === "serverless-cache" ? { id: userId, kind: "serverless" } : null })),
     ]),
   };
 }
