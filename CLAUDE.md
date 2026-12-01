@@ -52,6 +52,7 @@ Use `pnpm` / `pnpx` only, never `npm`, `npx` or `yarn`.
   - A request body is at most 16 MiB; use multipart for anything larger.
   - A bucket holds at most 1,000 objects.
   - Keys and the CA certificate in `~/.aws/emulator/<port>/` change on every emulator start.
+- **Navigation.** Every service is described once in `web/src/lib/services.ts`, and its `layout.tsx` uses `ServiceFrame`. The steps to add one are in `pdm/epic12_console_home/`.
 - **Docs.** When you add a service, write `docs/aws-emulator/<service>.md` (what the emulator supports, how the API works, usage, measured limits) and keep its epic in `pdm/` up to date.
 
 ## Git conventions

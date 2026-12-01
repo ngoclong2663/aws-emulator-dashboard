@@ -27,7 +27,8 @@ The console reads the emulator's keys and certificate from `~/.aws/emulator/<por
 | AWS SDK calls (server only) | `src/server/` |
 | Feature modules (API calls, hooks, components, schemas) | `src/features/{emulator,s3}/` |
 | Cloudscape-style primitives on shadcn | `src/components/console/` |
-| Shell: top navigation, side navigation | `src/components/app-shell/` |
+| Shell: top navigation, favorites bar, side navigation of each service | `src/components/app-shell/` |
+| Every service and its pages (navigation, search, home) | `src/lib/services.ts` |
 | Design tokens | `src/app/globals.css` |
 
 The browser only calls `NEXT_PUBLIC_API_BASE_URL` (default `/api/v1`), so the Rust backend planned in `pdm/epic4_rust_backend` can replace `src/app/api` and `src/server` without frontend changes.

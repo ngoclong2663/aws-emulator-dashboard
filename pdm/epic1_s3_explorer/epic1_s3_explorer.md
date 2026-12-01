@@ -25,7 +25,7 @@ AWS Emulator has no graphical interface. To check what a test or app wrote to S3
 
 ## Design direction
 - **Look and feel of the AWS Management Console**, so the local experience matches what developers use on AWS. It's built from **Cloudscape**, AWS's open-source (Apache-2.0) design system: real token values from `@cloudscape-design/design-tokens` 3.0.120 (visual refresh), mapped onto shadcn/ui in `web/src/app/globals.css`.
-- Layout: dark 40px top navigation (emulator status, Region, account), white side navigation per service, breadcrumbs, containers with "Title (count)" headers and actions, row selection then header actions (Copy ARN, Empty, Delete, Create bucket; Copy S3 URI, Download, Delete, Create folder, Upload).
+- Layout: light top navigation (search, emulator status, Region, account), favorites bar and one side navigation per service (see [Epic 12](../epic12_console_home/epic12_console_home.md)), breadcrumbs, containers with "Title (count)" headers and actions, row selection then header actions (Copy ARN, Empty, Delete, Create bucket; Copy S3 URI, Download, Delete, Create folder, Upload).
 - Cloudscape primitives composed on shadcn in `web/src/components/console/` (ConsoleButton, ConsoleContainer, ConsoleBreadcrumbs, ConsoleAlert, StatusIndicator, TextFilter).
 - **No AWS logos or trademarks as branding.** The product is "Emulator Console" with its own mark. Service names (Amazon S3) are used only to say what is emulated.
 - **Signature element:** each bucket's object count against the emulator's 1,000-object limit, drawn as a Cloudscape progress bar.

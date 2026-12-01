@@ -19,6 +19,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 9 | [Load Balancers](epic9_elb/epic9_elb.md) | M1–M3 built | Load balancers, listeners, rules, target groups and targets; shown in the VPC topology (rules answer, nothing is forwarded) |
 | 10 | [RDS](epic10_rds/epic10_rds.md) | Finished (M0–M2) | Databases and snapshots: see, create, change, restore, delete. M0: deleting a VPC can't pull the network from under a database |
 | 11 | [ElastiCache](epic11_elasticache/epic11_elasticache.md) | M0–M1 built | Caches with their endpoints and network, and why a connection is refused. M0: deleting a VPC can't pull the network from under a serverless cache |
+| 12 | [Console Home](epic12_console_home/epic12_console_home.md) | M1 built | Home page, pinned services, search, and one side navigation per service |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
@@ -37,7 +38,7 @@ Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console
    - the emulator doesn't send CORS headers.
 2. **Build it ready for a separate backend.** The frontend only calls `/api/v1/...` through `src/lib/api-client.ts`, and the base URL comes from `NEXT_PUBLIC_API_BASE_URL`. AWS SDK calls live in `src/server/` behind `server-only`. Epic 4 can replace the API layer without changing the UI.
 3. **Only list services that work in the emulator, and say what isn't real.** EC2 (Epic 8) and VPC (Epic 7) are configuration only: no instance boots and no traffic flows, so their pages say so. IAM policies are evaluated for users' own keys, but not exactly like AWS and not for every operation, so the IAM pages say so.
-4. **No AWS branding.** The layout is familiar (service sidebar, resource tables, detail panels), but the product has its own name, colors and logo.
+4. **No AWS branding.** The layout is familiar (service navigation, resource tables, detail panels), but the product has its own name, colors and logo.
 
 ## Folder convention
 

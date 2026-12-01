@@ -8,7 +8,7 @@
 | **Background** | [docs/aws-emulator/ssm.md](../../docs/aws-emulator/ssm.md), [docs/aws-emulator/secretsmanager.md](../../docs/aws-emulator/secretsmanager.md) |
 
 ## Why
-Most apps read configuration from Parameter Store at startup. Locally, those values must exist before the app or its tests run, and editing them with CLI commands is slow. The emulator's Parameter Store is high fidelity (90% of SSM-only checks; every feature we probed works). Database passwords and API keys usually live next door in Secrets Manager (100% fidelity), so both share this epic and one side nav group: **Configuration → Parameter Store, Secrets Manager**.
+Most apps read configuration from Parameter Store at startup. Locally, those values must exist before the app or its tests run, and editing them with CLI commands is slow. The emulator's Parameter Store is high fidelity (90% of SSM-only checks; every feature we probed works). Database passwords and API keys usually live next door in Secrets Manager (100% fidelity), so both share this epic.
 
 ## Emulator facts this epic relies on (measured)
 
@@ -85,7 +85,7 @@ New error codes: `PARAMETER_NOT_FOUND` (404), `PARAMETER_VERSION_NOT_FOUND` (404
 
 ## Build plan
 1. Next.js API (`web/src/server/{ssm,secrets}`, `web/src/app/api/v1/{ssm,secrets}/**`) and the Rust `backend/crates/{ssm,secrets}` crates, then SSM and Secrets Manager steps in `scripts/api-parity.py`, with `make parity` at 0 mismatches.
-2. UI: `web/src/features/{ssm,secrets}`, pages `/ssm`, `/ssm/parameter?name=`, `/secrets` and `/secrets/secret?id=`, and the side nav group "Configuration → Parameter Store, Secrets Manager".
+2. UI: `web/src/features/{ssm,secrets}`, pages `/ssm`, `/ssm/parameter?name=`, `/secrets` and `/secrets/secret?id=`, each a service of its own in the navigation ([Epic 12](../epic12_console_home/epic12_console_home.md)).
 3. Checks: typecheck, lint, `make backend-check`, `make backend-test`, `make parity`, taste-skill inspect and impeccable.
 
 ## Milestones
