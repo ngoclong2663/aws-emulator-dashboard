@@ -43,6 +43,14 @@
   --color-topnav-positive: var(--topnav-positive);
   --color-topnav-negative: var(--topnav-negative);
   --color-progress-track: var(--progress-track);
+  --color-service-compute: var(--service-compute);
+  --color-service-storage: var(--service-storage);
+  --color-service-database: var(--service-database);
+  --color-service-networking: var(--service-networking);
+  --color-service-integration: var(--service-integration);
+  --color-service-security: var(--service-security);
+  --color-service-glyph: var(--service-glyph);
+  --color-service-star: var(--service-star);
   --radius-sheet: 16px;
   --radius-container: 16px;
   --color-sidebar-ring: var(--sidebar-ring);
@@ -100,12 +108,23 @@
   --link-hover: #002b66;
   --interactive: #424650;         /* color-text-interactive-default */
   --counter: #656871;             /* color-text-counter */
-  --topnav: #161d26;              /* top-navigation context */
-  --topnav-text: #dedee3;
-  --topnav-title: #f9f9fa;
-  --topnav-border: #424650;
-  --topnav-positive: #2bb534;
-  --topnav-negative: #ff7a7a;
+  /* The AWS console's top navigation is light since 2026, which Cloudscape doesn't publish yet. */
+  --topnav: #ffffff;
+  --topnav-text: #424650;
+  --topnav-title: #0f141a;
+  --topnav-border: #dedee3;
+  --topnav-positive: #00802f;
+  --topnav-negative: #db0000;
+  --shell-top: 5.25rem;           /* top navigation (48px) and favorites bar (36px) */
+  /* Service tiles, one hue per category */
+  --service-compute: #c9510c;
+  --service-storage: #3f7d20;
+  --service-database: #3b48cc;
+  --service-networking: #7a3fe0;
+  --service-integration: #c7166f;
+  --service-security: #c8102e;
+  --service-glyph: #ffffff;
+  --service-star: #b26a00;
   --positive: #00802f;            /* color-text-status-success */
   --negative: #db0000;            /* color-text-status-error */
   --warning: #855900;             /* color-text-status-warning */
@@ -179,6 +198,7 @@
   --pill-info-bg: #001129;     --pill-info-ink: #42b4ff;    --pill-info-border: #42b4ff;
   --pill-neutral-bg: #333843;  --pill-neutral-ink: #dedee3;
   --progress-track: #333843;
+  --service-star: #fbd332;
 
   --background: var(--surface);
   --foreground: #c6c6cd;
@@ -222,6 +242,8 @@
   }
   html {
     @apply font-sans;
+    /* Keeps focused and linked-to elements out from under the bars at the top. */
+    scroll-padding-top: calc(var(--shell-top) + 3.5rem);
   }
   body {
     font-size: 14px;

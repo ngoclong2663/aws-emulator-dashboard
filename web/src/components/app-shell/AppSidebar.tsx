@@ -5,87 +5,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ExternalLinkIcon } from "lucide-react";
 
-import { Sidebar, SidebarContent, SidebarFooter } from "@/components/ui/sidebar";
+import { PinButton } from "@/components/console/PinButton";
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from "@/components/ui/sidebar";
+import type { TService } from "@/lib/services";
 import { cn } from "@/lib/utils";
 
-type TNavLink = { label: string; href: string; planned?: boolean };
-type TNavSection = { service: string; links: TNavLink[] };
+type NavSectionsProps = { service: TService; pathname: string };
 
-const NAV: TNavSection[] = [
-  { service: "Amazon S3", links: [{ label: "Buckets", href: "/s3" }] },
-  { service: "Amazon DynamoDB", links: [{ label: "Tables", href: "/dynamodb" }, { label: "PartiQL editor", href: "/partiql" }] },
-  { service: "Amazon SQS", links: [{ label: "Queues", href: "/sqs" }] },
-  {
-    service: "Amazon EC2",
-    links: [
-      { label: "Instances", href: "/ec2/instances" },
-      { label: "Key pairs", href: "/ec2/key-pairs" },
-      { label: "Launch templates", href: "/ec2/launch-templates" },
-      { label: "Load balancers", href: "/ec2/load-balancers" },
-      { label: "Target groups", href: "/ec2/target-groups" },
-    ],
-  },
-  {
-    service: "Amazon RDS",
-    links: [
-      { label: "Databases", href: "/rds/databases" },
-      { label: "Snapshots", href: "/rds/snapshots" },
-      { label: "Subnet groups", href: "/rds/subnet-groups" },
-      { label: "Parameter groups", href: "/rds/parameter-groups" },
-    ],
-  },
-  {
-    service: "Amazon ElastiCache",
-    links: [
-      { label: "Caches", href: "/elasticache/caches" },
-      { label: "Snapshots", href: "/elasticache/snapshots" },
-      { label: "Subnet groups", href: "/elasticache/subnet-groups" },
-      { label: "Parameter groups", href: "/elasticache/parameter-groups" },
-      { label: "Users", href: "/elasticache/users" },
-    ],
-  },
-  { service: "VPC", links: [{ label: "Your VPCs", href: "/vpc" }] },
-  {
-    service: "Configuration",
-    links: [
-      { label: "Parameter Store", href: "/ssm" },
-      { label: "Secrets Manager", href: "/secrets" },
-    ],
-  },
-  {
-    service: "IAM",
-    links: [
-      { label: "Users", href: "/iam/users" },
-      { label: "User groups", href: "/iam/groups" },
-      { label: "Roles", href: "/iam/roles" },
-      { label: "Policies", href: "/iam/policies" },
-    ],
-  },
-];
-
-function NavSections({ pathname }: { pathname: string }) {
-  return NAV.map((section, i) => (
-    <div key={section.service} className={cn("py-3", i > 0 && "border-t border-rule")}>
-      <h2 className="mb-1.5 text-sm font-bold text-foreground">{section.service}</h2>
+function NavSections({ service, pathname }: NavSectionsProps) {
+  const { setOpenMobile } = useSidebar();
+  return service.sections.map((section, i) => (
+    <div key={section.title ?? i} className={cn("py-3", i > 0 && "border-t border-rule")}>
+      {section.title ? <h3 className="mb-1.5 text-sm font-bold text-foreground">{section.title}</h3> : null}
       <ul className="flex flex-col">
         {section.links.map((link) => {
-          const active = !link.planned && (pathname === link.href || pathname.startsWith(`${link.href}/`));
+          const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
           return (
             <li key={link.href}>
-              {link.planned ? (
-                <span className="flex h-7 items-center justify-between text-muted-foreground">
-                  {link.label}
-                  <span className="text-xs">Planned</span>
-                </span>
-              ) : (
-                <Link
-                  href={link.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn("flex h-7 items-center hover:text-link hover:underline", active ? "font-bold text-link" : "text-interactive")}
-                >
-                  {link.label}
-                </Link>
-              )}
+              <Link
+                href={link.href}
+                onClick={() => setOpenMobile(false)}
+                aria-current={active ? "page" : undefined}
+                className={cn("flex h-8 items-center hover:text-link hover:underline", active ? "font-bold text-link" : "text-interactive")}
+              >
+                {link.label}
+              </Link>
             </li>
           );
         })}
@@ -95,18 +39,29 @@ function NavSections({ pathname }: { pathname: string }) {
 }
 
 /** Reads the URL, so it renders inside Suspense (Next.js 16 prerendering). */
-function ActiveNavSections() {
-  return <NavSections pathname={usePathname()} />;
+function ActiveNavSections({ service }: { service: TService }) {
+  return <NavSections service={service} pathname={usePathname()} />;
 }
 
-/** Cloudscape side navigation: white panel, right divider, service headers, blue bold active link. */
-export function AppSidebar() {
+/** Cloudscape side navigation of one service: its name, its pages, blue bold active link. */
+export function AppSidebar({ service }: { service: TService }) {
+  const { setOpenMobile } = useSidebar();
   return (
-    <Sidebar collapsible="offcanvas" className="top-10 h-[calc(100svh-2.5rem)] border-r border-sidebar-border">
-      <SidebarContent className="gap-0 px-6 py-5">
-        <Suspense fallback={<NavSections pathname="" />}>
-          <ActiveNavSections />
-        </Suspense>
+    <Sidebar collapsible="offcanvas" className="top-(--shell-top) h-[calc(100svh-var(--shell-top))] border-r border-sidebar-border">
+      <SidebarHeader className="flex-row items-center justify-between border-b border-rule py-3 pr-4 pl-6">
+        <h2 className="min-w-0 text-lg leading-6 font-bold">
+          <Link href={service.href} onClick={() => setOpenMobile(false)} className="text-foreground hover:text-link">
+            {service.title}
+          </Link>
+        </h2>
+        <PinButton service={service} />
+      </SidebarHeader>
+      <SidebarContent className="gap-0 px-6 py-2">
+        <nav aria-label={service.title}>
+          <Suspense fallback={<NavSections service={service} pathname="" />}>
+            <ActiveNavSections service={service} />
+          </Suspense>
+        </nav>
       </SidebarContent>
       <SidebarFooter className="border-t border-rule px-6 py-4">
         <a

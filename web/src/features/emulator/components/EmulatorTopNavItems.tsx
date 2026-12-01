@@ -19,7 +19,7 @@ export function EmulatorTopNavItems() {
   const statusText = isPending ? "Checking" : connected ? "Emulator connected" : data?.status === "auth_error" ? "Auth error" : "Emulator not running";
 
   return (
-    <div className="flex items-center text-sm text-topnav-text">
+    <div className="flex shrink-0 items-center text-sm text-topnav-text">
       <Tooltip>
         <TooltipTrigger
           render={<span className="flex h-10 items-center gap-1.5 px-3" tabIndex={0} aria-live="polite" />}
@@ -31,17 +31,17 @@ export function EmulatorTopNavItems() {
           ) : (
             <CircleAlertIcon className="size-4 text-topnav-negative" aria-hidden="true" />
           )}
-          <span className="hidden lg:inline">{statusText}</span>
+          <span className="hidden xl:inline">{statusText}</span>
         </TooltipTrigger>
         <TooltipContent>
           {data ? `${data.endpoint} · ${data.message ?? "health check and STS identity OK"}` : "Checking the emulator"}
         </TooltipContent>
       </Tooltip>
-      <span className="hidden h-10 items-center gap-1.5 border-l border-topnav-border px-3 sm:flex">
+      <span className="hidden h-8 items-center gap-1.5 border-l border-topnav-border px-3 lg:flex">
         <GlobeIcon className="size-4" aria-hidden="true" />
         <span>{data?.region ?? "us-east-1"}</span>
       </span>
-      <span className="hidden h-10 items-center gap-1.5 border-l border-topnav-border px-3 md:flex">
+      <span className="hidden h-8 items-center gap-1.5 border-l border-topnav-border px-3 lg:flex">
         <UserIcon className="size-4" aria-hidden="true" />
         <span className="num">{data?.accountId ?? "000000000000"}</span>
       </span>
@@ -49,7 +49,7 @@ export function EmulatorTopNavItems() {
         type="button"
         onClick={() => setTheme(isDark ? "light" : "dark")}
         aria-label={isDark ? "Use light theme" : "Use dark theme"}
-        className="flex h-10 items-center border-l border-topnav-border px-3 hover:text-topnav-title"
+        className="flex h-8 items-center border-l border-topnav-border px-3 hover:text-topnav-title"
       >
         {isDark ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
       </button>

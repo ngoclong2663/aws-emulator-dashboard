@@ -13,7 +13,7 @@ import { formatDateTime } from "@/lib/format";
 import { databaseHref, databaseStatus, statusText } from "../lib/status";
 import type { TEvent } from "../types";
 
-export const ROOT = { label: "RDS", href: "/rds/databases" };
+export const ROOT = { label: "Aurora and RDS", href: "/rds/databases" };
 export const linkClass = "font-bold text-link hover:text-link-hover hover:underline";
 
 export const RdsNotice = () => (

@@ -1,31 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { MenuIcon } from "lucide-react";
 
-import { useSidebar } from "@/components/ui/sidebar";
 import { EmulatorTopNavItems } from "@/features/emulator/components/EmulatorTopNavItems";
 
 import { ProductMark } from "./ProductMark";
+import { ServiceSearch } from "./ServiceSearch";
+import { ServicesMenu } from "./ServicesMenu";
 
-/** Dark 40px bar across the window, like the AWS console's top navigation. */
+/** 48px bar across the window, like the AWS console's: home, services, search, then the emulator. */
 export function TopNavigation() {
-  const { toggleSidebar } = useSidebar();
   return (
-    <header className="sticky top-0 z-30 flex h-10 shrink-0 items-center justify-between bg-topnav pr-1 pl-2">
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          aria-label="Toggle navigation"
-          className="flex size-8 items-center justify-center rounded-md text-topnav-text hover:text-topnav-title"
-        >
-          <MenuIcon className="size-4" />
-        </button>
-        <Link href="/s3" className="flex items-center gap-2 px-1 text-topnav-title">
-          <ProductMark className="size-5" />
-          <span className="text-sm font-bold">Emulator Console</span>
+    <header className="flex h-12 items-center justify-between gap-2 border-b border-topnav-border bg-topnav pr-1 pl-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <Link href="/" aria-label="Console Home" className="flex shrink-0 items-center gap-2 text-topnav-title">
+          <ProductMark className="size-6" />
+          <span className="hidden text-sm font-bold lg:inline">Emulator Console</span>
         </Link>
+        <span aria-hidden="true" className="hidden h-6 border-l border-topnav-border sm:block" />
+        <ServicesMenu />
+        <ServiceSearch />
       </div>
       <EmulatorTopNavItems />
     </header>

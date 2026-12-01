@@ -1,0 +1,209 @@
+import {
+  BlocksIcon,
+  CylinderIcon,
+  DatabaseIcon,
+  KeyRoundIcon,
+  type LucideIcon,
+  MemoryStickIcon,
+  NetworkIcon,
+  ServerIcon,
+  SlidersHorizontalIcon,
+  Table2Icon,
+  UsersIcon,
+} from "lucide-react";
+
+export const SERVICE_IDS = ["s3", "ec2", "vpc", "rds", "elasticache", "dynamodb", "sqs", "secrets", "ssm", "iam"] as const;
+export type TServiceId = (typeof SERVICE_IDS)[number];
+
+export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Security and identity" | "Management";
+
+type TServiceLink = { label: string; href: string };
+
+export type TService = {
+  id: TServiceId;
+  /** Short, as in the favorites bar. */
+  name: string;
+  /** As in the side navigation and the breadcrumbs. */
+  title: string;
+  description: string;
+  category: TServiceCategory;
+  icon: LucideIcon;
+  /** Where the service opens. */
+  href: string;
+  /** Its own side navigation. */
+  sections: { title?: string; links: TServiceLink[] }[];
+  /** Other words people search for. */
+  keywords: string;
+};
+
+/** Every service of the console. The side navigation, favorites, search and home page all read this. */
+export const SERVICES: Record<TServiceId, TService> = {
+  s3: {
+    id: "s3",
+    name: "S3",
+    title: "Amazon S3",
+    description: "Buckets and the objects in them",
+    category: "Storage",
+    icon: CylinderIcon,
+    href: "/s3",
+    sections: [{ links: [{ label: "Buckets", href: "/s3" }] }],
+    keywords: "simple storage service object file upload",
+  },
+  ec2: {
+    id: "ec2",
+    name: "EC2",
+    title: "EC2",
+    description: "Instances, key pairs and load balancers",
+    category: "Compute",
+    icon: ServerIcon,
+    href: "/ec2/instances",
+    sections: [
+      {
+        title: "Instances",
+        links: [
+          { label: "Instances", href: "/ec2/instances" },
+          { label: "Launch templates", href: "/ec2/launch-templates" },
+        ],
+      },
+      { title: "Network and security", links: [{ label: "Key pairs", href: "/ec2/key-pairs" }] },
+      {
+        title: "Load balancing",
+        links: [
+          { label: "Load balancers", href: "/ec2/load-balancers" },
+          { label: "Target groups", href: "/ec2/target-groups" },
+        ],
+      },
+    ],
+    keywords: "elastic compute cloud virtual machine server elb alb nlb ssh",
+  },
+  vpc: {
+    id: "vpc",
+    name: "VPC",
+    title: "VPC",
+    description: "Networks, subnets, routes and security groups",
+    category: "Networking",
+    icon: NetworkIcon,
+    href: "/vpc",
+    sections: [{ links: [{ label: "Your VPCs", href: "/vpc" }] }],
+    keywords: "virtual private cloud network subnet route table security group gateway",
+  },
+  rds: {
+    id: "rds",
+    name: "Aurora and RDS",
+    title: "Aurora and RDS",
+    description: "PostgreSQL, MySQL and MariaDB databases",
+    category: "Database",
+    icon: DatabaseIcon,
+    href: "/rds/databases",
+    sections: [
+      {
+        links: [
+          { label: "Databases", href: "/rds/databases" },
+          { label: "Snapshots", href: "/rds/snapshots" },
+          { label: "Subnet groups", href: "/rds/subnet-groups" },
+          { label: "Parameter groups", href: "/rds/parameter-groups" },
+        ],
+      },
+    ],
+    keywords: "relational database service postgres postgresql mysql mariadb sql",
+  },
+  elasticache: {
+    id: "elasticache",
+    name: "ElastiCache",
+    title: "ElastiCache",
+    description: "Valkey, Redis and Memcached caches",
+    category: "Database",
+    icon: MemoryStickIcon,
+    href: "/elasticache/caches",
+    sections: [
+      {
+        links: [
+          { label: "Caches", href: "/elasticache/caches" },
+          { label: "Snapshots", href: "/elasticache/snapshots" },
+          { label: "Subnet groups", href: "/elasticache/subnet-groups" },
+          { label: "Parameter groups", href: "/elasticache/parameter-groups" },
+          { label: "Users", href: "/elasticache/users" },
+        ],
+      },
+    ],
+    keywords: "valkey redis memcached cache",
+  },
+  dynamodb: {
+    id: "dynamodb",
+    name: "DynamoDB",
+    title: "Amazon DynamoDB",
+    description: "Tables, items and PartiQL",
+    category: "Database",
+    icon: Table2Icon,
+    href: "/dynamodb",
+    sections: [
+      {
+        links: [
+          { label: "Tables", href: "/dynamodb" },
+          { label: "PartiQL editor", href: "/partiql" },
+        ],
+      },
+    ],
+    keywords: "nosql key value sql query",
+  },
+  sqs: {
+    id: "sqs",
+    name: "Simple Queue Service",
+    title: "Amazon SQS",
+    description: "Queues and their messages",
+    category: "Application integration",
+    icon: BlocksIcon,
+    href: "/sqs",
+    sections: [{ links: [{ label: "Queues", href: "/sqs" }] }],
+    keywords: "sqs message fifo dead letter",
+  },
+  secrets: {
+    id: "secrets",
+    name: "Secrets Manager",
+    title: "Secrets Manager",
+    description: "Passwords and other secrets, with versions",
+    category: "Security and identity",
+    icon: KeyRoundIcon,
+    href: "/secrets",
+    sections: [{ links: [{ label: "Secrets", href: "/secrets" }] }],
+    keywords: "password credential",
+  },
+  ssm: {
+    id: "ssm",
+    name: "Parameter Store",
+    title: "Parameter Store",
+    description: "App configuration by path (Systems Manager)",
+    category: "Management",
+    icon: SlidersHorizontalIcon,
+    href: "/ssm",
+    sections: [{ links: [{ label: "Parameters", href: "/ssm" }] }],
+    keywords: "ssm systems manager config env configuration",
+  },
+  iam: {
+    id: "iam",
+    name: "IAM",
+    title: "IAM",
+    description: "Users, groups, roles and policies",
+    category: "Security and identity",
+    icon: UsersIcon,
+    href: "/iam/users",
+    sections: [
+      {
+        title: "Access management",
+        links: [
+          { label: "User groups", href: "/iam/groups" },
+          { label: "Users", href: "/iam/users" },
+          { label: "Roles", href: "/iam/roles" },
+          { label: "Policies", href: "/iam/policies" },
+        ],
+      },
+    ],
+    keywords: "identity access management permission access key",
+  },
+};
+
+export const SERVICE_LIST: TService[] = SERVICE_IDS.map((id) => SERVICES[id]);
+
+const CATEGORIES: TServiceCategory[] = ["Compute", "Storage", "Database", "Networking", "Application integration", "Security and identity", "Management"];
+
+export const SERVICES_BY_CATEGORY = CATEGORIES.map((category) => ({ category, services: SERVICE_LIST.filter((s) => s.category === category) }));

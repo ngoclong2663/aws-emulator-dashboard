@@ -196,7 +196,7 @@ export function LaunchScreen() {
           </ConsoleContainer>
         </div>
 
-        <ConsoleContainer title="Summary" className="xl:sticky xl:top-14">
+        <ConsoleContainer title="Summary" className="xl:sticky xl:top-[calc(var(--shell-top)+3.5rem)]">
           <div className="flex flex-col gap-4">
             <Field data-invalid={Boolean(errors.count)}>
               <FieldLabel htmlFor="launch-count">Number of instances</FieldLabel>
