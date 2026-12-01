@@ -26,8 +26,8 @@ function useCopy() {
   return { copied, copy };
 }
 
-/** Reference data beside a short list: how to point code at this emulator, and its limits. */
-export function ConnectPanel({ limits, rows: customRows }: ConnectPanelProps) {
+/** How to point code at this emulator. */
+export function ConnectSnippet({ className }: { className?: string }) {
   const health = useEmulatorHealth();
   // The top bar hydrates first, so its answer can be here before this panel has matched the server's text.
   const data = useHydrated() ? health.data : undefined;
@@ -46,6 +46,28 @@ export function ConnectPanel({ limits, rows: customRows }: ConnectPanelProps) {
     "unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE",
   ].join("\n");
 
+  return (
+    <ConsoleContainer
+      title="Connect your code"
+      className={className}
+      description="For the shell of your app or tests. The keys change on every start."
+      actions={
+        <ConsoleButton onClick={() => copy(snippet)}>
+          {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+          {copied ? "Copied" : "Copy"}
+        </ConsoleButton>
+      }
+    >
+      <pre className="overflow-x-auto rounded-lg bg-raised px-3 py-2.5 font-mono text-xs leading-5">{snippet}</pre>
+    </ConsoleContainer>
+  );
+}
+
+/** Reference data beside a short list: how to point code at this emulator, and its limits. */
+export function ConnectPanel({ limits, rows: customRows }: ConnectPanelProps) {
+  const health = useEmulatorHealth();
+  const data = useHydrated() ? health.data : undefined;
+
   const mib = (bytes: number) => `${formatCount(bytes / 1024 / 1024)} MiB`;
   const rows: [string, string][] = customRows ?? [
     ["Objects per bucket", limits ? formatCount(limits.maxObjectsPerBucket) : "1,000"],
@@ -57,18 +79,7 @@ export function ConnectPanel({ limits, rows: customRows }: ConnectPanelProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      <ConsoleContainer
-        title="Connect your code"
-        description="Run this in the shell that runs your app or tests. The keys change on every emulator start."
-        actions={
-          <ConsoleButton onClick={() => copy(snippet)}>
-            {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-            {copied ? "Copied" : "Copy"}
-          </ConsoleButton>
-        }
-      >
-        <pre className="overflow-x-auto rounded-lg bg-raised px-3 py-2.5 font-mono text-xs leading-5">{snippet}</pre>
-      </ConsoleContainer>
+      <ConnectSnippet />
 
       <ConsoleContainer title="Emulator limits">
         <dl className="flex flex-col">
