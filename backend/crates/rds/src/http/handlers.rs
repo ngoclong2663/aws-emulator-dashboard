@@ -1,29 +1,25 @@
 use axum::{
     Json,
     extract::{Path, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
 };
-use serde::Deserialize;
 use serde_json::{Value, json};
-use shared::{error::AppError, extract::ValidatedQuery};
-use validator::Validate;
+use shared::{
+    error::AppError,
+    extract::{ValidatedJson, ValidatedQuery},
+};
 
-use super::RdsState;
-use crate::domain::{ClusterDetails, Databases, InstanceDetails};
+use super::{RdsState, dto::*};
+use crate::domain::{Action, ClusterDetails, Databases, InstanceDetails, Options};
 
 type ApiResult<T> = Result<T, AppError>;
 type Rds = State<RdsState>;
 
-/// Absent means "any"; present but empty is an error, as in the Next.js API.
-#[derive(Deserialize, Validate)]
-pub struct VpcQuery {
-    #[validate(length(min = 1, message = "Not a VPC ID"))]
-    pub vpc: Option<String>,
-}
+const DONE: StatusCode = StatusCode::NO_CONTENT;
 
-#[derive(Deserialize, Validate)]
-pub struct FileQuery {
-    #[serde(default)]
-    pub file: String,
+fn created(id: String) -> Response {
+    (StatusCode::CREATED, Json(json!({ "id": id }))).into_response()
 }
 
 pub async fn list_databases(
@@ -73,4 +69,81 @@ pub async fn list_parameter_groups(State(s): Rds) -> ApiResult<Json<Value>> {
 pub async fn list_parameters(State(s): Rds, Path(name): Path<String>) -> ApiResult<Json<Value>> {
     let found = s.use_cases.list_parameters(&name).await?;
     Ok(Json(json!({ "parameters": found })))
+}
+
+pub async fn list_options(
+    State(s): Rds,
+    ValidatedQuery(q): ValidatedQuery<OptionsQuery>,
+) -> ApiResult<Json<Options>> {
+    let found = s.use_cases.list_options(&q.engine, q.version.as_deref());
+    Ok(Json(found.await?))
+}
+
+pub async fn create_database(
+    State(s): Rds,
+    ValidatedJson(body): ValidatedJson<CreateDatabaseRequest>,
+) -> ApiResult<Response> {
+    Ok(created(s.use_cases.create_database(body.into()).await?))
+}
+
+pub async fn modify_instance(
+    State(s): Rds,
+    Path(id): Path<String>,
+    ValidatedJson(body): ValidatedJson<ModifyRequest>,
+) -> ApiResult<StatusCode> {
+    s.use_cases.modify_instance(&id, &body.into()).await?;
+    Ok(DONE)
+}
+
+pub async fn run_action(
+    State(s): Rds,
+    Path(id): Path<String>,
+    ValidatedJson(body): ValidatedJson<ActionRequest>,
+) -> ApiResult<StatusCode> {
+    let action = match body.action.as_str() {
+        "start" => Action::Start,
+        "stop" => Action::Stop,
+        "reboot" => Action::Reboot,
+        _ => return Err(AppError::field("action", "Choose start, stop or reboot")),
+    };
+    s.use_cases.run_action(&id, action).await?;
+    Ok(DONE)
+}
+
+/// Takes a final snapshot (`?finalSnapshot=`), or skips it (`?skipFinalSnapshot=true`).
+pub async fn delete_instance(
+    State(s): Rds,
+    Path(id): Path<String>,
+    ValidatedQuery(q): ValidatedQuery<DeleteQuery>,
+) -> ApiResult<StatusCode> {
+    let name = q.final_snapshot.as_deref().map(lowered);
+    s.use_cases
+        .delete_instance(&id, name.as_deref(), q.skip_final_snapshot.is_true())
+        .await?;
+    Ok(DONE)
+}
+
+pub async fn create_snapshot(
+    State(s): Rds,
+    ValidatedJson(body): ValidatedJson<CreateSnapshotRequest>,
+) -> ApiResult<Response> {
+    let (database, id) = (lowered(&body.database_id), lowered(&body.id));
+    s.use_cases.create_snapshot(&database, &id).await?;
+    Ok(created(id))
+}
+
+/// Identifiers may have a colon, so they travel as `?id=`.
+pub async fn delete_snapshot(
+    State(s): Rds,
+    ValidatedQuery(q): ValidatedQuery<IdQuery>,
+) -> ApiResult<StatusCode> {
+    s.use_cases.delete_snapshot(&q.id).await?;
+    Ok(DONE)
+}
+
+pub async fn restore_snapshot(
+    State(s): Rds,
+    ValidatedJson(body): ValidatedJson<RestoreRequest>,
+) -> ApiResult<Response> {
+    Ok(created(s.use_cases.restore_snapshot(body.into()).await?))
 }

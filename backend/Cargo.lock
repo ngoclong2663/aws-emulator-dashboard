@@ -2599,6 +2599,7 @@ name = "rds"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "aws-sdk-ec2",
  "aws-sdk-rds",
  "axum",
  "serde",

@@ -208,3 +208,67 @@ pub struct Parameter {
     pub modifiable: bool,
     pub description: Option<String>,
 }
+
+/// What can be ordered: versions newest first, and the classes of one version.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Options {
+    pub versions: Vec<String>,
+    pub default_version: String,
+    pub version: String,
+    pub classes: Vec<String>,
+}
+
+/// Never a password: Secrets Manager makes and keeps it.
+#[derive(Debug, Clone, Default)]
+pub struct NewInstance {
+    pub id: String,
+    pub engine: String,
+    pub engine_version: String,
+    pub instance_class: String,
+    pub storage: f64,
+    pub storage_type: String,
+    pub username: String,
+    /// Empty: none.
+    pub database_name: String,
+    /// Empty: the default VPC's.
+    pub subnet_group: String,
+    /// Empty: the VPC's default group.
+    pub security_group_ids: Vec<String>,
+    pub multi_az: bool,
+    pub backup_days: f64,
+    pub deletion_protection: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Changes {
+    pub instance_class: Option<String>,
+    pub storage: Option<f64>,
+    pub deletion_protection: Option<bool>,
+    /// Class and storage only: otherwise they wait for the maintenance window.
+    pub apply_now: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Action {
+    Start,
+    Stop,
+    Reboot,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Restore {
+    pub snapshot_id: String,
+    pub id: String,
+    pub instance_class: String,
+    pub subnet_group: String,
+    pub security_group_ids: Vec<String>,
+    pub deletion_protection: bool,
+}
+
+/// Which group a name belongs to, and whether it is the VPC's default one.
+#[derive(Debug, Clone)]
+pub struct SecurityGroup {
+    pub id: String,
+    pub is_default: bool,
+}

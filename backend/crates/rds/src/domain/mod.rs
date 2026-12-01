@@ -1,3 +1,4 @@
+pub mod checks;
 mod model;
 pub mod rules;
 

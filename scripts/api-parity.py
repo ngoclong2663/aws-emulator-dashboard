@@ -995,6 +995,152 @@ def scenario(base, sfx):
     rds("DeleteDBSnapshot", DBSnapshotIdentifier=f"{named}-s")
     rds("DeleteDBClusterSnapshot", DBClusterSnapshotIdentifier=f"{named}-cs")
     must("rds all gone", until(False))
+    # --- RDS, writes: a whole life cycle, and what AWS refuses but the emulator would accept.
+    w, wr = f"{named}-w", f"{named}-r"
+
+    def becomes(id_, wanted):
+        for _ in range(60):
+            if state(id_) == wanted:
+                return True
+            time.sleep(0.5)
+        return False
+
+    body = {"id": w, "engine": "postgres", "engineVersion": "17.9", "instanceClass": "db.t3.micro", "storage": 20, "username": "app", "databaseName": "app", "subnetGroup": named, "securityGroupIds": [nsg], "backupDays": 2}
+    for engine in ("postgres", "mysql", "mariadb", "aurora-postgresql"):
+        _, out = step(f"rdsw options {engine}", "GET", f"/rds/options?engine={engine}", exact=True, expect=200)
+        must(f"rdsw options {engine} usable", (out or {}).get("defaultVersion") in (out or {}).get("versions", []) and (out or {}).get("classes"))
+    _, out = step("rdsw options of a version", "GET", "/rds/options?engine=postgres&version=17.9", exact=True, expect=200)
+    must("rdsw options t3", "db.t3.micro" in (out or {}).get("classes", []) and len(out["classes"]) == len(set(out["classes"])))
+    for label, q in (("none", ""), ("empty", "?engine="), ("bad engine", "?engine=a%20b"), ("bad version", "?engine=postgres&version=x"), ("empty version", "?engine=postgres&version=")):
+        step(f"rdsw options {label}", "GET", f"/rds/options{q}", exact=True, expect=400)
+    step("rdsw options unknown engine", "GET", "/rds/options?engine=nope", exact=True)
+    step("rdsw options unknown version", "GET", "/rds/options?engine=postgres&version=1.2", exact=True)
+    bad = {"id": ["", "1a", "a-", "a--b", "a_b", "é", "a" * 64, "a.b"], "engine": ["", "oracle-ee", "Postgres"], "engineVersion": ["", "x", "1 2"], "instanceClass": ["", "t3", "db.t3", "db.T3.micro"], "storage": [19, 65537, 20.5, 0], "storageType": ["io1", ""], "username": ["", "1a", "a-b", "admin", "USER", "rdsadmin", "u" * 64], "databaseName": ["1a", "a-b", "d" * 64], "subnetGroup": ["a/b", "parity-none"], "securityGroupIds": [["sg-x"], [nsg, nsg], ["sg-0123456789abcdef0"]], "backupDays": [36, -1, 1.5]}
+    for field, values in bad.items():
+        for value in values:
+            _, out = step(f"rdsw bad {field} {str(value)[:12]}", "POST", "/rds/databases", {**body, field: value}, expect=400)
+            must(f"rdsw bad {field} {str(value)[:12]} named", list((out or {}).get("error", {}).get("details", {}).get("fields", {})) == [field])
+    for field in ("id", "engine", "engineVersion", "instanceClass", "storage", "username"):
+        step(f"rdsw without {field}", "POST", "/rds/databases", {k: v for k, v in body.items() if k != field}, expect=400)
+    step("rdsw long mysql user", "POST", "/rds/databases", {**body, "engine": "mysql", "engineVersion": "8.4.4", "username": "u" * 17}, expect=400)
+    for field, value in (("engineVersion", "99.1"), ("instanceClass", "db.x9.foo")):
+        _, out = step(f"rdsw unknown {field}", "POST", "/rds/databases", {**body, field: value}, expect=400)
+        must(f"rdsw unknown {field} named", list((out or {}).get("error", {}).get("details", {}).get("fields", {})) == [field])
+    _, other = step("rdsw other vpc", "POST", "/vpc/vpcs", {"name": f"parity-other-{sfx}", "cidr": "10.73.0.0/16"}, expect=201)
+    ov = (other or {}).get("id", "vpc-0")
+    _, x = step("rdsw other group", "POST", f"/vpc/vpcs/{ov}/security-groups", {"name": "x", "description": "x"}, expect=201)
+    step("rdsw group of another vpc", "POST", "/rds/databases", {**body, "securityGroupIds": [(x or {}).get("id", "sg-0")]}, expect=400)
+    step("rdsw other vpc deleted", "POST", f"/vpc/vpcs/{ov}/delete-next", expect=200)
+    for _ in range(8):
+        if (call(base, "POST", f"/vpc/vpcs/{ov}/delete-next")[1] or {}).get("done", True):
+            break
+    must("rdsw nothing was made", state(w) is None)
+    _, out = step("rdsw create", "POST", "/rds/databases", {**body, "id": f" {w.upper()} "}, expect=201)
+    must("rdsw create lowers the name", out == {"id": w})
+    step("rdsw create twice", "POST", "/rds/databases", body, expect=409)
+    must("rdsw available", becomes(w, "available"))
+    got = same("written instance", f"/rds/instances/{w}")
+    must("rdsw as asked", (got.get("engineVersion"), got.get("storage"), got.get("storageType"), got.get("databaseName"), got.get("username"), got.get("backupDays"), got.get("subnetGroup"), got.get("securityGroupIds"), got.get("publiclyAccessible")) == ("17.9", 20, "gp3", "app", "app", 2, named, [nsg], False))
+    must("rdsw password is managed", got.get("secretArn"))
+    put = lambda label, change, expect: step(f"rdsw modify {label}", "PATCH", f"/rds/instances/{w}", change, expect=expect)
+    for label, change in (("nothing", {}), ("only when", {"applyNow": True}), ("bad class", {"instanceClass": "x"}), ("unknown class", {"instanceClass": "db.x9.foo"}), ("too small", {"storage": 19}), ("shrink to same tenth", {"storage": 21}), ("fraction", {"storage": 30.5})):
+        put(label, change, 400)
+    put("class later", {"instanceClass": "db.t3.small"}, 204)
+    put("storage later", {"storage": 30}, 204)
+    pending = lambda: {p["key"]: p["value"] for p in (call(base, "GET", f"/rds/instances/{w}")[1] or {}).get("pending", [])}
+    must("rdsw both wait", pending() == {"Class": "db.t3.small", "Storage (GiB)": "30"})
+    put("storage back", {"storage": 20}, 204)
+    must("rdsw current value cancels", pending() == {"Class": "db.t3.small"})
+    put("class now", {"instanceClass": "db.t3.small", "applyNow": True}, 204)
+    must("rdsw modified", becomes(w, "available") and pending() == {} and call(base, "GET", f"/rds/instances/{w}")[1].get("instanceClass") == "db.t3.small")
+    put("protect", {"deletionProtection": True}, 204)
+    step("rdsw delete protected", "DELETE", f"/rds/instances/{w}?skipFinalSnapshot=true", expect=409)
+    must("rdsw protected stays", state(w) == "available")
+    put("unprotect", {"deletionProtection": False}, 204)
+    act = lambda label, id_, action, expect: step(f"rdsw {label}", "POST", f"/rds/instances/{id_}/actions", {"action": action}, expect=expect)
+    act("bad action", w, "terminate", 400)
+    step("rdsw no action", "POST", f"/rds/instances/{w}/actions", {}, expect=400)
+    act("start running", w, "start", 409)
+    act("reboot", w, "reboot", 204)
+    must("rdsw rebooted", becomes(w, "available"))
+    act("stop", w, "stop", 204)
+    must("rdsw stopped", becomes(w, "stopped"))
+    act("stop stopped", w, "stop", 409)
+    act("reboot stopped", w, "reboot", 409)
+    put("stopped", {"instanceClass": "db.t3.micro"}, 409)
+    step("rdsw snapshot of stopped", "POST", "/rds/snapshots", {"databaseId": w, "id": f"{w}-x"}, expect=409)
+    act("start", w, "start", 204)
+    must("rdsw started", becomes(w, "available"))
+    snap = lambda id_: next((x for x in (call(base, "GET", "/rds/snapshots")[1] or {}).get("snapshots", []) if x["id"] == id_), {})
+
+    def snapped(id_):
+        for _ in range(40):
+            if snap(id_).get("status") == "available":
+                return True
+            time.sleep(0.5)
+        return False
+
+    for label, value in (("empty", ""), ("double hyphen", "a--b"), ("colon", "rds:a"), ("long", "a" * 256)):
+        step(f"rdsw snapshot {label}", "POST", "/rds/snapshots", {"databaseId": w, "id": value}, expect=400)
+    step("rdsw snapshot of none", "POST", "/rds/snapshots", {"databaseId": "parity-none", "id": f"{w}-x"}, expect=404)
+    _, out = step("rdsw snapshot", "POST", "/rds/snapshots", {"databaseId": w, "id": f"{w}-S"}, expect=201)
+    must("rdsw snapshot lowers the name", out == {"id": f"{w}-s"} and snapped(f"{w}-s"))
+    step("rdsw snapshot twice", "POST", "/rds/snapshots", {"databaseId": w, "id": f"{w}-s"}, expect=409)
+    automated = next((x["id"] for x in (call(base, "GET", "/rds/snapshots")[1] or {}).get("snapshots", []) if x["sourceId"] == w and x["type"] == "automated"), "rds:none")
+    _, out = step("rdsw delete automated", "DELETE", f"/rds/snapshots?id={urllib.parse.quote(automated, safe='')}", expect=409)
+    must("rdsw automated stays", snap(automated))
+    for label, q, code in (("none", "?id=parity-none", 404), ("without id", "", 400), ("bad", "?id=a%20b", 400)):
+        step(f"rdsw delete snapshot {label}", "DELETE", f"/rds/snapshots{q}", expect=code)
+    back = {"snapshotId": f"{w}-s", "id": wr, "instanceClass": "db.t3.micro", "subnetGroup": named, "securityGroupIds": []}
+    for label, change, code in (("none", {"snapshotId": "parity-none"}, 404), ("bad snapshot", {"snapshotId": "a b"}, 400), ("bad id", {"id": "1a"}, 400), ("taken id", {"id": w}, 409), ("bad class", {"instanceClass": "x"}, 400), ("unknown class", {"instanceClass": "db.x9.foo"}, 400), ("no group", {"subnetGroup": "parity-none"}, 400), ("missing sg", {"securityGroupIds": ["sg-0123456789abcdef0"]}, 400)):
+        step(f"rdsw restore {label}", "POST", "/rds/snapshots/restore", {**back, **change}, expect=code)
+    step("rdsw restore", "POST", "/rds/snapshots/restore", back, expect=201)
+    must("rdsw restored", becomes(wr, "available"))
+    got = same("restored instance", f"/rds/instances/{wr}")
+    sg_default = [g["id"] for g in (call(base, "GET", f"/vpc/vpcs/{nv}")[1] or {}).get("securityGroups", []) if g["name"] == "default"]
+    must("rdsw restored as asked", got.get("secretArn") and got.get("subnetGroup") == named and got.get("instanceClass") == "db.t3.micro" and got.get("publiclyAccessible") is False)
+    must("rdsw no group means the vpc's default", len(sg_default) == 1 and got.get("securityGroupIds") == sg_default)
+    rds("CreateDBInstanceReadReplica", DBInstanceIdentifier=f"{w}-rr", SourceDBInstanceIdentifier=w)
+    must("rdsw replica", becomes(f"{w}-rr", "available"))
+    act("stop source", w, "stop", 409)
+    act("stop replica", f"{w}-rr", "stop", 409)
+    must("rdsw neither stopped", state(w) == "available" and state(f"{w}-rr") == "available")
+    step("rdsw replica final snapshot", "DELETE", f"/rds/instances/{w}-rr?finalSnapshot={w}-f", expect=400)
+    step("rdsw replica deleted", "DELETE", f"/rds/instances/{w}-rr?skipFinalSnapshot=true", expect=204)
+    rds("CreateDBCluster", DBClusterIdentifier=f"{w}-c", Engine="aurora-postgresql", **managed)
+    rds("CreateDBInstance", DBInstanceIdentifier=f"{w}-m", DBClusterIdentifier=f"{w}-c", Engine="aurora-postgresql", DBInstanceClass="db.r6g.large")
+    must("rdsw member", becomes(f"{w}-m", "available"))
+    act("stop member", f"{w}-m", "stop", 409)
+    for label, change in (("storage", {"storage": 50}), ("protection", {"deletionProtection": True})):
+        step(f"rdsw member {label}", "PATCH", f"/rds/instances/{w}-m", change, expect=400)
+    step("rdsw member class", "PATCH", f"/rds/instances/{w}-m", {"instanceClass": "db.r6g.xlarge", "applyNow": True}, expect=204)
+    must("rdsw member changed", becomes(f"{w}-m", "available"))
+    step("rdsw member snapshot", "POST", "/rds/snapshots", {"databaseId": f"{w}-m", "id": f"{w}-ms"}, expect=400)
+    act("reboot member", f"{w}-m", "reboot", 204)
+    must("rdsw member rebooted", becomes(f"{w}-m", "available"))
+    step("rdsw member final snapshot", "DELETE", f"/rds/instances/{w}-m?finalSnapshot={w}-f", expect=400)
+    step("rdsw member deleted", "DELETE", f"/rds/instances/{w}-m?skipFinalSnapshot=true", expect=204)
+    for label, q in (("neither", ""), ("both", f"?finalSnapshot={w}-f&skipFinalSnapshot=true"), ("bad name", "?finalSnapshot=a--b"), ("empty name", "?finalSnapshot="), ("not skipped", "?skipFinalSnapshot=false")):
+        step(f"rdsw delete {label}", "DELETE", f"/rds/instances/{w}{q}", expect=400)
+    step("rdsw delete taken name", "DELETE", f"/rds/instances/{w}?finalSnapshot={w}-s", expect=409)
+    must("rdsw still there", state(w) == "available")
+    step("rdsw delete with snapshot", "DELETE", f"/rds/instances/{w}?finalSnapshot={w}-F", expect=204)
+    must("rdsw deleted", becomes(w, None))
+    must("rdsw final snapshot kept", snapped(f"{w}-f"))
+    step("rdsw delete restored", "DELETE", f"/rds/instances/{wr}?skipFinalSnapshot=true", expect=204)
+    must("rdsw restored deleted", becomes(wr, None))
+    for label, method, path, b in (("modify", "PATCH", "", {"instanceClass": "db.t3.micro"}), ("action", "POST", "/actions", {"action": "stop"}), ("delete", "DELETE", "?skipFinalSnapshot=true", None)):
+        step(f"rdsw {label} missing", method, f"/rds/instances/{w}{path}", b, expect=404)
+        step(f"rdsw {label} bad id", method, f"/rds/instances/1x{path}", b, expect=400)
+    for id_ in (f"{w}-s", f"{w}-f"):
+        step(f"rdsw delete {'kept' if id_.endswith('s') else 'final'} snapshot", "DELETE", f"/rds/snapshots?id={id_}", expect=204)
+        must(f"rdsw {id_[-1]} snapshot gone", not snap(id_))
+    for _ in range(40):
+        if rds("DescribeDBInstances", DBInstanceIdentifier=f"{w}-m")[0] != 200:
+            break
+        time.sleep(0.5)
+    rds("DeleteDBCluster", DBClusterIdentifier=f"{w}-c", SkipFinalSnapshot="true")
+    must("rdsw all gone", until(False))
     rds("DeleteDBParameterGroup", DBParameterGroupName=named)
     rds("DeleteDBSubnetGroup", DBSubnetGroupName=named)
     _, text = efs("POST", "/file-systems", {"CreationToken": named})

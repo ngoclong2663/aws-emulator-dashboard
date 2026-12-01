@@ -93,3 +93,6 @@ export type TSnapshot = {
 export type TSubnetGroup = { name: string; description: string; status: string; vpcId: string | null; subnets: { id: string; zone: string }[] };
 export type TParameterGroup = { name: string; family: string; description: string };
 export type TParameter = { name: string; value: string | null; source: string; applyType: string; modifiable: boolean; description: string | null };
+
+/** What can be ordered: versions newest first, and the classes of one version. */
+export type TOptions = { versions: string[]; defaultVersion: string; version: string; classes: string[] };

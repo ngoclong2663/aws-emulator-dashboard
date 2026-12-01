@@ -150,6 +150,18 @@ function fromAws(err: TAwsLikeError): ApiError | undefined {
       return new ApiError(404, "DATABASE_NOT_FOUND", "The database does not exist");
     case "DBLogFileNotFoundFault":
       return new ApiError(404, "LOG_FILE_NOT_FOUND", "The database has no such log file");
+    case "DBInstanceAlreadyExists":
+    case "DBInstanceAlreadyExistsFault":
+      return new ApiError(409, "DATABASE_ALREADY_EXISTS", "A database with this identifier already exists");
+    case "DBSnapshotNotFound":
+    case "DBSnapshotNotFoundFault":
+      return new ApiError(404, "SNAPSHOT_NOT_FOUND", "The snapshot does not exist");
+    case "DBSnapshotAlreadyExists":
+    case "DBSnapshotAlreadyExistsFault":
+      return new ApiError(409, "SNAPSHOT_ALREADY_EXISTS", "A snapshot with this identifier already exists");
+    case "InvalidDBInstanceState":
+    case "InvalidDBInstanceStateFault":
+      return new ApiError(409, "INVALID_DATABASE_STATE", message);
     case "DBParameterGroupNotFound":
     case "DBParameterGroupNotFoundFault":
       return new ApiError(404, "PARAMETER_GROUP_NOT_FOUND", "The parameter group does not exist");

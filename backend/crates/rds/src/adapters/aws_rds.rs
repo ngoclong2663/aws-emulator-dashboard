@@ -4,8 +4,9 @@ use shared::aws::{AwsClients, aws_failure, iso_from_millis, iso_from_nanos};
 
 use crate::{
     domain::{
-        AppliedGroup, Cluster, ClusterInfo, Event, Instance, InstanceInfo, Kind, LogFile, Member,
-        Pair, Parameter, ParameterGroup, Snapshot, Subnet, SubnetGroup,
+        Action, AppliedGroup, Changes, Cluster, ClusterInfo, Event, Instance, InstanceInfo, Kind,
+        LogFile, Member, NewInstance, Pair, Parameter, ParameterGroup, Restore, SecurityGroup,
+        Snapshot, Subnet, SubnetGroup,
     },
     error::RdsError,
     ports::out::DatabaseStore,
@@ -26,6 +27,10 @@ impl AwsDatabaseStore {
     async fn rds(&self) -> R<Client> {
         Ok(self.aws.get().await?.rds)
     }
+
+    async fn ec2(&self) -> R<aws_sdk_ec2::Client> {
+        Ok(self.aws.get().await?.ec2)
+    }
 }
 
 /// Every item of a paginated call.
@@ -38,6 +43,23 @@ macro_rules! all {
             .collect::<Result<Vec<_>, _>>()
             .await
             .map_err(aws_failure)?
+    };
+}
+
+/// Sends a request and maps its error.
+macro_rules! send {
+    ($request:expr) => {
+        $request.send().await.map_err(aws_failure)?
+    };
+}
+
+/// Sends a request and explains its error: see [`RdsError::explained`].
+macro_rules! explain {
+    ($request:expr) => {
+        $request
+            .send()
+            .await
+            .map_err(|e| RdsError::from(aws_failure(e)).explained())?
     };
 }
 
@@ -185,6 +207,26 @@ fn cluster(c: &aws::DbCluster) -> ClusterInfo {
     }
 }
 
+fn snapshot(s: &aws::DbSnapshot) -> Snapshot {
+    Snapshot {
+        id: owned(s.db_snapshot_identifier()),
+        kind: Kind::Instance,
+        source_id: owned(s.db_instance_identifier()),
+        snapshot_type: owned(s.snapshot_type()),
+        status: owned(s.status()),
+        engine: owned(s.engine()),
+        engine_version: owned(s.engine_version()),
+        storage: s.allocated_storage().unwrap_or(0),
+        encrypted: s.encrypted().unwrap_or(false),
+        created_at: iso(s.snapshot_create_time()),
+    }
+}
+
+/// The checks made it a whole number in range.
+fn int(value: f64) -> i32 {
+    value as i32
+}
+
 #[async_trait]
 impl DatabaseStore for AwsDatabaseStore {
     async fn instances(&self) -> R<Vec<InstanceInfo>> {
@@ -272,18 +314,7 @@ impl DatabaseStore for AwsDatabaseStore {
         let rds = self.rds().await?;
         let instances = all!(rds.describe_db_snapshots());
         let clusters = all!(rds.describe_db_cluster_snapshots());
-        let of_instances = instances.iter().map(|s| Snapshot {
-            id: owned(s.db_snapshot_identifier()),
-            kind: Kind::Instance,
-            source_id: owned(s.db_instance_identifier()),
-            snapshot_type: owned(s.snapshot_type()),
-            status: owned(s.status()),
-            engine: owned(s.engine()),
-            engine_version: owned(s.engine_version()),
-            storage: s.allocated_storage().unwrap_or(0),
-            encrypted: s.encrypted().unwrap_or(false),
-            created_at: iso(s.snapshot_create_time()),
-        });
+        let of_instances = instances.iter().map(snapshot);
         let of_clusters = clusters.iter().map(|s| Snapshot {
             id: owned(s.db_cluster_snapshot_identifier()),
             kind: Kind::Cluster,
@@ -346,5 +377,156 @@ impl DatabaseStore for AwsDatabaseStore {
                 description: text(p.description()),
             })
             .collect())
+    }
+
+    async fn versions(&self, engine: &str) -> R<Vec<String>> {
+        let found = all!(
+            self.rds()
+                .await?
+                .describe_db_engine_versions()
+                .engine(engine)
+        );
+        Ok(found.iter().map(|v| owned(v.engine_version())).collect())
+    }
+
+    async fn default_version(&self, engine: &str) -> R<String> {
+        let request = self.rds().await?.describe_db_engine_versions();
+        let out = send!(request.engine(engine).default_only(true));
+        let first = out.db_engine_versions().first();
+        Ok(owned(first.and_then(|v| v.engine_version())))
+    }
+
+    async fn classes(&self, engine: &str, version: &str) -> R<Vec<String>> {
+        let request = self.rds().await?.describe_orderable_db_instance_options();
+        let found = all!(request.engine(engine).engine_version(version));
+        Ok(found.iter().map(|o| owned(o.db_instance_class())).collect())
+    }
+
+    async fn default_vpc(&self) -> R<Option<String>> {
+        let found = all!(self.ec2().await?.describe_vpcs());
+        let own = found.iter().find(|v| v.is_default().unwrap_or(false));
+        Ok(own.and_then(|v| text(v.vpc_id())))
+    }
+
+    async fn security_groups(&self, vpc: &str) -> R<Vec<SecurityGroup>> {
+        let of_vpc = aws_sdk_ec2::types::Filter::builder()
+            .name("vpc-id")
+            .values(vpc)
+            .build();
+        let request = self.ec2().await?.describe_security_groups();
+        let found = all!(request.filters(of_vpc));
+        Ok(found
+            .iter()
+            .map(|g| SecurityGroup {
+                id: owned(g.group_id()),
+                is_default: g.group_name() == Some("default"),
+            })
+            .collect())
+    }
+
+    async fn create_instance(&self, new: &NewInstance) -> R<()> {
+        let request = self.rds().await?.create_db_instance();
+        explain!(
+            request
+                .db_instance_identifier(&new.id)
+                .engine(&new.engine)
+                .engine_version(&new.engine_version)
+                .db_instance_class(&new.instance_class)
+                .allocated_storage(int(new.storage))
+                .storage_type(&new.storage_type)
+                .master_username(&new.username)
+                .manage_master_user_password(true)
+                .set_db_name(text(Some(&new.database_name)))
+                .set_db_subnet_group_name(text(Some(&new.subnet_group)))
+                .set_vpc_security_group_ids(Some(new.security_group_ids.clone()))
+                .multi_az(new.multi_az)
+                .backup_retention_period(int(new.backup_days))
+                .deletion_protection(new.deletion_protection)
+                // The emulator's default is public.
+                .publicly_accessible(false)
+        );
+        Ok(())
+    }
+
+    async fn modify_instance(&self, id: &str, changes: &Changes) -> R<()> {
+        let request = self.rds().await?.modify_db_instance();
+        explain!(
+            request
+                .db_instance_identifier(id)
+                .set_db_instance_class(changes.instance_class.clone())
+                .set_allocated_storage(changes.storage.map(int))
+                .set_deletion_protection(changes.deletion_protection)
+                .apply_immediately(changes.apply_now)
+        );
+        Ok(())
+    }
+
+    async fn run_action(&self, id: &str, action: Action) -> R<()> {
+        let rds = self.rds().await?;
+        match action {
+            Action::Start => {
+                send!(rds.start_db_instance().db_instance_identifier(id));
+            }
+            Action::Stop => {
+                send!(rds.stop_db_instance().db_instance_identifier(id));
+            }
+            Action::Reboot => {
+                send!(rds.reboot_db_instance().db_instance_identifier(id));
+            }
+        }
+        Ok(())
+    }
+
+    async fn delete_instance(&self, id: &str, final_snapshot: &str) -> R<()> {
+        let request = self.rds().await?.delete_db_instance();
+        explain!(
+            request
+                .db_instance_identifier(id)
+                .skip_final_snapshot(final_snapshot.is_empty())
+                .set_final_db_snapshot_identifier(text(Some(final_snapshot)))
+                .delete_automated_backups(true)
+        );
+        Ok(())
+    }
+
+    async fn snapshot(&self, id: &str) -> R<Snapshot> {
+        let request = self.rds().await?.describe_db_snapshots();
+        let out = send!(request.db_snapshot_identifier(id));
+        out.db_snapshots()
+            .first()
+            .map(snapshot)
+            .ok_or(RdsError::SnapshotNotFound)
+    }
+
+    async fn create_snapshot(&self, database: &str, id: &str) -> R<()> {
+        let request = self.rds().await?.create_db_snapshot();
+        explain!(
+            request
+                .db_instance_identifier(database)
+                .db_snapshot_identifier(id)
+        );
+        Ok(())
+    }
+
+    async fn delete_snapshot(&self, id: &str) -> R<()> {
+        let request = self.rds().await?.delete_db_snapshot();
+        send!(request.db_snapshot_identifier(id));
+        Ok(())
+    }
+
+    async fn restore(&self, restore: &Restore) -> R<()> {
+        let request = self.rds().await?.restore_db_instance_from_db_snapshot();
+        explain!(
+            request
+                .db_snapshot_identifier(&restore.snapshot_id)
+                .db_instance_identifier(&restore.id)
+                .db_instance_class(&restore.instance_class)
+                .set_db_subnet_group_name(text(Some(&restore.subnet_group)))
+                .set_vpc_security_group_ids(Some(restore.security_group_ids.clone()))
+                .deletion_protection(restore.deletion_protection)
+                .manage_master_user_password(true)
+                .publicly_accessible(false)
+        );
+        Ok(())
     }
 }

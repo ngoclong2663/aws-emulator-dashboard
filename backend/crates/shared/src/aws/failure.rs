@@ -176,6 +176,18 @@ impl From<AwsFailure> for AppError {
             "DBInstanceNotFound" | "DBClusterNotFoundFault" => {
                 AppError::not_found("DATABASE_NOT_FOUND", "The database does not exist")
             }
+            "DBInstanceAlreadyExists" => AppError::conflict(
+                "DATABASE_ALREADY_EXISTS",
+                "A database with this identifier already exists",
+            ),
+            "DBSnapshotNotFound" => {
+                AppError::not_found("SNAPSHOT_NOT_FOUND", "The snapshot does not exist")
+            }
+            "DBSnapshotAlreadyExists" => AppError::conflict(
+                "SNAPSHOT_ALREADY_EXISTS",
+                "A snapshot with this identifier already exists",
+            ),
+            "InvalidDBInstanceState" => AppError::conflict("INVALID_DATABASE_STATE", msg),
             "DBLogFileNotFoundFault" => {
                 AppError::not_found("LOG_FILE_NOT_FOUND", "The database has no such log file")
             }

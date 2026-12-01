@@ -8,9 +8,16 @@ use crate::{
     ports::out::DatabaseStore,
 };
 
+mod create_database;
+mod delete_instance;
 mod get_database;
 mod list_databases;
+mod list_options;
 mod list_others;
+mod modify_instance;
+mod network;
+mod run_action;
+mod snapshots;
 
 #[derive(Clone)]
 pub struct RdsUseCases {
@@ -27,7 +34,7 @@ fn check(ok: bool, field: &'static str, message: &'static str) -> Result<(), Rds
     if ok {
         Ok(())
     } else {
-        Err(RdsError::InvalidField { field, message })
+        Err(RdsError::field(field, message))
     }
 }
 
