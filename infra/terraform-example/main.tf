@@ -14,21 +14,22 @@ variable "emulator" { default = "https://127.0.0.1:9297" }
 
 # Everything points at the emulator. The CA comes from AWS_CA_BUNDLE (set by the make targets).
 provider "aws" {
-  region                      = "us-east-1"
-  shared_credentials_files    = [pathexpand("~/.aws/emulator/9297/emulator_credentials")]
-  skip_metadata_api_check     = true
-  skip_region_validation      = true
-  s3_use_path_style           = true
+  region                   = "us-east-1"
+  shared_credentials_files = [pathexpand("~/.aws/emulator/9297/emulator_credentials")]
+  skip_metadata_api_check  = true
+  skip_region_validation   = true
+  s3_use_path_style        = true
   endpoints {
-    ec2      = var.emulator
-    s3       = var.emulator
-    iam      = var.emulator
-    sts      = var.emulator
-    sqs      = var.emulator
-    ssm      = var.emulator
-    dynamodb = var.emulator
-    elbv2    = var.emulator
-    rds      = var.emulator
+    ec2         = var.emulator
+    s3          = var.emulator
+    iam         = var.emulator
+    sts         = var.emulator
+    sqs         = var.emulator
+    ssm         = var.emulator
+    dynamodb    = var.emulator
+    elbv2       = var.emulator
+    rds         = var.emulator
+    elasticache = var.emulator
   }
 }
 
@@ -162,6 +163,37 @@ resource "aws_db_instance" "main" {
   db_subnet_group_name        = aws_db_subnet_group.data.name
   vpc_security_group_ids      = [aws_security_group.db.id]
   skip_final_snapshot         = true
+}
+
+# The cache takes about 30 seconds: the provider waits before it checks.
+resource "aws_elasticache_subnet_group" "cache" {
+  name       = "tf-demo"
+  subnet_ids = aws_subnet.private[*].id
+}
+# The emulator enforces this group: without port 6379, connections are refused.
+resource "aws_security_group" "cache" {
+  name   = "tf-cache"
+  vpc_id = aws_vpc.main.id
+  ingress {
+    from_port       = 6379
+    to_port         = 6379
+    protocol        = "tcp"
+    security_groups = [aws_security_group.web.id]
+  }
+}
+resource "aws_elasticache_replication_group" "main" {
+  replication_group_id       = "tf-demo"
+  description                = "Sessions"
+  engine                     = "valkey"
+  engine_version             = "8.0"
+  node_type                  = "cache.t3.micro"
+  num_cache_clusters         = 2
+  automatic_failover_enabled = true
+  subnet_group_name          = aws_elasticache_subnet_group.cache.name
+  security_group_ids         = [aws_security_group.cache.id]
+  # The emulator reports another port than the one asked for. Without this, every apply would
+  # replace the cache and lose its data.
+  lifecycle { ignore_changes = [port] }
 }
 
 resource "aws_s3_bucket" "assets" { bucket = "tf-demo-assets" }
