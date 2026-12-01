@@ -1,6 +1,6 @@
 # Amazon RDS in AWS Emulator
 
-> Tested against **AWS Emulator 1.0.635** (2026-11-30) in Docker on macOS, with the AWS CLI v2, psql 17 and Terraform (provider 5.x). Lines marked **measured** come from our own probes. The newer 1.0.828 was tested in a separate container: see §5.
+> Tested against **AWS Emulator 1.0.635** (2026-11-30 and 2026-12-01) in Docker on macOS, with the AWS CLI v2, psql 17, the MariaDB client and Terraform (provider 5.x). Lines marked **measured** come from our own probes. The newer 1.0.828 was tested in a separate container: see §5.
 
 ## 1. In one minute
 RDS runs relational databases. A **DB instance** is one database server (PostgreSQL, MySQL, MariaDB…). An **Aurora cluster** is a storage volume shared by one writer and up to 15 readers; its instances hold no data of their own.
@@ -19,19 +19,21 @@ The control plane uses the query protocol with XML responses, like IAM. Instance
 
 | Area | Result (measured) |
 |---|---|
-| Engines | PostgreSQL, MySQL, MariaDB, Aurora (both), Oracle and SQL Server are listed and can be created. Only PostgreSQL and the Aurora Data API were tested with SQL |
+| Engines | PostgreSQL, MySQL, MariaDB, Aurora (both), Oracle and SQL Server are listed and can be created. PostgreSQL, MySQL, MariaDB and the Aurora Data API were tested with SQL |
 | Create | `available` within 1–2 s. Unknown engines, versions and classes, too little storage, short passwords and bad identifiers are refused, as on AWS |
-| Managed password | `ManageMasterUserPassword` makes a real secret (`rds!db-…`) in Secrets Manager |
+| Managed password | `ManageMasterUserPassword` makes a real secret (`rds!db-…`) in Secrets Manager. It is deleted with the database |
+| What can be ordered | All engine versions, and the classes of each (`DescribeOrderableDBInstanceOptions`) |
 | Stop, start, reboot, modify | Correct states and refusals (`InvalidDBInstanceState`). Data is kept, and so is the port. A stopped PostgreSQL refuses connections |
-| Apply now or later | `PendingModifiedValues` works. Storage can't shrink |
+| Apply now or later | `PendingModifiedValues` works. Asking for the current value cancels a change that waits; applying one change now applies all that wait. Storage can't shrink, and grows by at least 10% |
 | Deletion protection | Enforced |
-| Snapshots | Manual and automated. **Restoring gives a new instance with the data** |
-| Read replica | Created, and sees the source's data |
+| Snapshots | Manual and automated. **Restoring gives a new instance with the data.** With a managed password it gets its own secret, and the source's password doesn't work there. Deleting a database deletes its automated snapshots |
+| Read replica | Created, and sees the source's data. Deleting the source makes it a database of its own |
 | Logs, events, parameters | One log file; created / stopped / started / restarted events; 23 parameters (AWS has hundreds) |
 | **Endpoint** | **`0.0.0.0:<port>`, inside the emulator container.** The port you ask for is ignored |
 | **Network** | **A database leaves no network interface**, so the emulator lets you delete its subnets, security group and even its VPC. AWS refuses. **The console refuses too**, in both APIs. Many other services have the same gap: see [vpc.md](vpc.md) |
 | Without a subnet group | The `default` one, in the default VPC. A fresh emulator gives it a VPC that doesn't exist. Without security groups, a database names one that doesn't exist |
-| Accepted here, refused by AWS | A reserved user name (`postgres`, `admin`), a database name with a space, a security group that doesn't exist |
+| Accepted here, refused by AWS | Reserved user names (`admin` and `user` on PostgreSQL: AWS publishes no full list, so these come from other sources), bad database names, a security group that doesn't exist **or belongs to another VPC**, stopping a replica or its source, rebooting twice, a snapshot of a cluster's instance, a final snapshot of a replica, deletion protection on a cluster's instance, **deleting an automated snapshot**. The console refuses these, in both APIs |
+| Different defaults | `PubliclyAccessible` is on, and without security groups one that doesn't exist is named. The console asks for private, and for the VPC's default group. Snapshot names keep their case (AWS lowers them, and so does the console) |
 | Terraform | `aws_db_instance`, `aws_db_subnet_group` and `aws_db_parameter_group` apply, re-plan with **no changes**, and destroy. The instance takes about 80 s: the provider waits before it checks |
 
 ### SQL on a PostgreSQL instance (measured: 16 of 39 statements fail)
@@ -43,6 +45,9 @@ The control plane uses the query protocol with XML responses, like IAM. Instance
 | `information_schema`, passwords (a wrong one is refused) | psql's `\d` and `\dt`, date arithmetic |
 
 So **real migrations and ORMs fail**. `EXPLAIN` shows why: the engine is SQLite-like.
+
+### SQL on MySQL and MariaDB instances (measured)
+Tables with `auto_increment` and `default current_timestamp`, inserts, selects and JSON columns work, and a wrong password is refused. `SHOW TABLES`, `DESCRIBE`, `ENUM` and `ALTER TABLE … MODIFY` fail. Connect without TLS (`--skip-ssl`).
 
 ### Data API (Aurora clusters only)
 | Area | Result (measured) |
