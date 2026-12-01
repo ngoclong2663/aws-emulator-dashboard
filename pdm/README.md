@@ -19,7 +19,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 9 | [Load Balancers](epic9_elb/epic9_elb.md) | M1–M3 built | Load balancers, listeners, rules, target groups and targets; shown in the VPC topology (rules answer, nothing is forwarded) |
 | 10 | [RDS](epic10_rds/epic10_rds.md) | Finished (M0–M2) | Databases and snapshots: see, create, change, restore, delete. M0: deleting a VPC can't pull the network from under a database |
 | 11 | [ElastiCache](epic11_elasticache/epic11_elasticache.md) | M0–M1 built | Caches with their endpoints and network, and why a connection is refused. M0: deleting a VPC can't pull the network from under a serverless cache |
-| 12 | [Console Home](epic12_console_home/epic12_console_home.md) | M1 built | Home page, pinned services, search, and one side navigation per service |
+| 12 | [Console Home](epic12_console_home/epic12_console_home.md) | M1–M2 built | Home page, pinned services, search, one side navigation per service, and the AWS console's 2026 look |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
@@ -28,6 +28,7 @@ Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console
 
 | Service | Finding |
 |---|---|
+| [OpenSearch](../docs/aws-emulator/opensearch.md) | Domains are faithful (84%), but the search engine is an imitation with wrong answers, and Terraform waits 10 minutes per domain. Use a real container for search |
 | ECS / EKS | Control plane only: ECS containers never run; EKS has no Kubernetes API server |
 
 ## Architecture decisions

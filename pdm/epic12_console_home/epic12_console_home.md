@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 built (2026-12-01) |
+| **Status** | M1 and M2 built (2026-12-01) |
 | **Goal** | A developer who knows the AWS console finds their way in this one: a home page, pinned services, and one side navigation per service |
 | **Depends on** | Every service's list endpoint. No new API |
 
@@ -15,9 +15,13 @@
 - **Side navigation of one service at a time**, in place of one list of everything. Its button moved to the bar with the breadcrumbs.
 - A light top navigation, like the AWS console's since 2026.
 
+**In scope (M2): the AWS console's 2026 look, on every page**
+- Black buttons with 4px corners, square containers on a grey ground, black links on a thin line.
+- Cloudscape doesn't publish these values yet, so they were matched by eye to a screenshot. They are all in `globals.css`, `ConsoleButton` and `ConsoleContainer`: replace them there once they are published.
+- Blue stays for what is selected, focused or informative. Every text has a contrast of 4.5:1 or more, in both themes.
+
 **Out of scope**
 - Moving, resizing and adding widgets. Searching resources by name.
-- The rest of the AWS console's 2026 look (black buttons, square corners): Cloudscape doesn't publish its values yet.
 
 ## Design decisions
 | Decision | Why |
