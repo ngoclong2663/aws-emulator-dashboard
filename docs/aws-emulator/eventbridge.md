@@ -1,0 +1,45 @@
+# EventBridge in AWS Emulator
+
+> Tested against **AWS Emulator 1.0.635** (2026-12-01) in Docker on macOS, in separate emulators, with the AWS CLI v2 and Terraform (provider 5.x). Everything here is **measured** by our own probes, unless it says otherwise.
+
+## 1. In short
+**Yes. Rules match, and events are really delivered**, to every target we tried.
+
+- **Fidelity (1.0.635):** EventBridge 923 of 1,006 checks pass (**91%**), Scheduler 202 of 204 (**99%**), Pipes 182 of 190 (**95%**).
+
+## 2. Rules and targets
+| | |
+|---|---|
+| Patterns | `source`, exact values, `numeric`, `prefix`, `exists: false`: the right events pass and the others don't. `test-event-pattern` works |
+| Targets that received the event | SQS, Lambda, SNS, CloudWatch Logs, Step Functions (which ran its Lambda), another event bus, an API destination (HTTP, to a function URL) |
+| Input transformer | Works, with `<aws.events.rule-name>` |
+| **Permissions are checked**, as on AWS | Lambda needs `add-permission`, SNS and SQS a policy for `events.amazonaws.com`, Logs a resource policy. Without it nothing arrives, and no error says so |
+| Disabled rule | Delivers nothing |
+| Dead-letter queue of a target | Receives what can't be delivered |
+| Archive and replay | Work. Replayed events have `replay-name` |
+| Events from AWS services | S3 "Object Created" arrives. Others weren't tried |
+
+## 3. Schedules and pipes
+| | |
+|---|---|
+| Rule with `rate(1 minute)` | Runs about every minute |
+| Scheduler `rate(1 minute)` and `at(…)` | Run |
+| Pipe from SQS to Lambda | Delivers in about 1 s |
+| `cron(…)` expressions, flexible windows, enrichment in pipes | Not tried |
+
+Everything, schedules too, is lost when the emulator stops.
+
+## 4. Terraform
+Bus, rule, target, archive, permission and Scheduler schedule apply at once, show no drift, and destroy.
+
+## 5. 1.0.961
+Rules and targets gave the same results. Two things were not confirmed there: the `at(…)` schedule (our check came too early) and the API destination (its function URL answered 403, see [lambda.md](lambda.md)).
+
+## 6. Limits that come from elsewhere
+- An API destination reaches only the emulator's own addresses, as far as we tried. Other hosts weren't tried.
+- A target Lambda has Lambda's limits: Node.js and Python only, no database, no internet.
+
+## Sources
+- Our probes, 2026-12-01
+- [What is AWS Emulator](https://docs.aws.amazon.com/emulator/latest/userguide/what-is-service.html): nothing about EventBridge
+- [AWS Emulator releases](https://github.com/aws/aws-emulator/releases) (fidelity scores)
