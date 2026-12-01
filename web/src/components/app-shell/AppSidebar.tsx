@@ -25,6 +25,15 @@ const NAV: TNavSection[] = [
       { label: "Target groups", href: "/ec2/target-groups" },
     ],
   },
+  {
+    service: "Amazon RDS",
+    links: [
+      { label: "Databases", href: "/rds/databases" },
+      { label: "Snapshots", href: "/rds/snapshots" },
+      { label: "Subnet groups", href: "/rds/subnet-groups" },
+      { label: "Parameter groups", href: "/rds/parameter-groups" },
+    ],
+  },
   { service: "VPC", links: [{ label: "Your VPCs", href: "/vpc" }] },
   {
     service: "Configuration",

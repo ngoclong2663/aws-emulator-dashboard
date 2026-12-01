@@ -1,9 +1,12 @@
+import { loadBalancerHref } from "@/features/elb/lib/arn";
+import { databaseHref } from "@/features/rds/lib/status";
+
 import type { TRouteTable, TSubnet, TTopology } from "./types";
 
 export type TNode = { id: string; title: string; detail: string; x: number; y: number };
 export type TSubnetNode = TNode & { kind: TSubnet["kind"]; chips: TChip[] };
-/** Something inside a subnet. A load balancer has one chip in each of its subnets. */
-export type TChip = { id: string; kind: "load-balancer" | "instance"; title: string; state: string; x: number; y: number };
+/** Something inside a subnet. A load balancer has one chip in each of its subnets, and a database in each it may live in. */
+export type TChip = { id: string; kind: "load-balancer" | "database" | "instance"; href: string; title: string; state: string; x: number; y: number };
 export type TEdge = { key: string; from: string; to: string; path: string; style: "solid" | "dashed" | "broken" };
 export type TLayout = {
   width: number;
@@ -42,8 +45,9 @@ export function layoutTopology(t: TTopology): TLayout {
     for (const s of members) {
       const below = y + NODE.height + 4;
       const chips = [
-        ...t.loadBalancers.filter((l) => l.subnetIds.includes(s.id)).map((l) => ({ id: l.arn, kind: "load-balancer" as const, title: l.name, state: l.state })),
-        ...t.instances.filter((i) => i.subnetId === s.id).map((i) => ({ id: i.id, kind: "instance" as const, title: label(i.name, i.id), state: i.state })),
+        ...t.loadBalancers.filter((l) => l.subnetIds.includes(s.id)).map((l) => ({ id: l.arn, kind: "load-balancer" as const, href: loadBalancerHref(l.arn), title: l.name, state: l.state })),
+        ...t.databases.filter((d) => d.subnetIds.includes(s.id)).map((d) => ({ id: `${d.cluster} ${d.id}`, kind: "database" as const, href: databaseHref(d.id, d.cluster), title: d.id, state: d.status })),
+        ...t.instances.filter((i) => i.subnetId === s.id).map((i) => ({ id: i.id, kind: "instance" as const, href: `/ec2/instances/${i.id}`, title: label(i.name, i.id), state: i.state })),
       ].map((chip, n) => ({ ...chip, x: COLUMN[0] + NODE.width - CHIP.width, y: below + n * CHIP_ROW }));
       subnets.push({ id: s.id, title: label(s.name, s.id), detail: `${s.cidr} · ${s.kind}`, kind: s.kind, x: COLUMN[0], y, chips });
       y += ROW + chips.length * CHIP_ROW;

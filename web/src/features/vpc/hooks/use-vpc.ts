@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { isSettled } from "@/features/rds/lib/status";
+
 import { fetchTopology, fetchVpcs, fetchZones } from "../api/vpc-api";
 import { vpcKeys } from "../query-keys";
 import type { TTopology } from "../types";
 
-/** NAT gateways and load balancers take a few seconds to appear or go, so the page polls until they settle. */
+/** NAT gateways, load balancers and databases take a few seconds to appear or go, so the page polls until they settle. */
 const isSettling = (t: TTopology | undefined) =>
-  t !== undefined && (t.natGateways.some((n) => n.state === "pending" || n.state === "deleting") || t.loadBalancers.some((l) => l.state === "provisioning"));
+  t !== undefined && (t.natGateways.some((n) => n.state === "pending" || n.state === "deleting") || t.loadBalancers.some((l) => l.state === "provisioning") || t.databases.some((d) => !isSettled(d.status)));
 
 export const useVpcs = () => useQuery({ queryKey: vpcKeys.list(), queryFn: fetchVpcs });
 export const useZones = () => useQuery({ queryKey: vpcKeys.zones(), queryFn: fetchZones, staleTime: Infinity });

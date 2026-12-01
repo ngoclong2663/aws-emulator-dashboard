@@ -12,6 +12,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BalancerLink } from "@/features/elb/components/parts";
+import { DatabaseLink } from "@/features/rds/components/parts";
 import { pluralize } from "@/lib/format";
 
 import { useDeleteVpc } from "../hooks/use-delete-vpc";
@@ -34,6 +35,10 @@ function blockedBy(t: TTopology, onLeave: () => void): ReactNode {
           {b.loadBalancerArn ? (
             <>
               load balancer <BalancerLink arn={b.loadBalancerArn} onClick={onLeave} />
+            </>
+          ) : b.kind === "database" ? (
+            <>
+              database <DatabaseLink id={b.id} cluster={t.databases.some((d) => d.id === b.id && d.cluster)} onClick={onLeave} />
             </>
           ) : (
             text

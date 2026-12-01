@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 
-import { loadBalancerHref } from "@/features/elb/lib/arn";
 import { cn } from "@/lib/utils";
 
 import { CHIP, connectedTo, layoutTopology, NODE, type TChip, type TNode } from "../topology-layout";
@@ -48,16 +47,17 @@ function NodeBox({ node, box, selected, dim, onSelect }: NodeBoxProps) {
   );
 }
 
-/** Inside its subnet: a circle for an instance, a square for a load balancer, green when it is up. Opens its page. */
+const CHIP_NAME: Record<TChip["kind"], string> = { "load-balancer": "Load balancer", database: "Database", instance: "Instance" };
+
+/** Inside its subnet: a circle for an instance, a square for a load balancer, a diamond for a database, green when it is up. Opens its page. */
 function ChipLink({ chip, dim }: { chip: TChip; dim: boolean }) {
-  const balancer = chip.kind === "load-balancer";
-  const mark = chip.state === "running" || chip.state === "active" ? "fill-positive" : "fill-counter";
+  const mark = ["running", "active", "available"].includes(chip.state) ? "fill-positive" : "fill-counter";
   return (
-    <Link href={balancer ? loadBalancerHref(chip.id) : `/ec2/instances/${chip.id}`} aria-label={`${balancer ? "Load balancer" : "Instance"} ${chip.title}, ${chip.state}`} className={cn("group/chip outline-none transition-opacity", dim && "opacity-30")}>
-      <title>{`${chip.title}\n${chip.id}\n${chip.state}`}</title>
+    <Link href={chip.href} aria-label={`${CHIP_NAME[chip.kind]} ${chip.title}, ${chip.state}`} className={cn("group/chip outline-none transition-opacity", dim && "opacity-30")}>
+      <title>{`${CHIP_NAME[chip.kind]}\n${chip.title}\n${chip.state}`}</title>
       <g transform={`translate(${chip.x},${chip.y})`}>
         <rect width={CHIP.width} height={CHIP.height} rx={6} className="fill-card stroke-border group-hover/chip:stroke-link group-focus-visible/chip:stroke-link group-focus-visible/chip:[stroke-width:2.5]" />
-        {balancer ? <rect x={8} y={7} width={8} height={8} className={mark} /> : <circle cx={12} cy={11} r={4} className={mark} />}
+        {chip.kind === "instance" ? <circle cx={12} cy={11} r={4} className={mark} /> : <rect x={8} y={7} width={8} height={8} transform={chip.kind === "database" ? "rotate(45 12 11)" : undefined} className={mark} />}
         <text x={24} y={15} className="fill-foreground text-xs">
           {clip(`${chip.title} · ${chip.state}`, 32)}
         </text>
@@ -97,7 +97,7 @@ export function TopologyMap({ topology }: { topology: TTopology }) {
           </li>
         ))}
         <li>Dashed line: uses the main route table. Red: the target is gone.</li>
-        {topology.loadBalancers.length ? <li>Square: load balancer. Circle: instance.</li> : null}
+        {topology.loadBalancers.length + topology.databases.length ? <li>Square: load balancer. Diamond: database, in each subnet it may live in. Circle: instance.</li> : null}
       </ul>
       <div className="overflow-x-auto">
         <svg viewBox={`0 0 ${layout.width} ${layout.height}`} width={layout.width} height={layout.height} role="group" aria-label="VPC resource map">
