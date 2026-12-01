@@ -28,6 +28,7 @@ provider "aws" {
     ssm      = var.emulator
     dynamodb = var.emulator
     elbv2    = var.emulator
+    rds      = var.emulator
   }
 }
 
@@ -131,6 +132,36 @@ resource "aws_lb_listener_rule" "status" {
       status_code  = "200"
     }
   }
+}
+
+# The database takes about 80 seconds: the provider waits before it checks.
+# Its password is managed by RDS in Secrets Manager, so none is written here or in the state.
+resource "aws_db_subnet_group" "data" {
+  name       = "tf-demo"
+  subnet_ids = aws_subnet.private[*].id
+}
+resource "aws_security_group" "db" {
+  name   = "tf-db"
+  vpc_id = aws_vpc.main.id
+  ingress {
+    from_port       = 5432
+    to_port         = 5432
+    protocol        = "tcp"
+    security_groups = [aws_security_group.web.id]
+  }
+}
+resource "aws_db_instance" "main" {
+  identifier                  = "tf-demo"
+  engine                      = "postgres"
+  engine_version              = "17"
+  instance_class              = "db.t3.micro"
+  allocated_storage           = 20
+  db_name                     = "app"
+  username                    = "app"
+  manage_master_user_password = true
+  db_subnet_group_name        = aws_db_subnet_group.data.name
+  vpc_security_group_ids      = [aws_security_group.db.id]
+  skip_final_snapshot         = true
 }
 
 resource "aws_s3_bucket" "assets" { bucket = "tf-demo-assets" }
