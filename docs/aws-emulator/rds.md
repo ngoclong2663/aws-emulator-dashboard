@@ -30,6 +30,7 @@ The control plane uses the query protocol with XML responses, like IAM. Instance
 | Logs, events, parameters | One log file; created / stopped / started / restarted events; 23 parameters (AWS has hundreds) |
 | **Endpoint** | **`0.0.0.0:<port>`, inside the emulator container.** The port you ask for is ignored |
 | **Network** | **A database leaves no network interface**, so the emulator lets you delete its subnets, security group and even its VPC. AWS refuses. **The console refuses too**, in both APIs. Many other services have the same gap: see [vpc.md](vpc.md) |
+| Without a subnet group | The `default` one, in the default VPC. A fresh emulator gives it a VPC that doesn't exist. Without security groups, a database names one that doesn't exist |
 | Accepted here, refused by AWS | A reserved user name (`postgres`, `admin`), a database name with a space, a security group that doesn't exist |
 | Terraform | `aws_db_instance`, `aws_db_subnet_group` and `aws_db_parameter_group` apply, re-plan with **no changes**, and destroy. The instance takes about 80 s: the provider waits before it checks |
 

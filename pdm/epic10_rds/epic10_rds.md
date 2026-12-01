@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M0 built (2026-11-30), in both APIs and the console. M1 next |
+| **Status** | M0 and M1 built (2026-11-30), in both APIs and the console. M2 next |
 | **Goal** | A developer who creates databases with Terraform can see them, with their network, snapshots and secrets, and manage their life cycle |
 | **Depends on** | Epic 7 (VPC), Epic 6 (Secrets Manager) |
 | **Background** | [docs/aws-emulator/rds.md](../../docs/aws-emulator/rds.md) |
@@ -13,7 +13,7 @@
 | Milestone | Worth it? | Why |
 |---|---|---|
 | **M0: Protect databases from a VPC delete** | **Done** | "Delete VPC" deleted a VPC under a running database, in both APIs. AWS refuses |
-| **M1: See** | **Yes**, if RDS is in your Terraform | The control plane is faithful (79%), Terraform has no drift, and the database tier completes the VPC map |
+| **M1: See** | **Done** | The control plane is faithful (79%), Terraform has no drift, and the database tier completes the VPC map |
 | **M2: Manage** | Probably | Create, stop, start, snapshot and restore work, with data. Terraform covers most of it already |
 | **M3: SQL editor** | **Doubtful** | It works over HTTPS with no restart, but only for Aurora clusters, on an engine that can't run real migrations. A real PostgreSQL container and a database client are better |
 
@@ -40,7 +40,7 @@ Every RDS page says so:
 ## Scope
 **In scope**
 - **M0:** databases, EFS mount targets and transit gateway attachments as VPC blockers, in the delete dialog and in both APIs, with permanent steps in `make parity`.
-- **M1:** Databases (instances and clusters in one list, as on AWS), their pages (configuration, network, pending changes, tags, log, events), snapshots, subnet groups, parameter groups (read only). Databases on the VPC map and in a tab of the VPC page.
+- **M1:** Databases (instances and clusters in one list, as on AWS), their pages (configuration, network, pending changes, tags, log, events), snapshots, subnet groups, parameter groups (read only). Databases on the VPC map and in a tab of the VPC page, and linked from a refused delete.
 - **M2:** create an instance (PostgreSQL, MySQL, MariaDB; managed password; subnet group and security groups), stop, start, reboot, change class and storage (now or later), deletion protection, snapshots, restore, delete (with or without a final snapshot).
 - **M3 (undecided):** SQL editor for Aurora clusters through the Data API.
 
@@ -64,7 +64,7 @@ Every RDS page says so:
 | Method | Path | AWS operations |
 |---|---|---|
 | GET / POST | `/rds/databases[?vpc=]` | `DescribeDBInstances` + `DescribeDBClusters`; `CreateDBInstance` (managed password) |
-| GET / DELETE | `/rds/instances/:id[?finalSnapshot=]` | `DescribeDBInstances`, `DescribeEvents`, `DescribeDBLogFiles`; `DeleteDBInstance` |
+| GET / DELETE | `/rds/instances/:id[?finalSnapshot=]` (`DELETE`: M2) | `DescribeDBInstances`, `DescribeEvents`, `DescribeDBLogFiles`; `DeleteDBInstance` |
 | PATCH | `/rds/instances/:id` | `ModifyDBInstance` (class, storage, protection; now or later) |
 | POST | `/rds/instances/:id/actions` | `Stop/Start/RebootDBInstance` |
 | GET | `/rds/instances/:id/log?file=` | `DownloadDBLogFilePortion` |
@@ -76,7 +76,7 @@ Every RDS page says so:
 
 `GET /vpc/vpcs/:id` gains `databases`, and a blocker has its `kind` (`interface`, `load-balancer`, `database`, `mount-target`, `transit-gateway`). A refused delete names them in `details.blockers`.
 
-New error codes: `DATABASE_NOT_FOUND`, `SNAPSHOT_NOT_FOUND` (404); `DATABASE_ALREADY_EXISTS`, `SNAPSHOT_ALREADY_EXISTS`, `INVALID_DATABASE_STATE` (409). `DELETION_PROTECTED` is reused.
+New error codes: `DATABASE_NOT_FOUND`, `LOG_FILE_NOT_FOUND`, `PARAMETER_GROUP_NOT_FOUND`, `SNAPSHOT_NOT_FOUND` (404); `DATABASE_ALREADY_EXISTS`, `SNAPSHOT_ALREADY_EXISTS`, `INVALID_DATABASE_STATE` (409). `DELETION_PROTECTED` is reused.
 
 ## Build plan
 1. **M0 first, on its own.** It needs `aws-sdk-rds` and `aws-sdk-efs` in the Rust VPC crate, and no pages. Measured build cost: RDS 41 s and 2.7 GB of memory (with the `aws-sdk-ec2` profile if needed), EFS 8 s, RDS Data 4 s.
@@ -89,6 +89,13 @@ New error codes: `DATABASE_NOT_FOUND`, `SNAPSHOT_NOT_FOUND` (404); `DATABASE_ALR
 - The protection, in both APIs and in the delete dialog.
 - `make parity` creates each kind of resource itself, in a VPC of its own, with a small signed client (the console can't create them yet), and checks that deleting the VPC, a subnet or a security group is refused and touches nothing.
 - **Proven by breaking it:** each protection was removed in each API, one at a time, and parity failed every time, in that API only.
+
+## Built (M1)
+- **Databases** (`/rds/databases`): clusters with their members under them, then instances. Instance and cluster pages: summary, what waits for the maintenance window, configuration, network, replicas, events, log, tags. The master password links to its secret; no password is ever read.
+- **Connect:** a ready command for PostgreSQL instances. The browser test runs it, with the password from the secret.
+- **Snapshots, subnet groups, parameter groups** (read only).
+- **VPC:** databases on the map (a diamond, in each subnet they may live in), a Databases tab, and links from the refused delete.
+- **Terraform example:** a subnet group, a security group and a PostgreSQL instance with a managed password, so that none is in the file or the state.
 
 ## Milestones
 | Milestone | Stories | Done when |
