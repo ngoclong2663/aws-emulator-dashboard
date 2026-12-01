@@ -34,6 +34,16 @@ const NAV: TNavSection[] = [
       { label: "Parameter groups", href: "/rds/parameter-groups" },
     ],
   },
+  {
+    service: "Amazon ElastiCache",
+    links: [
+      { label: "Caches", href: "/elasticache/caches" },
+      { label: "Snapshots", href: "/elasticache/snapshots" },
+      { label: "Subnet groups", href: "/elasticache/subnet-groups" },
+      { label: "Parameter groups", href: "/elasticache/parameter-groups" },
+      { label: "Users", href: "/elasticache/users" },
+    ],
+  },
   { service: "VPC", links: [{ label: "Your VPCs", href: "/vpc" }] },
   {
     service: "Configuration",

@@ -46,10 +46,10 @@ export function EventsPanel({ events }: { events: TEvent[] }) {
   );
 }
 
-type NetworkPanelProps = { vpcId: string | null; subnetGroup: string | null; subnetIds: string[]; securityGroupIds: string[]; zone?: string | null };
+type NetworkPanelProps = { vpcId: string | null; subnetGroup: string | null; subnetIds: string[]; securityGroupIds: string[]; zone?: string | null; description?: string };
 
 /** Without a subnet group or security group the emulator can name ones that don't exist (measured), so nothing is linked unless it is there. */
-export function NetworkPanel({ vpcId, subnetGroup, subnetIds, securityGroupIds, zone }: NetworkPanelProps) {
+export function NetworkPanel({ vpcId, subnetGroup, subnetIds, securityGroupIds, zone, description }: NetworkPanelProps) {
   const topology = useTopology(vpcId ?? "", vpcId !== null);
   const t = topology.data;
   const groupText = (id: string) => {
@@ -57,7 +57,7 @@ export function NetworkPanel({ vpcId, subnetGroup, subnetIds, securityGroupIds, 
     return group ? `${group.name} (${id})` : id;
   };
   return (
-    <ConsoleContainer title="Network" description="The emulator keeps these settings, but attaches nothing to the network.">
+    <ConsoleContainer title="Network" description={description ?? "The emulator keeps these settings, but attaches nothing to the network."}>
       <div className="flex flex-col gap-4">
         <KeyValueGrid
           items={[

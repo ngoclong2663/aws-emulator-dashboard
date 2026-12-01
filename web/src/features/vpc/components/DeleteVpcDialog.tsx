@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CacheLink } from "@/features/elasticache/components/parts";
 import { BalancerLink } from "@/features/elb/components/parts";
 import { DatabaseLink } from "@/features/rds/components/parts";
 import { pluralize } from "@/lib/format";
@@ -24,8 +25,8 @@ function blockedBy(t: TTopology, onLeave: () => void): ReactNode {
   if (t.vpc.isDefault) return "The default VPC can't be deleted here.";
   if (t.instances.length) return `Terminate its instances first: ${t.instances.map((i) => i.name ?? i.id).join(", ")}.`;
   if (t.blockers.length === 0) return null;
-  // One interface per subnet, so a load balancer would be named several times.
-  const users = [...new Map(t.blockers.map((b) => [b.description || b.id, b])).entries()];
+  // One interface per subnet or node, so a load balancer or a cache would be named several times.
+  const users = [...new Map(t.blockers.map((b) => [b.cache ? `cache ${b.cache.kind} ${b.cache.id}` : b.description || b.id, b])).entries()];
   return (
     <>
       Delete what still uses it first:{" "}
@@ -39,6 +40,10 @@ function blockedBy(t: TTopology, onLeave: () => void): ReactNode {
           ) : b.kind === "database" ? (
             <>
               database <DatabaseLink id={b.id} cluster={t.databases.some((d) => d.id === b.id && d.cluster)} onClick={onLeave} />
+            </>
+          ) : b.cache ? (
+            <>
+              cache <CacheLink kind={b.cache.kind} id={b.cache.id} onClick={onLeave} />
             </>
           ) : (
             text

@@ -83,9 +83,9 @@ export function DetailPage({ root, section, sectionHref, name, noun, missingCode
   );
 }
 
-type ListPageProps = { root: TCrumb; title: string; count: number | undefined; description: string; notice: ReactNode; query: TQuery; actions?: ReactNode; children: ReactNode };
+type ListPageProps = { root: TCrumb; title: string; count: number | undefined; description: string; notice: ReactNode; query: TQuery; actions?: ReactNode; children: ReactNode; /** A second panel, once loaded. */ after?: ReactNode };
 
-export function ListPage({ root, title, count, description, notice, query, actions, children }: ListPageProps) {
+export function ListPage({ root, title, count, description, notice, query, actions, children, after }: ListPageProps) {
   const err = query.error;
   return (
     <PageContent>
@@ -115,6 +115,7 @@ export function ListPage({ root, title, count, description, notice, query, actio
           <Skeleton className="h-24 w-full" />
         )}
       </ConsoleContainer>
+      {query.data && !query.isError ? after : null}
     </PageContent>
   );
 }

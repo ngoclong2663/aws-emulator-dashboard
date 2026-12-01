@@ -47,9 +47,9 @@ function NodeBox({ node, box, selected, dim, onSelect }: NodeBoxProps) {
   );
 }
 
-const CHIP_NAME: Record<TChip["kind"], string> = { "load-balancer": "Load balancer", database: "Database", instance: "Instance" };
+const CHIP_NAME: Record<TChip["kind"], string> = { "load-balancer": "Load balancer", database: "Database", cache: "Cache", instance: "Instance" };
 
-/** Inside its subnet: a circle for an instance, a square for a load balancer, a diamond for a database, green when it is up. Opens its page. */
+/** Inside its subnet: a circle for an instance, a square for a load balancer, a diamond for a database, a triangle for a cache, green when it is up. Opens its page. */
 function ChipLink({ chip, dim }: { chip: TChip; dim: boolean }) {
   const mark = ["running", "active", "available"].includes(chip.state) ? "fill-positive" : "fill-counter";
   return (
@@ -57,7 +57,13 @@ function ChipLink({ chip, dim }: { chip: TChip; dim: boolean }) {
       <title>{`${CHIP_NAME[chip.kind]}\n${chip.title}\n${chip.state}`}</title>
       <g transform={`translate(${chip.x},${chip.y})`}>
         <rect width={CHIP.width} height={CHIP.height} rx={6} className="fill-card stroke-border group-hover/chip:stroke-link group-focus-visible/chip:stroke-link group-focus-visible/chip:[stroke-width:2.5]" />
-        {chip.kind === "instance" ? <circle cx={12} cy={11} r={4} className={mark} /> : <rect x={8} y={7} width={8} height={8} transform={chip.kind === "database" ? "rotate(45 12 11)" : undefined} className={mark} />}
+        {chip.kind === "instance" ? (
+          <circle cx={12} cy={11} r={4} className={mark} />
+        ) : chip.kind === "cache" ? (
+          <path d="M12 6 L17 15 L7 15 Z" className={mark} />
+        ) : (
+          <rect x={8} y={7} width={8} height={8} transform={chip.kind === "database" ? "rotate(45 12 11)" : undefined} className={mark} />
+        )}
         <text x={24} y={15} className="fill-foreground text-xs">
           {clip(`${chip.title} · ${chip.state}`, 32)}
         </text>
@@ -97,7 +103,7 @@ export function TopologyMap({ topology }: { topology: TTopology }) {
           </li>
         ))}
         <li>Dashed line: uses the main route table. Red: the target is gone.</li>
-        {topology.loadBalancers.length + topology.databases.length ? <li>Square: load balancer. Diamond: database, in each subnet it may live in. Circle: instance.</li> : null}
+        {topology.loadBalancers.length + topology.databases.length + topology.caches.length ? <li>Square: load balancer. Diamond: database, and triangle: cache, in each subnet they may live in. Circle: instance.</li> : null}
       </ul>
       <div className="overflow-x-auto">
         <svg viewBox={`0 0 ${layout.width} ${layout.height}`} width={layout.width} height={layout.height} role="group" aria-label="VPC resource map">

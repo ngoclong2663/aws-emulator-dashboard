@@ -16,6 +16,7 @@ import { EmulatorUnavailable } from "@/features/emulator/components/EmulatorUnav
 import { ApiClientError } from "@/lib/api-client";
 
 import { useTopology } from "../hooks/use-vpc";
+import { CachesTab } from "./CachesTab";
 import { DatabasesTab } from "./DatabasesTab";
 import { DeleteVpcDialog } from "./DeleteVpcDialog";
 import { LoadBalancersTab } from "./LoadBalancersTab";
@@ -34,6 +35,7 @@ const TABS = [
   ["gateways", "Gateways and endpoints"],
   ["balancers", "Load balancers"],
   ["databases", "Databases"],
+  ["caches", "Caches"],
   ["tags", "Tags"],
 ] as const;
 
@@ -119,6 +121,9 @@ export function VpcScreen({ id }: { id: string }) {
             </TabsContent>
             <TabsContent value="databases">
               <DatabasesTab topology={t} />
+            </TabsContent>
+            <TabsContent value="caches">
+              <CachesTab topology={t} />
             </TabsContent>
             <TabsContent value="tags">
               <TagsTab topology={t} />
