@@ -13,6 +13,8 @@ import { fetchRules, fetchSchedules } from "@/features/events/api/events-api";
 import { eventKeys } from "@/features/events/query-keys";
 import { fetchRoles, fetchUsers } from "@/features/iam/api/iam-api";
 import { iamKeys } from "@/features/iam/query-keys";
+import { fetchFunctions } from "@/features/lambda/api/lambda-api";
+import { lambdaKeys } from "@/features/lambda/query-keys";
 import { fetchDatabases } from "@/features/rds/api/rds-api";
 import { rdsKeys } from "@/features/rds/query-keys";
 import { fetchBuckets } from "@/features/s3/api/s3-api";
@@ -43,6 +45,7 @@ const SOURCES: TSource[] = [
   source("s3", "Buckets", "/s3", s3Keys.buckets(), fetchBuckets, (d) => d.buckets.length),
   source("ec2", "Instances", "/ec2/instances", ec2Keys.instances(), fetchInstances, (d) => d.instances.filter((i) => i.state !== "terminated").length),
   source("ec2", "Load balancers", "/ec2/load-balancers", elbKeys.loadBalancers(), fetchLoadBalancers, (d) => d.loadBalancers.length),
+  source("lambda", "Functions", "/lambda/functions", lambdaKeys.functions(), fetchFunctions, (d) => d.functions.length),
   source("vpc", "VPCs", "/vpc", vpcKeys.list(), fetchVpcs, (d) => d.vpcs.length),
   source("rds", "Databases", "/rds/databases", rdsKeys.databases(), fetchDatabases, (d) => d.instances.length + d.clusters.length),
   source("elasticache", "Caches", "/elasticache/caches", cacheKeys.caches(), fetchCaches, (d) => d.caches.length),

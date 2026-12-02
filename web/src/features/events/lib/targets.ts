@@ -15,7 +15,12 @@ export function targetInfo(arn: string): TTargetInfo {
   const after = (prefix: string) => resource.slice(prefix.length);
   if (service === "sqs") return { kind: "SQS queue", name: resource, href: `/sqs/${encodeURIComponent(resource)}`, needs: "A queue policy that lets events.amazonaws.com send messages." };
   if (service === "lambda" && resource.startsWith("function:"))
-    return { kind: "Lambda function", name: after("function:"), href: null, needs: "A permission for events.amazonaws.com on the function (add-permission, or aws_lambda_permission)." };
+    return {
+      kind: "Lambda function",
+      name: after("function:"),
+      href: `/lambda/functions/view?name=${encodeURIComponent(after("function:"))}`,
+      needs: "A permission for events.amazonaws.com on the function (add-permission, or aws_lambda_permission).",
+    };
   if (service === "sns") return { kind: "SNS topic", name: resource, href: null, needs: "A topic policy that lets events.amazonaws.com publish." };
   if (service === "logs" && resource.startsWith("log-group:"))
     return { kind: "Log group", name: after("log-group:").replace(/:\*$/, ""), href: null, needs: "A CloudWatch Logs resource policy for events.amazonaws.com and delivery.logs.amazonaws.com." };
@@ -29,12 +34,18 @@ export function targetInfo(arn: string): TTargetInfo {
 
 export const INPUT_TEXT: Record<TInputKind, string> = { event: "The event", path: "A part of the event", constant: "A constant", transformer: "A text made from the event" };
 
-export const ACCESS: Record<Exclude<TAccess, null>, { type: "success" | "error" | "info"; text: string }> = {
-  allowed: { type: "success", text: "May send" },
-  refused: { type: "error", text: "Refused by the queue's policy" },
-  missing: { type: "error", text: "The queue doesn't exist" },
-  unknown: { type: "info", text: "Can't tell from the policy" },
-};
+export const isFunctionArn = (arn: string) => arn.split(":")[2] === "lambda";
+
+/** Whether the rule may send to it, in the words of a queue or of a function. */
+export function accessOf(access: Exclude<TAccess, null>, arn: string): { type: "success" | "error" | "info"; text: string } {
+  const fn = isFunctionArn(arn);
+  return {
+    allowed: { type: "success" as const, text: fn ? "May call it" : "May send" },
+    refused: { type: "error" as const, text: fn ? "Refused by the function's policy" : "Refused by the queue's policy" },
+    missing: { type: "error" as const, text: fn ? "The function doesn't exist" : "The queue doesn't exist" },
+    unknown: { type: "info" as const, text: "Can't tell from the policy" },
+  }[access];
+}
 
 /** The statement that lets one rule send to one queue, and nothing else. */
 export const queueStatement = (queueArn: string, ruleArn: string) =>

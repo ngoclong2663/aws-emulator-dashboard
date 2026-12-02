@@ -8,12 +8,13 @@ import {
   NetworkIcon,
   ServerIcon,
   SlidersHorizontalIcon,
+  SquareFunctionIcon,
   Table2Icon,
   UsersIcon,
   WaypointsIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Security and identity" | "Management";
@@ -157,6 +158,17 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/sqs",
     sections: [{ links: [{ label: "Queues", href: "/sqs" }] }],
     keywords: "sqs message fifo dead letter",
+  },
+  lambda: {
+    id: "lambda",
+    name: "Lambda",
+    title: "AWS Lambda",
+    description: "Functions, their triggers and their logs",
+    category: "Compute",
+    icon: SquareFunctionIcon,
+    href: "/lambda/functions",
+    sections: [{ links: [{ label: "Functions", href: "/lambda/functions" }] }],
+    keywords: "function serverless zip deploy invoke handler node python",
   },
   eventbridge: {
     id: "eventbridge",

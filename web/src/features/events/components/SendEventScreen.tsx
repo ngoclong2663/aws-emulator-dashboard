@@ -59,7 +59,7 @@ function MatchedRule({ bus, rule, baseline }: { bus: string; rule: TMatch; basel
             {targets.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-x-3">
                 <TargetText arn={t.arn} access={t.access} />
-                <AccessText access={t.access} />
+                <AccessText access={t.access} arn={t.arn} />
               </li>
             ))}
           </ul>

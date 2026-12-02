@@ -9,12 +9,13 @@ import { CopyText } from "@/components/console/CopyText";
 import { KeyValueGrid } from "@/components/console/KeyValueGrid";
 import { DetailPage } from "@/components/console/ResourcePages";
 import { JsonBlock } from "@/features/iam/components/JsonBlock";
+import { addPermissionCommand } from "@/features/lambda/lib/commands";
 import { ApiClientError } from "@/lib/api-client";
 import { formatCount, pluralize } from "@/lib/format";
 
 import { fetchRuleInput } from "../api/events-api";
 import { useRule } from "../hooks/use-events";
-import { INPUT_TEXT, prettyJson, queueStatement, scheduleText, sendHref, targetInfo } from "../lib/targets";
+import { INPUT_TEXT, isFunctionArn, prettyJson, queueStatement, scheduleText, sendHref, targetInfo } from "../lib/targets";
 import type { TRuleDetails, TTarget } from "../types";
 import { AccessText, EventsNotice, HiddenInput, retryText, ROOT, StateText, TargetText } from "./parts";
 
@@ -29,7 +30,7 @@ function TargetPanel({ rule, target: t }: { rule: TRuleDetails; target: TTarget 
         <KeyValueGrid
           items={[
             { label: "Sends to", value: <TargetText arn={t.arn} access={t.access} /> },
-            { label: "Delivery", value: <AccessText access={t.access} /> },
+            { label: "Delivery", value: <AccessText access={t.access} arn={t.arn} /> },
             { label: "It needs", value: needs },
             {
               label: "Receives",
@@ -48,7 +49,7 @@ function TargetPanel({ rule, target: t }: { rule: TRuleDetails; target: TTarget 
               value: t.deadLetterArn ? (
                 <span className="flex flex-col">
                   <TargetText arn={t.deadLetterArn} access={t.deadLetterAccess} />
-                  <AccessText access={t.deadLetterAccess} />
+                  <AccessText access={t.deadLetterAccess} arn={t.deadLetterArn} />
                 </span>
               ) : (
                 "None: what can't be delivered is lost"
@@ -57,15 +58,27 @@ function TargetPanel({ rule, target: t }: { rule: TRuleDetails; target: TTarget 
             { label: "ARN", value: <CopyText value={t.arn} label={`ARN of target ${t.id}`} /> },
           ]}
         />
-        {refused.map((arn) => (
-          <div key={arn} className="flex flex-col gap-2">
-            <p>
-              <span className="font-bold">{targetInfo(arn).name}</span> needs this statement in its queue policy:{" "}
-              <CopyText value={queueStatement(arn, rule.arn)} label={`statement for ${targetInfo(arn).name}`} iconOnly />
-            </p>
-            <JsonBlock text={queueStatement(arn, rule.arn)} label={`Statement for ${targetInfo(arn).name}`} />
-          </div>
-        ))}
+        {refused.map((arn) =>
+          isFunctionArn(arn) ? (
+            <div key={arn} className="flex flex-col gap-2">
+              <p>
+                <span className="font-bold">{targetInfo(arn).name}</span> needs this permission before the rule may call it:{" "}
+                <CopyText value={addPermissionCommand(targetInfo(arn).name, rule.name, rule.arn)} label={`permission for ${targetInfo(arn).name}`} iconOnly />
+              </p>
+              <pre aria-label={`Permission for ${targetInfo(arn).name}`} className="max-h-64 overflow-auto rounded-lg bg-raised px-3 py-2.5 font-mono text-[13px] leading-5 break-all whitespace-pre-wrap">
+                {addPermissionCommand(targetInfo(arn).name, rule.name, rule.arn)}
+              </pre>
+            </div>
+          ) : (
+            <div key={arn} className="flex flex-col gap-2">
+              <p>
+                <span className="font-bold">{targetInfo(arn).name}</span> needs this statement in its queue policy:{" "}
+                <CopyText value={queueStatement(arn, rule.arn)} label={`statement for ${targetInfo(arn).name}`} iconOnly />
+              </p>
+              <JsonBlock text={queueStatement(arn, rule.arn)} label={`Statement for ${targetInfo(arn).name}`} />
+            </div>
+          ),
+        )}
       </div>
     </ConsoleContainer>
   );

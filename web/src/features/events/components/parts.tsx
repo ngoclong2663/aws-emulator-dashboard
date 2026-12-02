@@ -8,7 +8,7 @@ import { ResetOnLeave } from "@/components/console/ResetOnLeave";
 import { StatusIndicator } from "@/components/console/StatusIndicator";
 
 import { useReveal } from "../hooks/use-events";
-import { ACCESS, ruleHref, targetInfo } from "../lib/targets";
+import { accessOf, ruleHref, targetInfo } from "../lib/targets";
 import type { TAccess, TInput } from "../types";
 
 export const ROOT = { label: "EventBridge", href: "/eventbridge/rules" };
@@ -43,7 +43,11 @@ export function TargetText({ arn, access = null }: { arn: string; access?: TAcce
   );
 }
 
-export const AccessText = ({ access }: { access: TAccess }) => (access ? <StatusIndicator type={ACCESS[access].type}>{ACCESS[access].text}</StatusIndicator> : <span className="text-counter">Not checked</span>);
+export function AccessText({ access, arn }: { access: TAccess; arn: string }) {
+  if (!access) return <span className="text-counter">Not checked</span>;
+  const { type, text } = accessOf(access, arn);
+  return <StatusIndicator type={type}>{text}</StatusIndicator>;
+}
 
 /** "ENABLED" → "Enabled". */
 export const StateText = ({ state }: { state: string }) => (

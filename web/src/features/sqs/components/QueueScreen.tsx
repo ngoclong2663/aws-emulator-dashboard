@@ -19,6 +19,7 @@ import { useNow } from "@/hooks/use-now";
 import { ApiClientError } from "@/lib/api-client";
 import { formatDuration } from "@/lib/duration";
 import { formatBytesText, formatCount, formatDateTime } from "@/lib/format";
+import { QueueTriggersPanel } from "@/features/lambda/components/QueueTriggersPanel";
 
 import { useDeleteQueue, usePurgeQueue, useQueue } from "../hooks/use-queues";
 import { DeadLetterPanel } from "./DeadLetterPanel";
@@ -102,6 +103,8 @@ export function QueueScreen({ name }: { name: string }) {
           </ConsoleContainer>
 
           {q.sourceQueues.length > 0 ? <DeadLetterPanel queue={name} sourceQueues={q.sourceQueues} available={q.available} /> : null}
+
+          <QueueTriggersPanel arn={q.arn} />
 
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <SendMessagePanel queue={name} fifo={q.type === "fifo"} />

@@ -48,11 +48,16 @@ async function request<TResult>(path: string, init?: RequestInit & { query?: Rec
   return (await response.json()) as TResult;
 }
 
-/** multipart upload with progress (fetch cannot report upload progress). */
-function upload<TResult>(path: string, form: FormData, onProgress?: (loaded: number, total: number) => void): Promise<TResult> {
+/** multipart upload with progress (fetch cannot report upload progress). POST unless told otherwise. */
+function upload<TResult>(
+  path: string,
+  form: FormData,
+  onProgress?: (loaded: number, total: number) => void,
+  options?: { method?: "POST" | "PUT"; query?: Record<string, string> },
+): Promise<TResult> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", apiUrl(path));
+    xhr.open(options?.method ?? "POST", apiUrl(path, options?.query));
     xhr.withCredentials = true;
     xhr.responseType = "json";
     xhr.upload.onprogress = (event) => {
