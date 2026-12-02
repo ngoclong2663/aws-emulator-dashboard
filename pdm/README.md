@@ -21,6 +21,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 11 | [ElastiCache](epic11_elasticache/epic11_elasticache.md) | M0–M1 built | Caches with their endpoints and network, and why a connection is refused. M0: deleting a VPC can't pull the network from under a serverless cache |
 | 12 | [Console Home](epic12_console_home/epic12_console_home.md) | M1–M2 built | Home page, pinned services, search, one side navigation per service, and the AWS console's 2026 look |
 | 13 | [EventBridge](epic13_eventbridge/epic13_eventbridge.md) | M1–M2 built | Buses, rules and schedules; send an event, see which rules match, and why it didn't arrive |
+| 14 | [Lambda](epic14_lambda/epic14_lambda.md) | Planned | Functions with their triggers and whether each may call them; deploy a Node.js or Python function from a zip, call it, read its log |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
@@ -31,7 +32,6 @@ Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console
 |---|---|
 | [OpenSearch](../docs/aws-emulator/opensearch.md) | Domains are faithful (84%), but the search engine is an imitation with wrong answers, and Terraform waits 10 minutes per domain. Use a real container for search |
 | [DocumentDB](../docs/aws-emulator/documentdb.md) | Not planned: clusters work, but data is an imitation that is often silently wrong. Use a real MongoDB container. The RDS pages already list its clusters |
-| [Lambda](../docs/aws-emulator/lambda.md) | Runs Node.js and Python and its triggers work, but functions can't reach databases or the internet. To be decided |
 | ECS / EKS | Control plane only: ECS containers never run; EKS has no Kubernetes API server |
 
 ## Architecture decisions
