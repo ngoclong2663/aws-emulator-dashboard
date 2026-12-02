@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-02), waiting for approval. Nothing is built |
+| **Status** | M1 and M2 built (2026-12-02). M3 (CI) to be decided |
 | **Goal** | A developer deploys their backend, in Docker, the way it is deployed on AWS: its settings and secrets come from SSM and Secrets Manager in the emulator, its data lives in real PostgreSQL and Redis, and its code and variable names are the same as on AWS |
 | **Depends on** | Epic 6 (SSM and Secrets Manager), Epics 10 and 11 (RDS and ElastiCache, to check Terraform), the Terraform example |
 | **Background** | [rds.md](../../docs/aws-emulator/rds.md), [elasticache.md](../../docs/aws-emulator/elasticache.md), [lambda.md §8](../../docs/aws-emulator/lambda.md) |
 
 ## Recommendation
-**Build M1 and M2. Decide about M3 (CI) after using them.**
+**M1 and M2 are built. Decide about M3 (CI) after using them.**
 
 | Milestone | Worth it? | Why |
 |---|---|---|
@@ -71,6 +71,13 @@ The Next.js console serves both the pages and `/api/v1`, so one image is a compl
 
 ## A shared instance (answer to "can we deploy it on a server?")
 Not as it is today, for four reasons (measured): the emulator listens on `127.0.0.1` only; its certificate is valid only for `localhost` and `127.0.0.1`, so a client connecting by the server's name fails TLS; its keys change with every start; and the console has no login, so anyone who reaches it can delete resources and read secrets. Long-lived emulators also fill up: metrics stop at 20,000, and called Lambda functions keep their memory. **For CI, an emulator per job is the right shape (M3).** For a team, a server reached through an SSH tunnel works without any change.
+
+## Built (M1 and M2)
+- `make local-deploy APP=fastapi|nestjs|go`, `make local-deploy-test`, `make local-deploy-down`, and `make console` (the console's image, joined to the emulator's network, on port 8080). Guide: [docs/local-deployment.md](../../docs/local-deployment.md).
+- Terraform: `local_deploy` (true by default) and five settings under `/tf-demo/`, among them the ARN of the RDS managed secret, whose username and password the PostgreSQL container takes.
+- **Tested on a separate emulator:** Terraform applied 49 resources; each of the three samples deployed, migrated real PostgreSQL with its own tool and passed the smoke test (settings from SSM, user from the RDS secret, an order written and read back, a counter in Redis). After an emulator restart, Terraform and `make local-deploy` brought it back, and the database took the new secret's password. The console container passed the home browser test (93 of 93).
+
+Measured while building: a container joined to the emulator's network reaches `host.docker.internal`, and reaches containers by name once the emulator is connected to their network; a forwarder on that network reaches a backend listening in the emulator's network.
 
 ## Milestones
 | Milestone | Stories | Done when |
