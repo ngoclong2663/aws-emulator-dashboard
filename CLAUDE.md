@@ -10,6 +10,7 @@ Emulator Console: a local web console for [AWS Emulator](https://github.com/aws/
 | `backend/` | Rust (Axum) API: the same `/api/v1` contract, at parity with the Route Handlers |
 | `Makefile` | `make web` runs the emulator + console; `make help` lists targets |
 | `infra/aws-emulator/` | Dockerfile and `run.sh` for the emulator (AWS publishes no image) |
+| `infra/local-deploy/`, `examples/local-deploy/` | The local deployment of a backend (settings from the emulator, data in real PostgreSQL and Redis) and its FastAPI, NestJS and Go samples: [docs/local-deployment.md](docs/local-deployment.md) |
 | `docs/aws-emulator/<service>.md` | How each AWS service behaves in the emulator, with measured limits |
 | `pdm/epic<N>_<name>/epic<N>_<name>.md` | Product epics: scope, user stories, API contract, milestones |
 | `.agents/skills/` | Project skills: `nextjs-skills` (frontend rules), `rust-skills` (future backend) |
@@ -29,6 +30,8 @@ make backend-test      # Rust unit tests
 make parity            # compare the Next.js and Rust APIs (needs both running: make web-rust)
 make build             # production build
 make tf-apply          # apply infra/terraform-example to the emulator (AWS provider 5.x; tf-plan / tf-destroy)
+make console           # the console in a container on http://127.0.0.1:8080 (Next.js: pages and /api/v1)
+make local-deploy APP=fastapi  # deploy a sample backend as on AWS (nestjs, go too); make local-deploy-test
 make help              # every target
 ```
 
