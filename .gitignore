@@ -42,3 +42,6 @@ target/
 .terraform/
 *.tfstate
 *.tfstate.backup
+
+# The zip Terraform builds for the example function
+infra/terraform-example/.build/

@@ -6,7 +6,8 @@
 
 terraform {
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 5.0" }
+    aws     = { source = "hashicorp/aws", version = "~> 5.0" }
+    archive = { source = "hashicorp/archive", version = "~> 2.0" }
   }
 }
 
@@ -32,6 +33,7 @@ provider "aws" {
     elasticache = var.emulator
     events      = var.emulator
     scheduler   = var.emulator
+    lambda      = var.emulator
   }
 }
 
@@ -302,3 +304,73 @@ resource "aws_iam_role" "app" {
 }
 
 output "instance" { value = "${aws_instance.web.id} ${aws_instance.web.private_ip} ${aws_instance.web.public_ip}" }
+
+# A Python function, called by its own queue and by a rule of the shop bus. The emulator runs it.
+data "archive_file" "worker" {
+  type        = "zip"
+  output_path = "${path.module}/.build/worker.zip"
+  source {
+    filename = "worker.py"
+    content  = <<-PY
+      import json
+
+      def handler(event, context):
+          print(json.dumps(event))
+          return {"ok": True}
+    PY
+  }
+}
+resource "aws_iam_role" "worker" {
+  name = "tf-demo-worker"
+  assume_role_policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Principal = { Service = "lambda.amazonaws.com" }, Action = "sts:AssumeRole" }]
+  })
+}
+# Without it the function writes no log.
+resource "aws_iam_role_policy_attachment" "worker_logs" {
+  role       = aws_iam_role.worker.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+resource "aws_iam_role_policy" "worker_queue" {
+  role = aws_iam_role.worker.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = aws_sqs_queue.work.arn }]
+  })
+}
+resource "aws_sqs_queue" "work" { name = "tf-demo-work" }
+resource "aws_lambda_function" "worker" {
+  function_name    = "tf-demo-worker"
+  role             = aws_iam_role.worker.arn
+  runtime          = "python3.12"
+  handler          = "worker.handler"
+  filename         = data.archive_file.worker.output_path
+  source_code_hash = data.archive_file.worker.output_base64sha256
+  depends_on       = [aws_iam_role_policy_attachment.worker_logs]
+}
+resource "aws_lambda_event_source_mapping" "work" {
+  event_source_arn = aws_sqs_queue.work.arn
+  function_name    = aws_lambda_function.worker.arn
+  batch_size       = 5
+  depends_on       = [aws_iam_role_policy.worker_queue]
+}
+resource "aws_cloudwatch_event_rule" "all_orders" {
+  name           = "tf-demo-all-orders"
+  event_bus_name = aws_cloudwatch_event_bus.shop.name
+  event_pattern  = jsonencode({ source = ["shop"], "detail-type" = ["Order placed"] })
+}
+resource "aws_cloudwatch_event_target" "worker" {
+  rule           = aws_cloudwatch_event_rule.all_orders.name
+  event_bus_name = aws_cloudwatch_event_bus.shop.name
+  target_id      = "worker"
+  arn            = aws_lambda_function.worker.arn
+}
+# Without it the rule doesn't call the function, and nothing says so.
+resource "aws_lambda_permission" "all_orders" {
+  statement_id  = "tf-demo-all-orders"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.worker.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.all_orders.arn
+}
