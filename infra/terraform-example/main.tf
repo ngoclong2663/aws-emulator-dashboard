@@ -30,6 +30,8 @@ provider "aws" {
     elbv2       = var.emulator
     rds         = var.emulator
     elasticache = var.emulator
+    events      = var.emulator
+    scheduler   = var.emulator
   }
 }
 
@@ -216,6 +218,67 @@ resource "aws_elasticache_replication_group" "main" {
 
 resource "aws_s3_bucket" "assets" { bucket = "tf-demo-assets" }
 resource "aws_sqs_queue" "jobs" { name = "tf-demo-jobs" }
+
+# Orders of 10 or more go to the queue. Without the queue policy nothing would arrive, and no error
+# would say so.
+resource "aws_cloudwatch_event_bus" "shop" { name = "tf-demo-shop" }
+resource "aws_cloudwatch_event_rule" "orders" {
+  name           = "tf-demo-big-orders"
+  event_bus_name = aws_cloudwatch_event_bus.shop.name
+  event_pattern = jsonencode({
+    source        = ["shop"]
+    "detail-type" = ["Order placed"]
+    detail        = { total = [{ numeric = [">=", 10] }] }
+  })
+}
+resource "aws_cloudwatch_event_target" "orders" {
+  rule           = aws_cloudwatch_event_rule.orders.name
+  event_bus_name = aws_cloudwatch_event_bus.shop.name
+  target_id      = "jobs"
+  arn            = aws_sqs_queue.jobs.arn
+}
+resource "aws_sqs_queue_policy" "jobs" {
+  queue_url = aws_sqs_queue.jobs.url
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "events.amazonaws.com" }
+      Action    = "sqs:SendMessage"
+      Resource  = aws_sqs_queue.jobs.arn
+      Condition = { ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.orders.arn } }
+    }]
+  })
+}
+
+# Off, so that it doesn't fill the queue.
+resource "aws_iam_role" "scheduler" {
+  name = "tf-demo-scheduler"
+  assume_role_policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Principal = { Service = "scheduler.amazonaws.com" }, Action = "sts:AssumeRole" }]
+  })
+}
+resource "aws_iam_role_policy" "scheduler" {
+  role = aws_iam_role.scheduler.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = "sqs:SendMessage", Resource = aws_sqs_queue.jobs.arn }]
+  })
+}
+resource "aws_scheduler_schedule" "report" {
+  name                         = "tf-demo-report"
+  schedule_expression          = "cron(0 9 ? * MON-FRI *)"
+  schedule_expression_timezone = "Asia/Ho_Chi_Minh"
+  state                        = "DISABLED"
+  flexible_time_window { mode = "OFF" }
+  target {
+    arn      = aws_sqs_queue.jobs.arn
+    role_arn = aws_iam_role.scheduler.arn
+    input    = jsonencode({ job = "report" })
+  }
+}
+
 resource "aws_dynamodb_table" "orders" {
   name         = "tf-demo-orders"
   billing_mode = "PAY_PER_REQUEST"
