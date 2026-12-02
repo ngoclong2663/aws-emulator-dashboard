@@ -2,19 +2,20 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-02). M1 and M2 to build, M3 after |
-| **Goal** | A developer applies one Terraform stack to the emulator or to real AWS. In the console, they pick a tag such as `Project = tf-demo` and see every resource the stack made, with a diagram |
+| **Status** | Planned (2026-12-02). M1 and M2 to build, M3 and M4 after |
+| **Goal** | A developer applies one Terraform stack to the emulator or to real AWS. In the console, they pick a tag such as `Project = tf-demo` and see every resource the stack made, with a diagram and what it would cost on AWS |
 | **Depends on** | The Terraform example (Epic 15), the service pages it links to (Epics 1–14) |
 | **Background** | [terraform.md](../../docs/aws-emulator/terraform.md), [local-deployment.md](../../docs/local-deployment.md) |
 
 ## Recommendation
-**Build M1 and M2, then M3.** This is an experiment and is kept simple: no generator, cost estimate or service picker.
+**Build M1 and M2, then M3 and M4.** This is an experiment and is kept simple: no generator or service picker.
 
 | Milestone | Worth it? | Why |
 |---|---|---|
 | **M1: One Terraform, two targets** | **Yes** | The same stack goes to the emulator or to real AWS by one variable, and tags everything it makes, so the console can find it |
 | **M2: Resources by tag** | **Yes** | One page answers "what did my stack make?" across every service |
 | **M3: Diagram** | **Yes** | The same resources drawn with their links, and a `.drawio` download. Drawn with the draw.io diagram skill from the Claude marketplace, so the AWS icons are right |
+| **M4: Cost** | **Yes** | What the tagged resources would cost a month on AWS, from AWS's real prices |
 
 ## Emulator facts this epic relies on (measured on 1.0.635, 2026-12-02)
 tf-demo was applied to a separate emulator with `default_tags { Project = "tf-demo", Environment = "local" }`: 49 resources, no error.
@@ -27,6 +28,9 @@ tf-demo was applied to a separate emulator with `default_tags { Project = "tf-de
 | Rule targets, policies, permissions, attachments, subnet groups and schedules don't come back | They aren't tagged resources (or the emulator doesn't index them); the diagram shows the links some of them make |
 | The RDS managed secret has only AWS tags (`aws:rds:…`) | Keys starting with `aws:` are left out of the picker |
 | An untagged resource never appears | M1 tags the whole stack |
+| **The emulator's Price List API (`GetProducts`) is a sample, not AWS's list.** Outside EC2 it holds one price per service: RDS only `db.t3.micro` at $0.017 (AWS: $0.018 for PostgreSQL), ElastiCache only `cache.t3.micro`, without `instanceType` or engine. EC2 gives dedicated the price of shared | M4 never prices from the emulator |
+| The emulator's Cost Explorer answers `NotImplemented` | No actual spend |
+| AWS's public price files need no credentials, but EC2's is 485 MB (us-east-1) | Too heavy for a 16 GB machine. M4 uses AWS's Price List API instead |
 
 ## Design
 ### M1: Terraform
@@ -67,12 +71,21 @@ VPC → subnets → instance, load balancer, database, cache; load balancer → 
 - **Download .drawio**, made with the draw.io diagram skill from the Claude marketplace, so the AWS shapes (`mxgraph.aws4.*`) and groups (VPC, subnet) are the right ones. The console's own preview uses its own icons (no AWS logos in the UI).
 - API: `GET /api/v1/tags/diagram?key=K&value=V`, contract written when M3 starts.
 
+### M4: cost
+An **estimate** of what the tagged resources would cost a month on AWS, on demand, in the stack's region:
+- **What is counted** comes from the emulator: each instance's type, its volumes' size and type, a public IPv4 address, each database's class, engine and storage, each cache's node type and node count, each load balancer's hours, NAT gateways, secrets, the size stored in each bucket and table.
+- **Prices** come from **AWS's real Price List API** (`GetProducts`, free), signed with your own AWS credentials (the same as `TARGET=aws`: `AWS_PROFILE`, or the default chain). Only the filter (service, instance type, region) is sent. Prices are cached for a day.
+- **Paid per use** (Lambda, SQS, EventBridge requests, load balancer LCUs, data transfer) is shown as a price per unit, not added to the total.
+- **Without AWS credentials,** the page lists the resources and says how to add a profile. Nothing is guessed.
+- The page says it's an estimate: free tier, savings plans, reserved instances and taxes aren't counted.
+- API: `GET /api/v1/tags/cost?key=K&value=V`, contract written when M4 starts.
+
 ## Scope
-**In scope:** M1 and M2 as above. M3: the diagram and the `.drawio` download.
+**In scope:** M1 and M2 as above. M3: the diagram and the `.drawio` download. M4: the monthly estimate.
 
 **Out of scope**
-- The console never calls real AWS. Resources on AWS are seen in the AWS console (its Tag Editor does the same).
-- Editing tags, resource groups (`CreateGroup`), cost.
+- The console never reads resources on real AWS: they are seen in the AWS console (its Tag Editor does the same). The only call to AWS is M4's Price List API.
+- Editing tags, resource groups (`CreateGroup`), actual spend (Cost Explorer), cost of resources that aren't tagged.
 - Services the console doesn't show yet (their resources are listed without a link).
 
 ## User stories
@@ -80,6 +93,7 @@ VPC → subnets → instance, load balancer, database, cache; load balancer → 
 - **RT-2:** Every resource my stack makes carries my project's tags.
 - **RT-3:** Pick a tag and see every resource that has it, across services, with a link to each.
 - **RT-4 (M3):** See those resources as a diagram, and download it for draw.io.
+- **RT-5 (M4):** See what those resources would cost a month on AWS, per resource and in total.
 
 ## Milestones
 | Milestone | Stories | Done when |
@@ -87,8 +101,10 @@ VPC → subnets → instance, load balancer, database, cache; load balancer → 
 | M1: Two targets | RT-1, RT-2 | On a separate emulator: today's stack, then the new one, changes tags only (no resource replaced); a fresh apply tags all 49. `terraform validate` passes with `target = "aws"` |
 | M2: Resources by tag | RT-3 | Both APIs list the same resources for `Project = tf-demo`, 0 parity mismatches; the page passes a browser test and the design checks |
 | M3: Diagram | RT-4 | The diagram shows every link above for tf-demo, and the `.drawio` file opens in draw.io with AWS shapes |
+| M4: Cost | RT-5 | For tf-demo, each fixed price matches AWS's price list, both APIs agree, and without credentials the page says so |
 
 ## Build plan
 1. M1: the Terraform variable and tags, the Makefile's `TARGET`, the guide. Tested on a separate emulator, never on yours; applying it to your tf-demo is your call.
 2. M2: Next.js API, then Rust, then parity steps, then the page, a browser test and the design checks.
 3. M3: find and load the draw.io skill, then the diagram API and view.
+4. M4: the Price List client with your credentials (asked before any call to AWS), then the cost API and view.
