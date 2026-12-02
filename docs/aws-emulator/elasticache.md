@@ -57,6 +57,8 @@ So session stores, queues, rate limiters with Lua, leaderboards and pub/sub **ca
 
 **Never connect to an endpoint that ends in `.amazonaws.com`**: it isn't the emulator.
 
+A container on Docker's network also reaches a cache at the emulator container's address and the cache's port, with no port range (measured 2026-12-02), as for RDS.
+
 ## 4. Terraform (measured)
 `aws_elasticache_subnet_group`, `_parameter_group`, `_replication_group` (also sharded, and with an AUTH token), `_cluster`, `_serverless_cache`, `_user` and `_user_group` apply and destroy. Each cache takes 30 s: the provider waits before it checks.
 

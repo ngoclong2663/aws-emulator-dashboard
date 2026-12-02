@@ -46,6 +46,26 @@ The control plane uses the query protocol with XML responses, like IAM. Instance
 
 So **real migrations and ORMs fail**. `EXPLAIN` shows why: the engine is SQLite-like.
 
+### Migration tools and ORMs (measured 2026-12-02, PostgreSQL)
+| Tool | Result |
+|---|---|
+| **golang-migrate** (`migrate up`) | Fails before the first migration: `pg_advisory_lock` isn't supported |
+| **Alembic** / **SQLAlchemy** (FastAPI) | **SQLAlchemy can't even connect**: it reads `pg_type`, then `SHOW TRANSACTION ISOLATION LEVEL`, and neither exists. An app using SQLAlchemy fails at startup |
+| **Prisma** (`migrate deploy`, NestJS) | Fails on its first step: *"this endpoint returns results in the text format only"*. Prisma Client uses the same engine (not tried) |
+| `default now()` | A syntax error; `DEFAULT CURRENT_TIMESTAMP` works |
+| TLS | Required: without it, *"no pg_hba.conf entry … no encryption"* |
+| `CREATE DATABASE` | Works, and the new database accepts connections |
+| **Prisma's migration SQL, applied by hand with psql** | The table is created, then **every insert fails**: *"NOT NULL constraint failed: User.id"*. `SERIAL NOT NULL` with a separate primary key constraint doesn't number rows. The error names the engine inside (SQLite) |
+| golang-migrate's SQL by hand | `default now()` fails, and the error names the table `main.users` |
+
+### Reaching a database from another container (measured 2026-12-02)
+| From | Reaches it? |
+|---|---|
+| A container joined to the emulator's network (`--network container:aws-emulator-9297`) | Yes, at the reported address (`0.0.0.0:<port>`) or `127.0.0.1:<port>` |
+| A container on Docker's network, at the emulator container's address | **Yes, with no restart and no port range**. The address changes when the emulator restarts |
+| `host.docker.internal:<port>`, or your machine at `127.0.0.1:<port>` | Only with `EMULATOR_LISTENER_PORT_RANGE` published, which needs a restart |
+
+
 ### SQL on MySQL and MariaDB instances (measured)
 Tables with `auto_increment` and `default current_timestamp`, inserts, selects and JSON columns work, and a wrong password is refused. `SHOW TABLES`, `DESCRIBE`, `ENUM` and `ALTER TABLE … MODIFY` fail. Connect without TLS (`--skip-ssl`).
 
