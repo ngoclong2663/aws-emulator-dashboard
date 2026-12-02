@@ -33,7 +33,8 @@ endef
 
 .DEFAULT_GOAL := help
 .PHONY: help web web-rust emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build \
-	be fe docker-memory backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-init tf-plan tf-apply tf-destroy
+	be fe docker-memory backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-init tf-plan tf-apply tf-destroy \
+	console-image console console-stop local-deploy local-deploy-test local-deploy-down
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -155,7 +156,7 @@ parity: ## Compare the Next.js and Rust APIs step by step (needs both running, e
 # --- Terraform against the emulator: infra/terraform-example, or TF_DIR=terraform-my-app -------
 # Terraform runs in Docker on the emulator container's network, so 127.0.0.1:9297 is the emulator.
 TF_DIR ?= terraform-example
-TF := docker run --rm --network container:$(CONTAINER) -e HOME=$(HOME) \
+TF := docker run --rm --network container:$(CONTAINER) -e HOME=$(HOME) -e TF_VAR_emulator_port=$(EMULATOR_PORT) \
 	-e AWS_CA_BUNDLE=$(EMULATOR_DIR)/ca.pem -e TF_PLUGIN_CACHE_DIR=/plugins -v tf-plugin-cache:/plugins \
 	-v $(HOME)/.aws/emulator:$(HOME)/.aws/emulator:ro -v $(CURDIR)/infra/$(TF_DIR):/work -w /work \
 	hashicorp/terraform:latest
@@ -171,3 +172,69 @@ tf-apply: tf-init ## Apply the example stack (VPC, subnets, EC2, S3, SQS, Dynamo
 
 tf-destroy: tf-init ## Destroy the example stack (refused for my-app: prevent_destroy)
 	$(TF) destroy -auto-approve -input=false
+
+# --- The console in a container (Next.js: the pages and /api/v1) --------------------------------
+# It joins the emulator's network, like the Rust API container, and answers on BACKEND_PORT, which
+# the emulator container publishes. Its files are mounted at the same path, so what it shows for
+# your shell is right.
+CONSOLE_IMAGE := emulator-console-web
+CONSOLE       := emulator-console-web
+
+console-image: ## Build the console's image (Next.js; about 2 GB of Docker memory while it builds)
+	docker build -t $(CONSOLE_IMAGE) web
+
+console: emulator ## Run the console in a container on http://127.0.0.1:$(BACKEND_PORT)
+	@if ! docker port $(CONTAINER) $(BACKEND_PORT) >/dev/null 2>&1; then \
+		echo "The emulator was started without port $(BACKEND_PORT). Run: make emulator-restart (its data is lost)"; exit 1; fi
+	@if docker ps -q --filter name=^$(API_CONTAINER)$$ | grep -q .; then \
+		echo "The Rust API container holds port $(BACKEND_PORT): stop it with make backend-stop"; exit 1; fi
+	@docker image inspect $(CONSOLE_IMAGE) >/dev/null 2>&1 || $(MAKE) console-image
+	@docker stop $(CONSOLE) >/dev/null 2>&1 || true
+	@docker run -d --rm --name $(CONSOLE) --network container:$(CONTAINER) --memory=1g \
+		-e PORT=$(BACKEND_PORT) -e EMULATOR_PORT=$(EMULATOR_PORT) -e EMULATOR_FILES_DIR=$(EMULATOR_DIR) \
+		-v $(EMULATOR_DIR):$(EMULATOR_DIR):ro $(CONSOLE_IMAGE) >/dev/null
+	@for i in $$(seq 60); do \
+		if curl -sf http://127.0.0.1:$(BACKEND_PORT)/api/v1/health >/dev/null; then echo "Console: http://127.0.0.1:$(BACKEND_PORT)"; exit 0; fi; \
+		sleep 1; done; echo "The console didn't start: docker logs $(CONSOLE)"; exit 1
+
+console-stop: ## Stop the console container
+	@docker stop $(CONSOLE) >/dev/null 2>&1 && echo "Stopped $(CONSOLE)" || true
+
+# --- Local deployment of tf-demo's backend ------------------------------------------------------
+# Settings and the database password come from the emulator (SSM, the RDS managed secret), as on
+# AWS; the data lives in real PostgreSQL and Redis, because the emulator's RDS and ElastiCache can't
+# hold it. Run make tf-apply first. See docs/local-deployment.md.
+APP          ?= fastapi
+LOCAL_NET    := tf-demo-local
+LOCAL_COMPOSE = EMULATOR_CONTAINER=$(CONTAINER) EMULATOR_DIR=$(EMULATOR_DIR) EMULATOR_PORT=$(EMULATOR_PORT) \
+	APP_IMAGE=tf-demo-$(APP) docker compose -f infra/local-deploy/compose.yaml
+AWS_CLI      := docker run --rm --network container:$(CONTAINER) -v $(EMULATOR_DIR):/e:ro -e AWS_CA_BUNDLE=/e/ca.pem \
+	-e AWS_SHARED_CREDENTIALS_FILE=/e/emulator_credentials -e AWS_DEFAULT_REGION=us-east-1 \
+	-e AWS_ENDPOINT_URL=https://127.0.0.1:$(EMULATOR_PORT) amazon/aws-cli
+JSON_FIELD   := python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])'
+
+local-deploy: emulator ## Deploy tf-demo's backend (APP=fastapi|nestjs|go) on http://127.0.0.1:18000
+	@test -f examples/local-deploy/$(APP)/Dockerfile || { echo "APP must be fastapi, nestjs or go"; exit 1; }
+	@arn=$$($(AWS_CLI) ssm get-parameter --name /tf-demo/db/secret-arn --query Parameter.Value --output text 2>/dev/null) \
+		|| { echo "/tf-demo/db/secret-arn isn't in the emulator: run make tf-apply first"; exit 1; }; \
+	secret=$$($(AWS_CLI) secretsmanager get-secret-value --secret-id "$$arn" --query SecretString --output text) || exit 1; \
+	export DB_USER="$$(printf '%s' "$$secret" | $(JSON_FIELD) username)" DB_PASSWORD="$$(printf '%s' "$$secret" | $(JSON_FIELD) password)" \
+		DB_NAME="$$($(AWS_CLI) ssm get-parameter --name /tf-demo/db/name --query Parameter.Value --output text)"; \
+	docker network create $(LOCAL_NET) >/dev/null 2>&1; \
+	docker network connect --alias emulator $(LOCAL_NET) $(CONTAINER) >/dev/null 2>&1; \
+	echo "Building tf-demo-$(APP)..."; docker build -q -t tf-demo-$(APP) examples/local-deploy/$(APP) >/dev/null || exit 1; \
+	$(LOCAL_COMPOSE) up -d --wait db cache || exit 1; \
+	echo "The database takes the password of the RDS managed secret."; \
+	printf "ALTER USER \"%s\" PASSWORD :'pw';\n" "$$DB_USER" | docker exec -i tf-demo-db psql -q -U "$$DB_USER" -d "$$DB_NAME" -v pw="$$DB_PASSWORD" >/dev/null || exit 1; \
+	$(LOCAL_COMPOSE) up -d --force-recreate migrate app forwarder || { docker logs tf-demo-migrate 2>&1 | tail -20; exit 1; }; \
+	for i in $$(seq 60); do \
+		if curl -sf http://127.0.0.1:18000/health >/dev/null; then echo "Backend ($(APP)): http://127.0.0.1:18000"; exit 0; fi; \
+		sleep 1; done; docker logs tf-demo-app 2>&1 | tail -20; exit 1
+
+local-deploy-test: ## Check the local deployment through the backend: settings, secret, database, cache
+	@python3 scripts/local-deploy-smoke.py http://127.0.0.1:18000
+
+local-deploy-down: ## Stop the local deployment (its data stays in a Docker volume)
+	@$(LOCAL_COMPOSE) down
+	@docker network disconnect $(LOCAL_NET) $(CONTAINER) >/dev/null 2>&1 || true
+	@docker network rm $(LOCAL_NET) >/dev/null 2>&1 || true

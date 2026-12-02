@@ -1,0 +1,78 @@
+# The local deployment of tf-demo's backend: run it with `make local-deploy APP=fastapi|nestjs|go`.
+#
+# The backend and its migrations join the emulator's network, so they reach its API at
+# https://127.0.0.1:<port>, where its certificate is valid, and read their settings from SSM and
+# Secrets Manager as on AWS. The data lives in real PostgreSQL and Redis: the emulator's RDS and
+# ElastiCache can't hold an app's data (docs/aws-emulator/rds.md). A container joined to the
+# emulator's network can't publish a port, so a forwarder publishes the backend's.
+#
+# The Makefile sets: EMULATOR_CONTAINER, EMULATOR_DIR, EMULATOR_PORT, APP_IMAGE, and DB_USER,
+# DB_PASSWORD, DB_NAME from the RDS managed secret.
+name: tf-demo-local
+
+x-aws: &aws
+  network_mode: container:${EMULATOR_CONTAINER:-aws-emulator-9297}
+  image: ${APP_IMAGE:-tf-demo-fastapi}
+  environment:
+    APP_CONFIG_PREFIX: /tf-demo
+    AWS_REGION: us-east-1
+    AWS_DEFAULT_REGION: us-east-1
+    AWS_ENDPOINT_URL: https://127.0.0.1:${EMULATOR_PORT:-9297}
+    AWS_CA_BUNDLE: /emulator/ca.pem
+    NODE_EXTRA_CA_CERTS: /emulator/ca.pem
+    AWS_SHARED_CREDENTIALS_FILE: /emulator/emulator_credentials
+  volumes:
+    - ${EMULATOR_DIR:-./none}:/emulator:ro
+  mem_limit: 512m
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: tf-demo-db
+    environment:
+      POSTGRES_USER: ${DB_USER:-app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-}
+      POSTGRES_DB: ${DB_NAME:-app}
+    ports: ["127.0.0.1:15432:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      retries: 30
+    mem_limit: 512m
+
+  cache:
+    image: redis:7-alpine
+    container_name: tf-demo-cache
+    ports: ["127.0.0.1:16379:6379"]
+    mem_limit: 256m
+
+  migrate:
+    <<: *aws
+    container_name: tf-demo-migrate
+    command: migrate
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    <<: *aws
+    container_name: tf-demo-app
+    command: serve
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      cache: { condition: service_started }
+
+  forwarder:
+    image: alpine/socat
+    container_name: tf-demo-forwarder
+    command: TCP-LISTEN:18000,fork,reuseaddr TCP:emulator:18000
+    ports: ["127.0.0.1:18000:18000"]
+    mem_limit: 64m
+
+networks:
+  default:
+    name: tf-demo-local
+    external: true
+
+volumes:
+  db:

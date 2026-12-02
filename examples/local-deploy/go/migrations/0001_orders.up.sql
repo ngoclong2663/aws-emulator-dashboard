@@ -1,0 +1,5 @@
+CREATE TABLE orders (
+  id BIGSERIAL PRIMARY KEY,
+  item VARCHAR(200) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

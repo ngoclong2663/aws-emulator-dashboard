@@ -1,0 +1,5 @@
+# Prisma downloads its engines in its install scripts; nothing else may run scripts.
+allowBuilds:
+  "@prisma/client": true
+  "@prisma/engines": true
+  prisma: true

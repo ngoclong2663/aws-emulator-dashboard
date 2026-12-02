@@ -11,29 +11,31 @@ terraform {
   }
 }
 
-variable "emulator" { default = "https://127.0.0.1:9297" }
+# The Makefile passes EMULATOR_PORT, so the stack can go to another emulator.
+variable "emulator_port" { default = 9297 }
+locals { emulator = "https://127.0.0.1:${var.emulator_port}" }
 
 # Everything points at the emulator. The CA comes from AWS_CA_BUNDLE (set by the make targets).
 provider "aws" {
   region                   = "us-east-1"
-  shared_credentials_files = [pathexpand("~/.aws/emulator/9297/emulator_credentials")]
+  shared_credentials_files = [pathexpand("~/.aws/emulator/${var.emulator_port}/emulator_credentials")]
   skip_metadata_api_check  = true
   skip_region_validation   = true
   s3_use_path_style        = true
   endpoints {
-    ec2         = var.emulator
-    s3          = var.emulator
-    iam         = var.emulator
-    sts         = var.emulator
-    sqs         = var.emulator
-    ssm         = var.emulator
-    dynamodb    = var.emulator
-    elbv2       = var.emulator
-    rds         = var.emulator
-    elasticache = var.emulator
-    events      = var.emulator
-    scheduler   = var.emulator
-    lambda      = var.emulator
+    ec2         = local.emulator
+    s3          = local.emulator
+    iam         = local.emulator
+    sts         = local.emulator
+    sqs         = local.emulator
+    ssm         = local.emulator
+    dynamodb    = local.emulator
+    elbv2       = local.emulator
+    rds         = local.emulator
+    elasticache = local.emulator
+    events      = local.emulator
+    scheduler   = local.emulator
+    lambda      = local.emulator
   }
 }
 
@@ -373,4 +375,42 @@ resource "aws_lambda_permission" "all_orders" {
   function_name = aws_lambda_function.worker.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.all_orders.arn
+}
+
+# --- The app's settings, as a backend reads them on AWS: where its database and cache are, and which
+# secret holds the database password. `make local-deploy` runs the backend with the same names.
+variable "local_deploy" {
+  description = "true: the settings point at the PostgreSQL and Redis containers of make local-deploy, because the emulator's RDS and ElastiCache can't hold an app's data. false: at RDS and ElastiCache, as on AWS."
+  default     = true
+}
+locals {
+  db_host   = var.local_deploy ? "tf-demo-db" : aws_db_instance.main.address
+  db_port   = var.local_deploy ? 5432 : aws_db_instance.main.port
+  cache_url = var.local_deploy ? "redis://tf-demo-cache:6379" : "redis://${aws_elasticache_replication_group.main.primary_endpoint_address}:6379"
+}
+resource "aws_ssm_parameter" "db_host" {
+  name  = "/tf-demo/db/host"
+  type  = "String"
+  value = local.db_host
+}
+resource "aws_ssm_parameter" "db_port" {
+  name  = "/tf-demo/db/port"
+  type  = "String"
+  value = tostring(local.db_port)
+}
+resource "aws_ssm_parameter" "db_name" {
+  name  = "/tf-demo/db/name"
+  type  = "String"
+  value = aws_db_instance.main.db_name
+}
+# The RDS managed secret ({"username", "password"}), on AWS and locally: the PostgreSQL container takes its values.
+resource "aws_ssm_parameter" "db_secret" {
+  name  = "/tf-demo/db/secret-arn"
+  type  = "String"
+  value = aws_db_instance.main.master_user_secret[0].secret_arn
+}
+resource "aws_ssm_parameter" "cache_url" {
+  name  = "/tf-demo/cache/url"
+  type  = "String"
+  value = local.cache_url
 }
