@@ -3,6 +3,7 @@ use dynamodb::DynamoDbState;
 use ec2::Ec2State;
 use elasticache::ElastiCacheState;
 use elb::ElbState;
+use events::EventsState;
 use iam::IamState;
 use rds::RdsState;
 use s3::S3State;
@@ -26,6 +27,7 @@ pub struct AppState {
     pub elb: ElbState,
     pub rds: RdsState,
     pub elasticache: ElastiCacheState,
+    pub events: EventsState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -91,5 +93,11 @@ impl FromRef<AppState> for RdsState {
 impl FromRef<AppState> for ElastiCacheState {
     fn from_ref(app: &AppState) -> Self {
         app.elasticache.clone()
+    }
+}
+
+impl FromRef<AppState> for EventsState {
+    fn from_ref(app: &AppState) -> Self {
+        app.events.clone()
     }
 }

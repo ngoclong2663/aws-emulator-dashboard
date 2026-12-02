@@ -58,16 +58,17 @@ def call(base, method, path, body=None, form=None):
     return status, payload
 
 
-def aws(service, method, path, body):
+def aws(service, method, path, body, target=None):
     """A signed call straight to the emulator, for what the console's API can't create yet.
 
-    `body` is a dict: form fields of a query API for "POST /", JSON otherwise. Returns (status, text).
+    `body` is a dict: form fields of a query API for "POST /", JSON otherwise, or with a `target`
+    (the operation of a JSON API). Returns (status, text).
     """
     port = os.environ.get("EMULATOR_PORT", "9297")
     files = os.environ.get("EMULATOR_FILES_DIR", os.path.expanduser(f"~/.aws/emulator/{port}"))
     with open(f"{files}/emulator_credentials") as f:
         keys = dict(line.replace(" ", "").strip().split("=", 1) for line in f if "=" in line)
-    query = path == "/"
+    query = path == "/" and not target
     data = (urllib.parse.urlencode(body) if query else json.dumps(body) if body else "").encode()
     now = datetime.datetime.now(datetime.timezone.utc)
     stamp, day, host = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d"), f"127.0.0.1:{port}"
@@ -80,7 +81,8 @@ def aws(service, method, path, body):
         key = sign(key, part)
     signature = sign(key, f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{digest(canonical.encode())}").hex()
     headers = {
-        "Content-Type": "application/x-www-form-urlencoded" if query else "application/json",
+        "Content-Type": "application/x-www-form-urlencoded" if query else "application/x-amz-json-1.1" if target else "application/json",
+        **({"X-Amz-Target": target} if target else {}),
         "X-Amz-Date": stamp,
         "Authorization": f"AWS4-HMAC-SHA256 Credential={keys['aws_access_key_id']}/{scope}, SignedHeaders=host;x-amz-date, Signature={signature}",
     }
@@ -1316,6 +1318,208 @@ def scenario(base, sfx):
         if status != 200 or (out or {}).get("done"):
             break
     must("net vpc deleted", status == 200 and (out or {}).get("done"))
+
+    # --- EventBridge: what the console says is compared with what the emulator does.
+    n = f"parity-{sfx}"
+    eb = lambda action, **f: aws("events", "POST", "/", f, f"AWSEvents.{action}")
+    sq = lambda action, **f: aws("sqs", "POST", "/", f, f"AmazonSQS.{action}")
+    sch = lambda method, path, body=None: aws("scheduler", method, path, body)
+    acc = "000000000000"
+    qarn = lambda q: f"arn:aws:sqs:us-east-1:{acc}:{q}"
+    qurl = lambda q: f"https://127.0.0.1:{os.environ.get('EMULATOR_PORT', '9297')}/{acc}/{q}"
+
+    def clean(value):
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', json.dumps(value, sort_keys=True))
+        return re.sub(r'"sizeBytes": \d+', '"sizeBytes": 0', text.replace(sfx, "X"))
+
+    def alike(label, method, path, body=None, expect=200):
+        _, got = step(f"eb {label}", method, path, body, expect=expect)
+        steps.append((f"eb {label} values", 200, clean(got), True, 200))
+        return got or {}
+
+    def waiting(q):
+        _, text = sq("GetQueueAttributes", QueueUrl=qurl(q), AttributeNames=["ApproximateNumberOfMessages"])
+        return int((json.loads(text).get("Attributes") or {}).get("ApproximateNumberOfMessages", 0))
+
+    def arrives(q, wanted):
+        for _ in range(12 if wanted else 4):
+            if waiting(q):
+                return True
+            time.sleep(0.25)
+        return False
+
+    rule_arn = lambda bus, r: f"arn:aws:events:us-east-1:{acc}:rule/{bus}/{r}"
+    role = f"arn:aws:iam::{acc}:role/{n}"
+    iam_ = lambda action, **f: aws("iam", "POST", "/", {"Action": action, "Version": "2010-05-08", **f})
+    trust = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": ["scheduler.amazonaws.com", "events.amazonaws.com"]}, "Action": "sts:AssumeRole"}]}
+    must("eb role made", iam_("CreateRole", RoleName=n, AssumeRolePolicyDocument=json.dumps(trust))[0] == 200)
+    bus2 = f"{n}.b/2".replace("/", "_")
+    must("eb bus made", eb("CreateEventBus", Name=n, Description="parity")[0] == 200)
+    must("eb second bus made", eb("CreateEventBus", Name=bus2)[0] == 200)
+    for q in ("q", "d"):
+        must(f"eb queue {q} made", sq("CreateQueue", QueueName=f"{n}-{q}")[0] == 200)
+    secret = "s3cret-in-an-input"
+    pattern = json.dumps({"source": ["shop"], "detail": {"total": [{"numeric": [">", 10]}], "name": [{"prefix": "a"}]}})
+    eb("PutRule", Name="big", EventBusName=n, EventPattern=pattern, Description="big orders")
+    eb("PutRule", Name="off", EventBusName=n, EventPattern=pattern, State="DISABLED")
+    eb("PutRule", Name="bare", EventBusName=n, EventPattern=json.dumps({"source": ["other"]}))
+    eb("PutRule", Name=f"{n}-cron", ScheduleExpression="cron(0 12 * * ? *)", State="DISABLED")
+    s, text = eb("PutTargets", Rule="big", EventBusName=n, Targets=[
+        {"Id": "b", "Arn": qarn(f"{n}-q"), "DeadLetterConfig": {"Arn": qarn(f"{n}-d")}, "RetryPolicy": {"MaximumRetryAttempts": 0, "MaximumEventAgeInSeconds": 60}},
+        {"Id": "a", "Arn": qarn(f"{n}-q"), "Input": json.dumps({"k": secret})},
+        {"Id": "c", "Arn": qarn(f"{n}-q"), "InputTransformer": {"InputPathsMap": {"z": "$.detail.name", "a": "$.source"}, "InputTemplate": f'"{secret} <a> <z>"'}},
+        {"Id": "d", "Arn": qarn(f"{n}-gone"), "InputPath": "$.detail"},
+        {"Id": "e", "Arn": f"arn:aws:lambda:us-east-1:{acc}:function:x"},
+    ])
+    must("eb targets put", s == 200 and json.loads(text)["FailedEntryCount"] == 0)
+    buses = alike("buses", "GET", "/events/buses")["buses"]
+    must("eb buses counted", [(b["name"], b["ruleCount"]) for b in buses if b["name"] in (n, bus2)] == [(n, 3), (bus2, 0)])
+    rules = alike("rules", "GET", f"/events/rules?bus={n}")["rules"]
+    must("eb rules sorted", [r["name"] for r in rules] == ["bare", "big", "off"])
+    must("eb rules targets", [len(r["targets"]) for r in rules] == [0, 5, 0])
+    step("eb rules of every bus", "GET", "/events/rules", expect=200)
+    _, every = call(base, "GET", "/events/rules")
+    must("eb every bus has both kinds", {(r["bus"], r["name"]) for r in every["rules"]} >= {(n, "big"), ("default", f"{n}-cron")})
+    big = alike("rule", "GET", f"/events/rules/detail?bus={n}&name=big")
+    must("eb target order and inputs", [(t["id"], t["input"]) for t in big["targets"]] == [("a", "constant"), ("b", "event"), ("c", "transformer"), ("d", "path"), ("e", "event")])
+    must("eb access without a policy", [t["access"] for t in big["targets"]] == ["refused", "refused", "refused", "missing", None])
+    must("eb dead letter", (big["targets"][1]["deadLetterArn"], big["targets"][1]["deadLetterAccess"], big["targets"][1]["retryAttempts"]) == (qarn(f"{n}-d"), "refused", 0))
+    for path in (f"/events/rules?bus={n}", "/events/rules", f"/events/rules/detail?bus={n}&name=big"):
+        must(f"eb no input in {path.split('?')[0]}", secret not in json.dumps(call(base, "GET", path)[1]))
+    must("eb constant input", alike("input", "GET", f"/events/rules/input?bus={n}&name=big&target=a")["input"] == json.dumps({"k": secret}))
+    must("eb transformer input", alike("transformer", "GET", f"/events/rules/input?bus={n}&name=big&target=c")["input"] == f'a: $.source\nz: $.detail.name\n"{secret} <a> <z>"')
+    must("eb no input", alike("no input", "GET", f"/events/rules/input?bus={n}&name=big&target=b")["input"] is None)
+    cron = alike("schedule rule", "GET", f"/events/rules/detail?bus=default&name={n}-cron")
+    must("eb schedule rule", (cron.get("schedule"), cron.get("pattern"), cron.get("state")) == ("cron(0 12 * * ? *)", None, "DISABLED"))
+    for label, path, code in (("bus", "/events/rules?bus=parity-none", "BUS_NOT_FOUND"), ("rule", f"/events/rules/detail?bus={n}&name=none", "RULE_NOT_FOUND"), ("bus of a rule", "/events/rules/detail?bus=parity-none&name=big", "BUS_NOT_FOUND"), ("target", f"/events/rules/input?bus={n}&name=big&target=zz", "TARGET_NOT_FOUND"), ("rule of an input", f"/events/rules/input?bus={n}&name=none&target=a", "RULE_NOT_FOUND")):
+        _, got = step(f"eb missing {label}", "GET", path, expect=404)
+        must(f"eb missing {label} code", (got or {}).get("error", {}).get("code") == code)
+    for label, path in (("empty bus", "/events/rules?bus="), ("bus", "/events/rules?bus=a%20b"), ("no name", f"/events/rules/detail?bus={n}"), ("no bus", "/events/rules/detail?name=big"), ("slash in a rule", f"/events/rules/detail?bus={n}&name=a/b"), ("long name", f"/events/rules/detail?bus={n}&name={'a' * 65}"), ("no target", f"/events/rules/input?bus={n}&name=big"), ("empty group", "/scheduler/schedules?group="), ("schedule", "/scheduler/schedules/detail?group=default&name=a%20b")):
+        step(f"eb bad {label}", "GET", path, expect=400)
+
+    # Matching: the console asks the emulator, then the event is really sent.
+    event = lambda source="shop", detail='{"total": 50, "name": "ann"}', bus=n, kind="order": {"bus": bus, "source": source, "detailType": kind, "detail": detail}
+    sq("SetQueueAttributes", QueueUrl=qurl(f"{n}-q"), Attributes={"Policy": json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "events.amazonaws.com"}, "Action": "sqs:SendMessage", "Resource": qarn(f"{n}-q"), "Condition": {"ArnEquals": {"aws:SourceArn": rule_arn(n, "big")}}}]})})
+    for label, body, hits in (("match", event(), ["big", "off"]), ("too small", event(detail='{"total": 5, "name": "ann"}'), []), ("other name", event(detail='{"total": 50, "name": "bob"}'), []), ("other source", event("other"), ["bare"]), ("big number", event(detail='{"total": 12345678901234567890123, "name": "a"}'), ["big", "off"])):
+        got = alike(label, "POST", "/events/match", body)["rules"]
+        must(f"eb {label} is right", ([r["name"] for r in got], [r["name"] for r in got if r["matches"]]) == (["bare", "big", "off"], hits))
+        before = waiting(f"{n}-q")
+        _, sent = step(f"eb send {label}", "POST", "/events/send", body, expect=200)
+        must(f"eb send {label} has an ID", (sent or {}).get("eventId"))
+        # Three of its targets are the queue. The disabled rule has none.
+        wanted = 3 if "big" in hits else 0
+        seen = next((c for _ in range(16) if (c := waiting(f"{n}-q")) - before >= 3 or time.sleep(0.25)), waiting(f"{n}-q")) - before
+        must(f"eb send {label} arrives as said", seen == wanted)
+    for label, body in (("no source", event("")), ("aws source", event("aws.s3")), ("long source", event("a" * 257)), ("no type", event(kind="")), ("long type", event(kind="a" * 129)), ("list detail", event(detail="[]")), ("bad detail", event(detail="{x")), ("empty detail", event(detail="")), ("bad bus", event(bus="a b")), ("nothing", {})):
+        step(f"eb send {label}", "POST", "/events/send", body, expect=400)
+        step(f"eb match {label}", "POST", "/events/match", body, expect=400)
+    for action in ("match", "send"):
+        _, got = step(f"eb {action} unknown bus", "POST", f"/events/{action}", event(bus="parity-none"), expect=404)
+        must(f"eb {action} unknown bus code", (got or {}).get("error", {}).get("code") == "BUS_NOT_FOUND")
+    big = call(base, "GET", f"/events/rules/detail?bus={n}&name=big")[1]
+    must("eb access with a policy", [t["access"] for t in big["targets"]] == ["allowed", "allowed", "allowed", "missing", None])
+
+    # Policies: what the console says must be what happens.
+    allow = lambda q, **f: {"Effect": "Allow", "Principal": {"Service": "events.amazonaws.com"}, "Action": "sqs:SendMessage", "Resource": qarn(q), **f}
+    when = lambda op, key, value: {"Condition": {op: {f"aws:{key}": value}}}
+    cases = [
+        ("none", None, "refused"), ("service", {}, "allowed"), ("everyone", {"Principal": "*"}, "allowed"), ("aws everyone", {"Principal": {"AWS": "*"}}, "allowed"),
+        ("root", {"Principal": {"AWS": f"arn:aws:iam::{acc}:root"}}, "refused"), ("sns", {"Principal": {"Service": "sns.amazonaws.com"}}, "refused"), ("all actions", {"Action": "sqs:*"}, "allowed"),
+        ("other action", {"Action": "sqs:ReceiveMessage"}, "refused"), ("other queue", {"Resource": qarn("else")}, "refused"), ("this rule", when("ArnEquals", "SourceArn", "RULE"), "allowed"),
+        ("other rule", when("ArnEquals", "SourceArn", rule_arn(n, "else")), "refused"), ("like", when("ArnLike", "SourceArn", "arn:aws:events:*:*:rule/*"), "allowed"), ("account", when("StringEquals", "SourceAccount", acc), "allowed"),
+        ("other account", when("StringEquals", "SourceAccount", "111122223333"), "refused"), ("secure", when("Bool", "SecureTransport", "true"), "unknown"), ("not action", {"NotAction": "sqs:ReceiveMessage"}, "unknown"),
+    ]
+    # A full emulator (20,000 metrics; every run of this script adds hundreds) counts no failure of a new rule.
+    _, text = aws("monitoring", "POST", "/", {"Action": "PutMetricData", "Version": "2010-08-01", "Namespace": "parity", "MetricData.member.1.MetricName": n, "MetricData.member.1.Value": "1"})
+    full = "metric time series" in text
+    if full:
+        print("NOTE: this emulator's metrics are full (20,000): failure counts must be null, and aren't checked further. Restart it to check them.")
+    for i, (label, extra, wanted) in enumerate(cases):
+        q, r = f"{n}-p{i}", f"p{i}"
+        sq("CreateQueue", QueueName=q)
+        if extra is not None:
+            statement = json.loads(json.dumps(allow(q, **extra)).replace("RULE", rule_arn(bus2, r)))
+            if "NotAction" in statement:
+                del statement["Action"]
+            must(f"eb policy {label} set", sq("SetQueueAttributes", QueueUrl=qurl(q), Attributes={"Policy": json.dumps({"Version": "2012-10-17", "Statement": [statement]})})[0] == 200)
+        eb("PutRule", Name=r, EventBusName=bus2, EventPattern=json.dumps({"source": [r]}))
+        eb("PutTargets", Rule=r, EventBusName=bus2, Targets=[{"Id": "1", "Arn": qarn(q)}])
+        got = alike(f"policy {label}", "GET", f"/events/rules/detail?bus={bus2}&name={r}")
+        must(f"eb policy {label} says {wanted}", got["targets"][0]["access"] == wanted)
+        must(f"eb policy {label} nothing recorded yet", got["failedLastHour"] is None)
+        step(f"eb policy {label} send", "POST", "/events/send", event(r, "{}", bus2), expect=200)
+        if wanted != "unknown":
+            must(f"eb policy {label} is what happens", arrives(q, wanted == "allowed") == (wanted == "allowed"))
+        if wanted in ("allowed", "refused"):
+            right = None if full else 1 if wanted == "refused" else 0
+            for side, api in BASES.items():
+                counted = lambda: call(api, "GET", f"/events/rules/detail?bus={bus2}&name={r}")[1]["failedLastHour"]
+                must(f"eb policy {label} failures counted by {side}", any(counted() == right or time.sleep(0.25) for _ in range(20)))
+    got = alike("match counts failures", "POST", "/events/match", event("p0", "{}", bus2))["rules"]
+    must("eb match counts failures", [(r["name"], r["failedLastHour"]) for r in got if r["matches"]] == [("p0", None if full else 1)])
+    # A role may be allowed what the policy doesn't say, and a Deny may keep the console out too.
+    eb("PutTargets", Rule="p1", EventBusName=bus2, Targets=[{"Id": "1", "Arn": qarn(f"{n}-p1"), "RoleArn": role}])
+    must("eb with a role", alike("with a role", "GET", f"/events/rules/detail?bus={bus2}&name=p1")["targets"][0]["access"] == "unknown")
+    sq("SetQueueAttributes", QueueUrl=qurl(f"{n}-p2"), Attributes={"Policy": json.dumps({"Version": "2012-10-17", "Statement": [allow(f"{n}-p2"), {"Effect": "Deny", "Principal": "*", "Action": "sqs:GetQueueAttributes", "Resource": qarn(f"{n}-p2")}]})})
+    must("eb unreadable policy", alike("unreadable policy", "GET", f"/events/rules/detail?bus={bus2}&name=p2")["targets"][0]["access"] == "unknown")
+
+    # Every page: more rules than a page holds.
+    for i in range(105):
+        eb("PutRule", Name=f"many-{i:03}", EventBusName=n, EventPattern=json.dumps({"source": ["many"]}), State="DISABLED")
+    got = call(base, "GET", f"/events/rules?bus={n}")[1]["rules"]
+    must("eb every page of rules", len(got) == 108)
+    must("eb every page is matched", sum(r["matches"] for r in call(base, "POST", "/events/match", event("many"))[1]["rules"]) == 105)
+    must("eb every page is counted", next(b["ruleCount"] for b in call(base, "GET", "/events/buses")[1]["buses"] if b["name"] == n) == 108)
+
+    # Archives make a rule of their own, which isn't the user's.
+    must("eb archive made", eb("CreateArchive", ArchiveName=n, EventSourceArn=f"arn:aws:events:us-east-1:{acc}:event-bus/{bus2}", EventPattern=json.dumps({"source": ["p0"]}), RetentionDays=3)[0] == 200)
+    _, got = step("eb archives", "GET", "/events/archives", expect=200)
+    mine = [a for a in got["archives"] if a["name"] == n]
+    steps.append(("eb archive values", 200, clean(mine), True, 200))
+    must("eb archive", [(a["bus"], a["retentionDays"], a["pattern"]) for a in mine] == [(bus2, 3, json.dumps({"source": ["p0"]}))])
+    managed = [r for r in call(base, "GET", f"/events/rules?bus={bus2}")[1]["rules"] if r["managedBy"]]
+    must("eb archive's rule is managed", len(managed) == 1)
+    must("eb archive's rule isn't matched", managed[0]["name"] not in [r["name"] for r in call(base, "POST", "/events/match", event("p0", "{}", bus2))[1]["rules"]])
+
+    # Scheduler.
+    sch("POST", f"/schedule-groups/{n}", {"ClientToken": uuid.uuid4().hex})
+    target = {"Arn": qarn(f"{n}-q"), "RoleArn": role, "Input": secret, "RetryPolicy": {"MaximumRetryAttempts": 2, "MaximumEventAgeInSeconds": 120}, "DeadLetterConfig": {"Arn": qarn(f"{n}-d")}}
+    made = sch("POST", "/schedules/zoned", {"GroupName": n, "ScheduleExpression": "cron(0 9 ? * MON-FRI *)", "ScheduleExpressionTimezone": "Asia/Ho_Chi_Minh", "FlexibleTimeWindow": {"Mode": "FLEXIBLE", "MaximumWindowInMinutes": 15}, "Target": target, "Description": "every morning", "State": "DISABLED", "ClientToken": uuid.uuid4().hex})
+    must("eb schedule made", made[0] == 200)
+    sch("POST", "/schedules/plain", {"GroupName": n, "ScheduleExpression": "rate(5 hours)", "FlexibleTimeWindow": {"Mode": "OFF"}, "Target": {"Arn": qarn(f"{n}-q"), "RoleArn": role}, "ActionAfterCompletion": "DELETE", "ClientToken": uuid.uuid4().hex})
+    rows = alike("schedules", "GET", f"/scheduler/schedules?group={n}")["schedules"]
+    must("eb schedules", [(x["name"], x["expression"], x["timezone"], x["state"]) for x in rows] == [("plain", "rate(5 hours)", "UTC", "ENABLED"), ("zoned", "cron(0 9 ? * MON-FRI *)", "Asia/Ho_Chi_Minh", "DISABLED")])
+    step("eb schedules of every group", "GET", "/scheduler/schedules", expect=200)
+    z = alike("schedule", "GET", f"/scheduler/schedules/detail?group={n}&name=zoned")
+    must("eb schedule details", (z["flexibleMinutes"], z["hasInput"], z["retryAttempts"], z["deadLetterArn"], z["afterCompletion"]) == (15, True, 2, qarn(f"{n}-d"), "NONE"))
+    p = alike("plain schedule", "GET", f"/scheduler/schedules/detail?group={n}&name=plain")
+    must("eb plain schedule", (p["flexibleMinutes"], p["hasInput"], p["afterCompletion"]) == (None, False, "DELETE"))
+    for path in (f"/scheduler/schedules?group={n}", f"/scheduler/schedules/detail?group={n}&name=zoned"):
+        must(f"eb no input in {path.split('?')[0]}", secret not in json.dumps(call(base, "GET", path)[1]))
+    must("eb schedule input", alike("schedule input", "GET", f"/scheduler/schedules/input?group={n}&name=zoned")["input"] == secret)
+    for label, path, code in (("schedule", f"/scheduler/schedules/detail?group={n}&name=none", "SCHEDULE_NOT_FOUND"), ("group of a schedule", "/scheduler/schedules/detail?group=parity-none&name=zoned", "SCHEDULE_NOT_FOUND"), ("group", "/scheduler/schedules?group=parity-none", "SCHEDULE_GROUP_NOT_FOUND")):
+        _, got = step(f"eb missing {label}", "GET", path, expect=404)
+        must(f"eb missing {label} code", (got or {}).get("error", {}).get("code") == code)
+    for i in range(103):
+        sch("POST", f"/schedules/many-{i:03}", {"GroupName": n, "ScheduleExpression": "rate(9 hours)", "State": "DISABLED", "FlexibleTimeWindow": {"Mode": "OFF"}, "Target": {"Arn": qarn(f"{n}-q"), "RoleArn": role}, "ClientToken": uuid.uuid4().hex})
+    must("eb every page of schedules", len(call(base, "GET", f"/scheduler/schedules?group={n}")[1]["schedules"]) == 105)
+
+    sch("DELETE", f"/schedule-groups/{n}")
+    eb("DeleteArchive", ArchiveName=n)
+    for bus in (n, bus2):
+        for _ in range(3):
+            _, text = eb("ListRules", EventBusName=bus)
+            for r in json.loads(text).get("Rules", []):
+                _, t = eb("ListTargetsByRule", Rule=r["Name"], EventBusName=bus)
+                if ids := [x["Id"] for x in json.loads(t).get("Targets", [])]:
+                    eb("RemoveTargets", Rule=r["Name"], EventBusName=bus, Ids=ids, Force=True)
+                eb("DeleteRule", Name=r["Name"], EventBusName=bus, Force=True)
+        must(f"eb bus {'2' if bus == bus2 else '1'} gone", eb("DeleteEventBus", Name=bus)[0] == 200 and eb("DescribeEventBus", Name=bus)[0] == 400)
+    eb("DeleteRule", Name=f"{n}-cron")
+    for q in [f"{n}-q", f"{n}-d"] + [f"{n}-p{i}" for i in range(len(cases))]:
+        sq("DeleteQueue", QueueUrl=qurl(q))
+    iam_("DeleteRole", RoleName=n)
+
     return steps
 
 

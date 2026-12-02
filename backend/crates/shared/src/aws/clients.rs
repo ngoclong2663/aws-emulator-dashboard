@@ -28,6 +28,9 @@ pub struct Clients {
     pub rds: aws_sdk_rds::Client,
     pub efs: aws_sdk_efs::Client,
     pub elasticache: aws_sdk_elasticache::Client,
+    pub eventbridge: aws_sdk_eventbridge::Client,
+    pub scheduler: aws_sdk_scheduler::Client,
+    pub cloudwatch: aws_sdk_cloudwatch::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -145,6 +148,9 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         rds: aws_sdk_rds::Client::new(&config),
         efs: aws_sdk_efs::Client::new(&config),
         elasticache: aws_sdk_elasticache::Client::new(&config),
+        eventbridge: aws_sdk_eventbridge::Client::new(&config),
+        scheduler: aws_sdk_scheduler::Client::new(&config),
+        cloudwatch: aws_sdk_cloudwatch::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

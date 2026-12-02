@@ -53,6 +53,9 @@ aws-sdk-elasticloadbalancingv2 = "1"
 aws-sdk-rds = "1"
 aws-sdk-efs = "1"
 aws-sdk-elasticache = "1"
+aws-sdk-cloudwatch = "1"
+aws-sdk-scheduler = "1"
+aws-sdk-eventbridge = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Workspace crates
@@ -68,6 +71,7 @@ ec2 = { path = "crates/ec2" }
 elb = { path = "crates/elb" }
 rds = { path = "crates/rds" }
 elasticache = { path = "crates/elasticache" }
+events = { path = "crates/events" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.

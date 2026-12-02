@@ -3,14 +3,17 @@ import "server-only";
 import { readFile, stat } from "node:fs/promises";
 import { Agent } from "node:https";
 
+import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { EC2Client } from "@aws-sdk/client-ec2";
 import { ElasticLoadBalancingV2Client } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { EFSClient } from "@aws-sdk/client-efs";
 import { ElastiCacheClient } from "@aws-sdk/client-elasticache";
+import { EventBridgeClient } from "@aws-sdk/client-eventbridge";
 import { IAMClient } from "@aws-sdk/client-iam";
 import { RDSClient } from "@aws-sdk/client-rds";
 import { S3Client } from "@aws-sdk/client-s3";
+import { SchedulerClient } from "@aws-sdk/client-scheduler";
 import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { SSMClient } from "@aws-sdk/client-ssm";
@@ -36,6 +39,9 @@ type TClients = {
   rds: RDSClient;
   efs: EFSClient;
   elasticache: ElastiCacheClient;
+  eventbridge: EventBridgeClient;
+  scheduler: SchedulerClient;
+  cloudwatch: CloudWatchClient;
   ca: Buffer;
 };
 
@@ -107,7 +113,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -126,6 +132,9 @@ export async function getClients(): Promise<TClients> {
     rds: new RDSClient(base),
     efs: new EFSClient(base),
     elasticache: new ElastiCacheClient(base),
+    eventbridge: new EventBridgeClient(base),
+    scheduler: new SchedulerClient(base),
+    cloudwatch: new CloudWatchClient(base),
   };
   store.__emulatorClients = clients;
   return clients;
