@@ -9,6 +9,8 @@ import { fetchCaches } from "@/features/elasticache/api/elasticache-api";
 import { cacheKeys } from "@/features/elasticache/query-keys";
 import { fetchLoadBalancers } from "@/features/elb/api/elb-api";
 import { elbKeys } from "@/features/elb/query-keys";
+import { fetchRules, fetchSchedules } from "@/features/events/api/events-api";
+import { eventKeys } from "@/features/events/query-keys";
 import { fetchRoles, fetchUsers } from "@/features/iam/api/iam-api";
 import { iamKeys } from "@/features/iam/query-keys";
 import { fetchDatabases } from "@/features/rds/api/rds-api";
@@ -46,6 +48,8 @@ const SOURCES: TSource[] = [
   source("elasticache", "Caches", "/elasticache/caches", cacheKeys.caches(), fetchCaches, (d) => d.caches.length),
   source("dynamodb", "Tables", "/dynamodb", dynamodbKeys.tables(), fetchTables, (d) => d.tables.length),
   source("sqs", "Queues", "/sqs", sqsKeys.queues(), fetchQueues, (d) => d.queues.length),
+  source("eventbridge", "Event rules", "/eventbridge/rules", eventKeys.rules(), fetchRules, (d) => d.rules.length),
+  source("eventbridge", "Schedules", "/eventbridge/schedules", eventKeys.schedules(), fetchSchedules, (d) => d.schedules.length),
   source("secrets", "Secrets", "/secrets", secretKeys.list(false), () => fetchSecrets(false), (d) => d.secrets.length),
   source("ssm", "Parameters", "/ssm", ssmKeys.list(), fetchParameters, (d) => d.parameters.length),
   source("iam", "Users", "/iam/users", iamKeys.users(), fetchUsers, (d) => d.users.length),

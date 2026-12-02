@@ -10,9 +10,10 @@ import {
   SlidersHorizontalIcon,
   Table2Icon,
   UsersIcon,
+  WaypointsIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "vpc", "rds", "elasticache", "dynamodb", "sqs", "secrets", "ssm", "iam"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Security and identity" | "Management";
@@ -156,6 +157,28 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/sqs",
     sections: [{ links: [{ label: "Queues", href: "/sqs" }] }],
     keywords: "sqs message fifo dead letter",
+  },
+  eventbridge: {
+    id: "eventbridge",
+    name: "EventBridge",
+    title: "EventBridge",
+    description: "Event buses, rules and schedules",
+    category: "Application integration",
+    icon: WaypointsIcon,
+    href: "/eventbridge/rules",
+    sections: [
+      {
+        title: "Buses",
+        links: [
+          { label: "Rules", href: "/eventbridge/rules" },
+          { label: "Event buses", href: "/eventbridge/buses" },
+          { label: "Archives", href: "/eventbridge/archives" },
+          { label: "Send event", href: "/eventbridge/send" },
+        ],
+      },
+      { title: "Scheduler", links: [{ label: "Schedules", href: "/eventbridge/schedules" }] },
+    ],
+    keywords: "events event bus rule schedule scheduler cron cloudwatch events",
   },
   secrets: {
     id: "secrets",
