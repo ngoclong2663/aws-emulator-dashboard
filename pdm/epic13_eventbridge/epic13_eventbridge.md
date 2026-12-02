@@ -2,18 +2,18 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-01), waiting for approval. Nothing is built |
+| **Status** | M1 and M2 built (2026-12-01), in both APIs and the console. M3 to be decided |
 | **Goal** | A developer who creates event buses, rules and schedules with Terraform can see them, send an event, and find out which rules it matches and why it didn't arrive |
 | **Depends on** | Epic 5 (SQS, the most common target), Epic 12 (navigation) |
 | **Background** | [docs/aws-emulator/eventbridge.md](../../docs/aws-emulator/eventbridge.md) |
 
 ## Recommendation
-**Build M1 and M2. Decide about M3 after using them with your Terraform. Skip M4.**
+**M1 and M2 are built. Decide about M3 after using them with your Terraform. Skip M4.**
 
 | Milestone | Worth it? | Why |
 |---|---|---|
-| **M1: See** | **Yes** | Delivery works for every target we tried, so what the console shows is what happens |
-| **M2: Send and explain** | **Yes, the most useful part** | An event that doesn't arrive gives no error, on AWS either. The console can say which rules match it and whether delivery failed |
+| **M1: See** | **Done** | Delivery works for every target we tried, so what the console shows is what happens |
+| **M2: Send and explain** | **Done** | An event that doesn't arrive gives no error, on AWS either. The console can say which rules match it and whether delivery failed |
 | **M3: Manage** | Maybe | Create, change and delete rules and schedules. Terraform covers it |
 | **M4: Watch events live** | **No** | It needs a rule and a queue made behind your back on your bus. An archive, or a rule to a log group, does it openly |
 
@@ -26,7 +26,8 @@ Every EventBridge page says so:
 | Fact | Design impact |
 |---|---|
 | Permissions of targets are checked, and a refused delivery says nothing to the sender | M2: the rule's page shows failed deliveries |
-| `FailedInvocations` in CloudWatch `AWS/Events` counts them per rule. Matches are counted per bus only, and `Invocations` wasn't listed | M2 uses `FailedInvocations` of the rule, and doesn't show a success count |
+| CloudWatch `AWS/Events` counts failures, attempts and successes per bus and rule | M2 shows the failures of the last hour |
+| **The emulator holds 20,000 metrics, then counts nothing new and says nothing** (found while proving M2) | "0 failures" is shown only when every attempt succeeded. Otherwise "No record" |
 | `TestEventPattern` agrees with delivery, with `prefix`, `suffix`, `wildcard`, `anything-but`, `cidr`, `numeric`, `exists`, `equals-ignore-case` and `$or` | M2: "which rules match" asks the emulator for each enabled rule. The console has no matcher of its own |
 | `PutEvents` answers per entry. An unknown bus still gets an event ID, and the event is lost | M2: both APIs check that the bus exists before sending |
 | A `source` that starts with `aws.` is refused, and so is a `detail` that isn't a JSON object | Shown next to the field, from the API's answer |
@@ -63,13 +64,19 @@ Every EventBridge page says so:
 | Method | Path | AWS operations |
 |---|---|---|
 | GET | `/events/buses` | `ListEventBuses`, `ListRules` |
-| GET | `/events/rules[?bus=]`, `/events/rules/detail?bus=&name=` | `ListRules`, `DescribeRule`, `ListTargetsByRule`; M2: `GetMetricStatistics`, `GetQueueAttributes` |
+| GET | `/events/rules[?bus=]`, `/events/rules/detail?bus=&name=` | `ListRules`, `DescribeRule`, `ListTargetsByRule`; M2: `GetMetricData`, `GetQueueAttributes` |
+| GET | `/events/rules/input?bus=&name=&target=` | `ListTargetsByRule`. Never cached: an input may hold a secret |
 | POST | `/events/match` (`{ bus, source, detailType, detail }`) | `TestEventPattern` for each rule (M2). It changes nothing |
 | POST | `/events/send` (the same body) | `DescribeEventBus`, `PutEvents` (M2) |
 | GET | `/events/archives` | `ListArchives`, `DescribeArchive` |
 | GET | `/scheduler/schedules[?group=]`, `/scheduler/schedules/detail?group=&name=` | `ListScheduleGroups`, `ListSchedules`, `GetSchedule` |
+| GET | `/scheduler/schedules/input?group=&name=` | `GetSchedule`. Never cached |
 
-A name is sent as a query parameter, because a rule's name may hold a dot and a bus's name a slash. New error codes: `BUS_NOT_FOUND`, `RULE_NOT_FOUND`, `SCHEDULE_NOT_FOUND` (404), `INVALID_EVENT` (400). M3 adds its own.
+A name is sent as a query parameter, because a rule's name may hold a dot and is only unique on its bus. Inputs are in no list and no details.
+
+`failedLastHour` is a number, or null when the emulator can't say.
+
+New error codes: `BUS_NOT_FOUND`, `RULE_NOT_FOUND`, `TARGET_NOT_FOUND`, `SCHEDULE_NOT_FOUND`, `SCHEDULE_GROUP_NOT_FOUND` (404), `INVALID_EVENT` (400). M3 adds its own.
 
 ## Build plan
 1. Measure the memory to compile `aws-sdk-eventbridge`, `aws-sdk-scheduler` and (M2) `aws-sdk-cloudwatch` before adding them, one at a time, and use the `aws-sdk-ec2` profile for those above 1 GB.
@@ -78,6 +85,18 @@ A name is sent as a query parameter, because a rule's name may hold a dot and a 
 4. Prove M2's answers by breaking them: a wrong pattern, a missing policy, a disabled rule and an unknown bus must each give a different, right explanation.
 5. Add to `infra/terraform-example`: a bus, a rule to the existing queue, its queue policy, and a schedule. Nothing that exists is replaced.
 6. Browser tests, design checks, docs.
+
+## Built (M1)
+- Pages for rules, one rule, event buses, archives, schedules and one schedule. A tile, a favorite, a search entry and two counts on Console Home.
+- Targets link to their queue. A queue that doesn't exist is marked. Inputs are read only when asked for.
+- **Terraform example:** a bus, a rule to the jobs queue with its queue policy, and a disabled schedule with its role.
+
+## Built (M2)
+- **Send event**: which rules match and which don't, with or without sending. After sending: the event ID, and the deliveries that fail.
+- **Why it didn't arrive:** no rule matched, the rule is disabled, it has no targets, the queue doesn't exist, the queue's policy refuses, the delivery failed, or the emulator recorded nothing. A refused queue shows the statement to add.
+- `make parity` compares what the console says with what arrives: 16 queue policies, 14 of them by delivery. For the other two the console answers "can't tell".
+- **Proven by breaking it:** 19 changes in each API, one at a time. Parity failed every time, in that API only. The first proof of the failure count was void, because the emulator's metrics had filled up; that showed the bug, and the count was rewritten and proven again.
+- `make parity` says when the emulator's metrics are full, and then expects "No record". Each run adds hundreds, so run it against a separate emulator when it is run often.
 
 ## Milestones
 | Milestone | Stories | Done when |
