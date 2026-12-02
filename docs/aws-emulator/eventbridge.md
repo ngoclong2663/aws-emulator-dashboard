@@ -20,10 +20,32 @@
 | Pattern operators that match correctly | Also `suffix`, `wildcard`, `anything-but`, `cidr`, `equals-ignore-case` and `$or` |
 | Refused as on AWS | Bad names, patterns, `rate` and `cron` expressions, a schedule on a custom bus, a target without its role, more than 5 targets on a rule, more than 10 events in a call, a `source` that starts with `aws.`, deleting the default bus, a bus with rules or a rule with targets |
 | Accepted without a word | A target that doesn't exist, and an event for a bus that doesn't exist (it gets an event ID and is lost) |
-| Metrics (`AWS/Events`) | `FailedInvocations` per rule. Matches are counted per bus, not per rule |
+| Metrics (`AWS/Events`) | Per bus and rule: `MatchedEvents`, `TriggeredRules`, `InvocationAttempts`, `SuccessfulInvocationAttempts`, `FailedInvocations` (only once a delivery has failed). See [Metrics have a limit](#metrics-have-a-limit) |
+| Bus names | Can't hold a slash |
 | Archives | Make a rule of their own, `Events-Archive-<name>`, managed by AWS |
 | Connections | Keep their secret: the value is never returned |
 | Events from AWS services | S3 "Object Created" arrives. Others weren't tried |
+
+### Queue policies
+The emulator enforces a queue's policy on deliveries (each checked by whether the event arrived):
+
+| Statement | Delivers |
+|---|---|
+| `Service: events.amazonaws.com`, or `"*"`, or `AWS: "*"` as the principal | Yes |
+| `sqs:SendMessage` or `sqs:*`, on that queue | Yes |
+| Condition on `aws:SourceArn` (`ArnEquals`, `ArnLike`) or `aws:SourceAccount` (`StringEquals`) that fits | Yes |
+| The same with another rule or another account, another action, another queue, another service, or the account's root as the principal | No |
+| No policy | No |
+
+### Metrics have a limit
+**The emulator holds 20,000 metrics in all, for every service together** (a metric with other dimensions is another one). There is no way to delete one. When it is full:
+
+- `PutMetricData` answers `LimitExceeded`: "this emulator holds at most 20000 metric time series".
+- Services say nothing. A new rule gets no metrics at all, and a rule that only succeeded before gets no failure count when it starts failing. Metrics that exist go on counting.
+- A new alarm on a new resource would wait for data that never comes.
+- Only a restart empties it, and with it everything else.
+
+Normal use doesn't get there. Many short-lived resources do: each queue and rule leaves its metrics behind. Our tests filled one emulator in 32 hours. `list-metrics` counts them.
 
 ## 3. Schedules and pipes
 | | |
@@ -45,6 +67,13 @@ Rules and targets gave the same results. Two things were not confirmed there: th
 ## 6. Limits that come from elsewhere
 - An API destination reaches only the emulator's own addresses, as far as we tried. Other hosts weren't tried.
 - A target Lambda has Lambda's limits: Node.js and Python only, no database, no internet.
+
+## 7. In the console
+- **Rules** (`/eventbridge/rules`), event buses, archives and **schedules** are shown with their targets. Read only.
+- A queue target says whether the queue's policy lets the rule send. When it doesn't, the missing statement is shown, ready to copy. The console reads the policy the way the table above says, and answers "can't tell" for the rest (a role, `NotAction`, other conditions).
+- **Send event** (`/eventbridge/send`) first asks the emulator which rules match (`TestEventPattern`), then sends, then watches for failed deliveries for 12 s.
+- **Failed deliveries, last hour:** the number; 0 only when every attempt succeeded; "No record" when nothing was recorded, because no event came or because the metrics are full.
+- Inputs of targets and schedules can hold secrets: they are read only when asked for, and are in no list.
 
 ## Sources
 - Our probes, 2026-12-01
