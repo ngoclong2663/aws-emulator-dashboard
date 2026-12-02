@@ -21,7 +21,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 11 | [ElastiCache](epic11_elasticache/epic11_elasticache.md) | M0–M1 built | Caches with their endpoints and network, and why a connection is refused. M0: deleting a VPC can't pull the network from under a serverless cache |
 | 12 | [Console Home](epic12_console_home/epic12_console_home.md) | M1–M2 built | Home page, pinned services, search, one side navigation per service, and the AWS console's 2026 look |
 | 13 | [EventBridge](epic13_eventbridge/epic13_eventbridge.md) | M1–M2 built | Buses, rules and schedules; send an event, see which rules match, and why it didn't arrive |
-| 14 | [Lambda](epic14_lambda/epic14_lambda.md) | Planned | Functions with their triggers and whether each may call them; deploy a Node.js or Python function from a zip, call it, read its log |
+| 14 | [Lambda](epic14_lambda/epic14_lambda.md) | M1–M2 built | Functions with their triggers and whether each may call them; deploy a Node.js or Python function from a zip, call it, read its log |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
