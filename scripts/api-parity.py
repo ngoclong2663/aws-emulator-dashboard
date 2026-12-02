@@ -9,19 +9,23 @@ Usage: make parity   (needs the console on :3000 and the Rust API on :8080, for 
        NEXT_API=... RUST_API=... python3 scripts/api-parity.py
 """
 
+import base64
 import datetime
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
 import ssl
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 
 BASES = {
     "next": os.environ.get("NEXT_API", "http://localhost:3000/api/v1"),
@@ -94,6 +98,22 @@ def aws(service, method, path, body, target=None):
         return e.code, e.read().decode()
 
 
+def zipped(files):
+    """A zip of these files, written once with fixed times so both APIs send the same bytes."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in files.items():
+            z.writestr(zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0)), text)
+    return out.getvalue()
+
+
+PY_ECHO = zipped({"app.py": "import json, os\n\ndef handler(e, c):\n    print('EVENT', json.dumps(e))\n    return {'echo': e, 'mode': os.environ.get('MODE')}\n"})
+PY_V2 = zipped({"app.py": "def handler(e, c):\n    return {'v': 2}\n"})
+PY_ERROR = zipped({"app.py": "def handler(e, c):\n    raise ValueError('bad order')\n"})
+PY_ELSEWHERE = zipped({"main.py": "def handler(e, c):\n    return 1\n"})
+NODE = zipped({"src/index.mjs": "export const handler = async (e) => ({ node: true, got: e });\n"})
+
+
 def shape(value):
     """Keys and value types, recursively; lists are described by their first element."""
     if isinstance(value, dict):
@@ -105,7 +125,7 @@ def shape(value):
     return type(value).__name__
 
 
-def scenario(base, sfx):
+def scenario(base, sfx, with_lambda=True):
     steps = []
 
     def step(label, method, path, body=None, form=None, exact=False, expect=None):
@@ -1382,7 +1402,7 @@ def scenario(base, sfx):
     must("eb every bus has both kinds", {(r["bus"], r["name"]) for r in every["rules"]} >= {(n, "big"), ("default", f"{n}-cron")})
     big = alike("rule", "GET", f"/events/rules/detail?bus={n}&name=big")
     must("eb target order and inputs", [(t["id"], t["input"]) for t in big["targets"]] == [("a", "constant"), ("b", "event"), ("c", "transformer"), ("d", "path"), ("e", "event")])
-    must("eb access without a policy", [t["access"] for t in big["targets"]] == ["refused", "refused", "refused", "missing", None])
+    must("eb access without a policy", [t["access"] for t in big["targets"]] == ["refused", "refused", "refused", "missing", "missing"])
     must("eb dead letter", (big["targets"][1]["deadLetterArn"], big["targets"][1]["deadLetterAccess"], big["targets"][1]["retryAttempts"]) == (qarn(f"{n}-d"), "refused", 0))
     for path in (f"/events/rules?bus={n}", "/events/rules", f"/events/rules/detail?bus={n}&name=big"):
         must(f"eb no input in {path.split('?')[0]}", secret not in json.dumps(call(base, "GET", path)[1]))
@@ -1417,7 +1437,7 @@ def scenario(base, sfx):
         _, got = step(f"eb {action} unknown bus", "POST", f"/events/{action}", event(bus="parity-none"), expect=404)
         must(f"eb {action} unknown bus code", (got or {}).get("error", {}).get("code") == "BUS_NOT_FOUND")
     big = call(base, "GET", f"/events/rules/detail?bus={n}&name=big")[1]
-    must("eb access with a policy", [t["access"] for t in big["targets"]] == ["allowed", "allowed", "allowed", "missing", None])
+    must("eb access with a policy", [t["access"] for t in big["targets"]] == ["allowed", "allowed", "allowed", "missing", "missing"])
 
     # Policies: what the console says must be what happens.
     allow = lambda q, **f: {"Effect": "Allow", "Principal": {"Service": "events.amazonaws.com"}, "Action": "sqs:SendMessage", "Resource": qarn(q), **f}
@@ -1520,12 +1540,252 @@ def scenario(base, sfx):
         sq("DeleteQueue", QueueUrl=qurl(q))
     iam_("DeleteRole", RoleName=n)
 
+    # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
+    if not with_lambda:
+        return steps
+    lam = lambda method, path, body=None: aws("lambda", method, path, body)
+    logs = lambda action, **f: aws("logs", "POST", "/", f, f"Logs_20140328.{action}")
+    trust_of = lambda service: json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": service}, "Action": "sts:AssumeRole"}]})
+    fn_role, quiet_role, ec2_role = f"{n}-fn", f"{n}-quiet", f"{n}-ec2"
+    for r, service in ((fn_role, "lambda.amazonaws.com"), (quiet_role, "lambda.amazonaws.com"), (ec2_role, "ec2.amazonaws.com")):
+        must(f"lam role {r.rsplit('-', 1)[1]} made", iam_("CreateRole", RoleName=r, AssumeRolePolicyDocument=trust_of(service))[0] == 200)
+    iam_("AttachRolePolicy", RoleName=fn_role, PolicyArn="arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole")
+    iam_("PutRolePolicy", RoleName=fn_role, PolicyName="queues", PolicyDocument=json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "sqs:*", "Resource": "*"}]}))
+    role_arn = lambda r: f"arn:aws:iam::{acc}:role/{r}"
+    fn_arn = lambda f: f"arn:aws:lambda:us-east-1:{acc}:function:{f}"
+
+    def lclean(value):
+        text = re.sub(r'"lastModified": "[^"]*"', '"lastModified": "TIME"', clean(value))
+        text = re.sub(r'"uuid": "[^"]*"', '"uuid": "UUID"', text)
+        return re.sub(r'https://127\.0\.0\.1:\d+/[^"]*', "URL", text)
+
+    def lalike(label, method, path, body=None, expect=200, form=None):
+        _, got = step(f"lam {label}", method, path, body, form=form, expect=expect)
+        steps.append((f"lam {label} values", 200, lclean(got), True, 200))
+        return got or {}
+
+    def fields(**f):
+        return [(k, v.encode(), None) for k, v in f.items()]
+
+    def deploy(name, zip_bytes=PY_ECHO, runtime="python3.12", handler="app.handler", role=fn_role, **extra):
+        form = fields(name=name, runtime=runtime, handler=handler, role=role_arn(role), **extra)
+        return form + ([("file", zip_bytes, "code.zip")] if zip_bytes is not None else [])
+
+    def refused(label, path, form, status, code, method="POST", body=None):
+        _, got = step(f"lam {label}", method, path, body, form=form, expect=status)
+        must(f"lam {label} code", (got or {}).get("error", {}).get("code") == code)
+        return got or {}
+
+    def ready(f):
+        for _ in range(40):
+            d = call(base, "GET", f"/lambda/functions/detail?name={f}")[1] or {}
+            if d.get("state") == "Active" and d.get("lastUpdateStatus") in (None, "Successful"):
+                return True
+            time.sleep(0.25)
+        return False
+
+    def logged(f, text, tries=40):
+        """Whether the function's log holds this text, read straight from CloudWatch Logs."""
+        for _ in range(tries):
+            _, out = logs("FilterLogEvents", logGroupName=f"/aws/lambda/{f}")
+            if text in "".join(e.get("message", "") for e in json.loads(out or "{}").get("events", [])):
+                return True
+            time.sleep(0.25)
+        return False
+
+    # Create, read, call.
+    echo = f"{n}-echo"
+    secret_env = f"s3cret-{sfx}"
+    made = lalike("create", "POST", "/lambda/functions", form=deploy(echo, description="echoes", memoryMb="256", timeoutSeconds="10", environment=json.dumps({"MODE": "test", "TOKEN": secret_env})), expect=201)
+    must("lam created", (made.get("runtime"), made.get("runnable"), made.get("memoryMb"), made.get("timeoutSeconds")) == ("python3.12", True, 256, 10))
+    must("lam ready", ready(echo))
+    listed = [f for f in call(base, "GET", "/lambda/functions")[1]["functions"] if f["name"] == echo]
+    must("lam listed", len(listed) == 1 and listed[0]["description"] == "echoes")
+    d = lalike("detail", "GET", f"/lambda/functions/detail?name={echo}")
+    must("lam detail", (d["environmentNames"], d["role"], d["logGroup"], d["mappings"], d["rules"], d["urls"], d["permissions"]) == (["MODE", "TOKEN"], role_arn(fn_role), f"/aws/lambda/{echo}", [], [], [], []))
+    for path in ("/lambda/functions", f"/lambda/functions/detail?name={echo}"):
+        must(f"lam no secret in {path.split('?')[0]}", secret_env not in json.dumps(call(base, "GET", path)[1]))
+    must("lam environment", lalike("environment", "GET", f"/lambda/functions/env?name={echo}")["variables"] == {"MODE": "test", "TOKEN": secret_env})
+    _, got = step("lam invoke", "POST", f"/lambda/functions/invoke?name={echo}", {"event": {"order": 7, "items": ["a", "b"]}}, expect=200)
+    got = got or {}
+    must("lam invoke ran the code", (got.get("statusCode"), got.get("functionError"), json.loads(got.get("payload") or "null")) == (200, None, {"echo": {"order": 7, "items": ["a", "b"]}, "mode": "test"}))
+    must("lam invoke log", "EVENT" in (got.get("log") or "") and "REPORT" in (got.get("log") or ""))
+    _, got = step("lam invoke without an event", "POST", f"/lambda/functions/invoke?name={echo}", {}, expect=200)
+    must("lam null event", json.loads((got or {}).get("payload") or "{}").get("echo", "x") is None)
+    must("lam log written", logged(echo, "EVENT"))
+    # Each call has its own request ID: the messages are compared, not their exact text.
+    _, lg = step("lam log", "GET", f"/lambda/functions/log?name={echo}", expect=200)
+    lg = lg or {}
+    must("lam log read", lg.get("exists") and lg.get("group") == f"/aws/lambda/{echo}" and any("EVENT" in e["message"] for e in lg.get("events", [])))
+    err = f"{n}-err"
+    step("lam create failing", "POST", "/lambda/functions", form=deploy(err, PY_ERROR), expect=201)
+    must("lam failing ready", ready(err))
+    _, got = step("lam invoke failing", "POST", f"/lambda/functions/invoke?name={err}", {"event": {}}, expect=200)
+    must("lam failure told", (got or {}).get("functionError") == "Unhandled" and json.loads((got or {}).get("payload") or "{}").get("errorMessage") == "bad order")
+    node = f"{n}-node"
+    step("lam create node", "POST", "/lambda/functions", form=deploy(node, NODE, "nodejs22.x", "src/index.handler", quiet_role), expect=201)
+    must("lam node ready", ready(node))
+    _, got = step("lam invoke node", "POST", f"/lambda/functions/invoke?name={node}", {"event": [1, "x"]}, expect=200)
+    must("lam node ran", json.loads((got or {}).get("payload") or "{}") == {"node": True, "got": [1, "x"]})
+    time.sleep(1)
+    must("lam no log without the permission", lalike("no log", "GET", f"/lambda/functions/log?name={node}")["exists"] is False)
+
+    # What the emulator accepts and AWS refuses, and what would fail only at the first call. Nothing may be created.
+    refused("duplicate", "/lambda/functions", deploy(echo), 409, "FUNCTION_ALREADY_EXISTS")
+    for label, form, status, code, name in (
+        ("bad name", deploy("a b"), 400, "VALIDATION_FAILED", None),
+        ("no runtime", deploy(f"{n}-x1", runtime=""), 400, "VALIDATION_FAILED", f"{n}-x1"),
+        ("bad memory", deploy(f"{n}-x2", memoryMb="64"), 400, "VALIDATION_FAILED", f"{n}-x2"),
+        ("environment name", deploy(f"{n}-x3", environment=json.dumps({"1bad": "x"})), 400, "VALIDATION_FAILED", f"{n}-x3"),
+        ("environment text", deploy(f"{n}-x4", environment="[1]"), 400, "VALIDATION_FAILED", f"{n}-x4"),
+        ("missing role", deploy(f"{n}-x5", role=f"{n}-none"), 400, "ROLE_NOT_USABLE", f"{n}-x5"),
+        ("role for ec2", deploy(f"{n}-x6", role=ec2_role), 400, "ROLE_NOT_USABLE", f"{n}-x6"),
+        ("go", deploy(f"{n}-x7", runtime="provided.al2023", handler="bootstrap"), 400, "RUNTIME_NOT_SUPPORTED", f"{n}-x7"),
+        ("handler not in zip", deploy(f"{n}-x8", PY_ELSEWHERE), 400, "HANDLER_NOT_IN_ZIP", f"{n}-x8"),
+        ("node handler not in zip", deploy(f"{n}-x9", NODE, "nodejs20.x", "index.handler"), 400, "HANDLER_NOT_IN_ZIP", f"{n}-x9"),
+        ("handler without a function", deploy(f"{n}-xa", handler="app"), 400, "HANDLER_NOT_IN_ZIP", f"{n}-xa"),
+        ("not a zip", deploy(f"{n}-xb", b"hello, not a zip at all"), 400, "INVALID_ZIP", f"{n}-xb"),
+        ("too large", deploy(f"{n}-xc", b"PK" + os.urandom(12_000_000)), 413, "ZIP_TOO_LARGE", f"{n}-xc"),
+        ("no code", deploy(f"{n}-xd", None), 400, "VALIDATION_FAILED", f"{n}-xd"),
+        ("zip and s3", deploy(f"{n}-xe", s3Bucket="b", s3Key="k"), 400, "VALIDATION_FAILED", f"{n}-xe"),
+        ("s3 without a key", deploy(f"{n}-xf", None, s3Bucket="b"), 400, "VALIDATION_FAILED", f"{n}-xf"),
+    ):
+        refused(label, "/lambda/functions", form, status, code)
+        if name:
+            must(f"lam {label} created nothing", lam("GET", f"/2015-03-31/functions/{name}")[0] == 404)
+    for label, path in (("missing detail", f"/lambda/functions/detail?name={n}-none"), ("missing env", f"/lambda/functions/env?name={n}-none"), ("missing log", f"/lambda/functions/log?name={n}-none")):
+        _, got = step(f"lam {label}", "GET", path, expect=404)
+        must(f"lam {label} code", (got or {}).get("error", {}).get("code") == "FUNCTION_NOT_FOUND")
+    refused("invoke missing", f"/lambda/functions/invoke?name={n}-none", None, 404, "FUNCTION_NOT_FOUND", body={"event": {}})
+    step("lam bad name in query", "GET", "/lambda/functions/detail?name=a%20b", expect=400)
+    step("lam event too large", "POST", f"/lambda/functions/invoke?name={echo}", {"event": "x" * (1024 * 1024)}, expect=400)
+
+    # A zip in S3: its names are read from its end.
+    zb = f"{n}-zips"
+    step("lam zip bucket", "POST", "/s3/buckets", {"name": zb}, expect=201)
+    step("lam zip uploaded", "POST", f"/s3/buckets/{zb}/objects", form=[("prefix", b"", None), ("file", PY_ECHO, "echo.zip"), ("file", PY_ELSEWHERE, "elsewhere.zip")], expect=201)
+    s3fn = f"{n}-s3"
+    step("lam create from s3", "POST", "/lambda/functions", form=deploy(s3fn, None, s3Bucket=zb, s3Key="echo.zip"), expect=201)
+    must("lam s3 ready", ready(s3fn))
+    _, got = step("lam invoke from s3", "POST", f"/lambda/functions/invoke?name={s3fn}", {"event": {"s3": True}}, expect=200)
+    must("lam s3 code ran", json.loads((got or {}).get("payload") or "{}").get("echo") == {"s3": True})
+    refused("s3 handler not in zip", "/lambda/functions", deploy(f"{n}-xg", None, s3Bucket=zb, s3Key="elsewhere.zip"), 400, "HANDLER_NOT_IN_ZIP")
+    refused("s3 missing", "/lambda/functions", deploy(f"{n}-xh", None, s3Bucket=zb, s3Key="none.zip"), 404, "ZIP_NOT_FOUND")
+
+    # A new zip: the next call runs it.
+    up = lalike("new code", "PUT", f"/lambda/functions/code?name={echo}", form=[("file", PY_V2, "v2.zip")])
+    must("lam new code size", up.get("codeSize") == len(PY_V2))
+    must("lam new code ready", ready(echo))
+    _, got = step("lam invoke new code", "POST", f"/lambda/functions/invoke?name={echo}", {"event": {}}, expect=200)
+    must("lam new code runs", json.loads((got or {}).get("payload") or "{}") == {"v": 2})
+    refused("new code without its handler", f"/lambda/functions/code?name={echo}", [("file", PY_ELSEWHERE, "e.zip")], 400, "HANDLER_NOT_IN_ZIP", "PUT")
+    refused("new code for a missing function", f"/lambda/functions/code?name={n}-none", [("file", PY_V2, "v2.zip")], 404, "FUNCTION_NOT_FOUND", "PUT")
+    step("lam new code from s3", "PUT", f"/lambda/functions/code?name={echo}", form=fields(s3Bucket=zb, s3Key="echo.zip"), expect=200)
+    must("lam s3 code ready", ready(echo))
+
+    # A function the emulator can't run.
+    go = f"{n}-go"
+    lam("POST", "/2015-03-31/functions", {"FunctionName": go, "Runtime": "provided.al2023", "Handler": "bootstrap", "Role": role_arn(fn_role), "Code": {"ZipFile": base64.b64encode(PY_ECHO).decode()}})
+    must("lam go not runnable", [f["runnable"] for f in call(base, "GET", "/lambda/functions")[1]["functions"] if f["name"] == go] == [False])
+    ready(go)
+    refused("invoke go", f"/lambda/functions/invoke?name={go}", None, 400, "RUNTIME_NOT_SUPPORTED", body={"event": {}})
+
+    # Triggers: a queue, and rules that may or may not call the function. Checked by what the function logged.
+    lq = f"{n}-lq"
+    sq("CreateQueue", QueueName=lq)
+    _, text = lam("POST", "/2015-03-31/event-source-mappings", {"FunctionName": s3fn, "EventSourceArn": qarn(lq), "BatchSize": 5})
+    mapping = json.loads(text or "{}").get("UUID", "")
+    must("lam mapping made", bool(mapping))
+    d = lalike("detail with a queue", "GET", f"/lambda/functions/detail?name={s3fn}")
+    must("lam queue trigger", [(m["sourceArn"], m["batchSize"]) for m in d["mappings"]] == [(qarn(lq), 5)])
+    src = lalike("queue's functions", "GET", f"/lambda/sources?arn={urllib.parse.quote(qarn(lq))}")
+    must("lam queue's functions", [t["functionName"] for t in src["triggers"]] == [s3fn])
+    step("lam sources bad arn", "GET", "/lambda/sources?arn=nope", expect=400)
+    lbus = f"{n}-lb"
+    eb("CreateEventBus", Name=lbus)
+    for r in ("ok", "noperm", "wrongarn", "later"):
+        eb("PutRule", Name=r, EventBusName=lbus, EventPattern=json.dumps({"source": [f"{sfx}-{r}"]}))
+        eb("PutTargets", Rule=r, EventBusName=lbus, Targets=[{"Id": "1", "Arn": fn_arn(echo)}])
+    eb("PutRule", Name="gone", EventBusName=lbus, EventPattern=json.dumps({"source": ["nobody"]}))
+    eb("PutTargets", Rule="gone", EventBusName=lbus, Targets=[{"Id": "1", "Arn": fn_arn(f"{n}-none")}])
+    lam("POST", f"/2015-03-31/functions/{echo}/policy", {"StatementId": "ok", "Action": "lambda:InvokeFunction", "Principal": "events.amazonaws.com", "SourceArn": rule_arn(lbus, "ok")})
+    lam("POST", f"/2015-03-31/functions/{echo}/policy", {"StatementId": "w", "Action": "lambda:InvokeFunction", "Principal": "events.amazonaws.com", "SourceArn": rule_arn(lbus, "elsewhere")})
+    lam("POST", f"/2021-10-31/functions/{echo}/url", {"AuthType": "NONE"})
+    # The code that echoes the event and prints it is back.
+    must("lam echo ready again", ready(echo))
+    d = lalike("detail with rules", "GET", f"/lambda/functions/detail?name={echo}")
+    wanted = {"ok": "allowed", "noperm": "refused", "wrongarn": "refused", "later": "refused"}
+    must("lam rules say", {r["name"]: r["access"] for r in d["rules"]} == wanted)
+    must("lam permissions", [(p["sid"], p["principal"], p["sourceArn"]) for p in d["permissions"]] == [("ok", "events.amazonaws.com", rule_arn(lbus, "ok")), ("w", "events.amazonaws.com", rule_arn(lbus, "elsewhere"))])
+    must("lam url", [u["authType"] for u in d["urls"]] == ["NONE"])
+    for r, access in wanted.items():
+        target = call(base, "GET", f"/events/rules/detail?bus={lbus}&name={r}")[1]["targets"][0]
+        must(f"lam rule page says {r} {access}", target["access"] == access)
+    must("lam rule page says missing", call(base, "GET", f"/events/rules/detail?bus={lbus}&name=gone")[1]["targets"][0]["access"] == "missing")
+    for r in wanted:
+        eb("PutEvents", Entries=[{"Source": f"{sfx}-{r}", "DetailType": "t", "Detail": "{}", "EventBusName": lbus}])
+    must("lam allowed rule called it", logged(echo, f"{sfx}-ok"))
+    for r in ("noperm", "wrongarn"):
+        must(f"lam {r} didn't call it", not logged(echo, f"{sfx}-{r}", tries=4))
+    lam("POST", f"/2015-03-31/functions/{echo}/policy", {"StatementId": "any", "Action": "lambda:*", "Principal": "events.amazonaws.com"})
+    must("lam any rule may now", {r["name"]: r["access"] for r in call(base, "GET", f"/lambda/functions/detail?name={echo}")[1]["rules"]}["later"] == "allowed")
+    eb("PutEvents", Entries=[{"Source": f"{sfx}-later", "DetailType": "t", "Detail": "{}", "EventBusName": lbus}])
+    must("lam later rule called it", logged(echo, f"{sfx}-later"))
+
+    # Every page of functions.
+    for i in range(51):
+        lam("POST", "/2015-03-31/functions", {"FunctionName": f"{n}-many-{i:02}", "Runtime": "python3.12", "Handler": "app.handler", "Role": role_arn(fn_role), "Code": {"ZipFile": base64.b64encode(PY_V2).decode()}})
+    must("lam every page", len([f for f in call(base, "GET", "/lambda/functions")[1]["functions"] if f["name"].startswith(f"{n}-many-")]) == 51)
+
+    # Delete.
+    step("lam delete", "DELETE", f"/lambda/functions?name={err}", expect=204)
+    refused("deleted is gone", f"/lambda/functions/detail?name={err}", None, 404, "FUNCTION_NOT_FOUND", "GET")
+    refused("delete missing", f"/lambda/functions?name={err}", None, 404, "FUNCTION_NOT_FOUND", "DELETE")
+
+    lam("DELETE", f"/2015-03-31/event-source-mappings/{mapping}")
+    for f in [x["name"] for x in call(base, "GET", "/lambda/functions")[1]["functions"] if x["name"].startswith(n)]:
+        lam("DELETE", f"/2015-03-31/functions/{f}")
+    must("lam functions gone", not [x for x in call(base, "GET", "/lambda/functions")[1]["functions"] if x["name"].startswith(n)])
+    for r in ("ok", "noperm", "wrongarn", "later", "gone"):
+        eb("RemoveTargets", Rule=r, EventBusName=lbus, Ids=["1"])
+        eb("DeleteRule", Name=r, EventBusName=lbus)
+    eb("DeleteEventBus", Name=lbus)
+    sq("DeleteQueue", QueueUrl=qurl(lq))
+    call(base, "POST", f"/s3/buckets/{zb}/empty")
+    call(base, "DELETE", f"/s3/buckets/{zb}")
+    iam_("DetachRolePolicy", RoleName=fn_role, PolicyArn="arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole")
+    iam_("DeleteRolePolicy", RoleName=fn_role, PolicyName="queues")
+    for r in (fn_role, quiet_role, ec2_role):
+        iam_("DeleteRole", RoleName=r)
+    for f in (echo, err, node, s3fn, go):
+        logs("DeleteLogGroup", logGroupName=f"/aws/lambda/{f}")
+
     return steps
+
+
+def emulator_mib():
+    """The emulator's memory, from Docker, or None when it can't be read."""
+    name = f"aws-emulator-{os.environ.get('EMULATOR_PORT', '9297')}"
+    try:
+        out = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", name], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.match(r"([\d.]+)(MiB|GiB)", out.strip())
+    return float(found[1]) * (1024 if found[2] == "GiB" else 1) if found else None
+
+
+# A function that was called keeps about 18 MB of the emulator after it is deleted, and the emulator never gives it
+# back (measured). The Lambda section keeps about 150 MB per run. At 2 GiB the emulator is killed, with all its data.
+LAMBDA_MAX_MIB = 1300
 
 
 def main():
     stamp = str(int(time.time()))[-6:]
-    results = {name: scenario(base, f"{name}{stamp}") for name, base in BASES.items()}
+    used = emulator_mib()
+    with_lambda = used is None or used < LAMBDA_MAX_MIB
+    if not with_lambda:
+        print(f"NOTE: Lambda skipped. The emulator uses {used:.0f} MiB of its 2 GiB, and a run keeps about 150 MB of it. Restart it to check Lambda (make emulator-restart).")
+    results = {name: scenario(base, f"{name}{stamp}", with_lambda) for name, base in BASES.items()}
     mismatches = 0
     for (label, s1, p1, exact, expect), (_, s2, p2, _, _) in zip(results["next"], results["rust"]):
         same_status = s1 == s2

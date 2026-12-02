@@ -1,14 +1,24 @@
-//! Whether a queue's policy lets a rule send to it. Follows what the emulator enforces (measured).
+//! Whether a queue's or a function's policy lets a rule send to it. Follows what the emulator
+//! enforces (measured, for queues and for functions).
 
 use serde_json::{Map, Value};
 
 use super::Access;
 
 pub struct Request<'a> {
-    pub queue_arn: &'a str,
+    /// The queue or the function.
+    pub resource_arn: &'a str,
+    /// The rule that sends.
     pub rule_arn: &'a str,
     pub account_id: &'a str,
+    /// Lowercase, as [`SEND_TO_QUEUE`] or [`INVOKE_FUNCTION`].
+    pub actions: &'a [&'a str],
 }
+
+/// The actions that let a rule send to a queue.
+pub const SEND_TO_QUEUE: &[&str] = &["sqs:sendmessage", "sqs:*", "*"];
+/// The actions that let a rule call a function.
+pub const INVOKE_FUNCTION: &[&str] = &["lambda:invokefunction", "lambda:*", "*"];
 
 type Statement = Map<String, Value>;
 
@@ -101,8 +111,8 @@ fn applies(statement: &Statement, r: &Request) -> Option<bool> {
         None => vec!["*"],
         value => list(value)?,
     };
-    let sends = |a: &&str| ["sqs:sendmessage", "sqs:*", "*"].contains(&a.to_lowercase().as_str());
-    if !actions.iter().any(sends) || !resources.iter().any(|x| like(x, r.queue_arn)) {
+    let sends = |a: &&str| r.actions.contains(&a.to_lowercase().as_str());
+    if !actions.iter().any(sends) || !resources.iter().any(|x| like(x, r.resource_arn)) {
         return Some(false);
     }
     let who = principal(statement);
@@ -155,9 +165,10 @@ mod tests {
     use super::*;
 
     const R: Request = Request {
-        queue_arn: "arn:aws:sqs:us-east-1:000000000000:q",
+        resource_arn: "arn:aws:sqs:us-east-1:000000000000:q",
         rule_arn: "arn:aws:events:us-east-1:000000000000:rule/r",
         account_id: "000000000000",
+        actions: SEND_TO_QUEUE,
     };
 
     fn of(statement: Value) -> Access {
@@ -166,7 +177,7 @@ mod tests {
 
     /// An "Allow" for the service on the queue, with what is given on top.
     fn allow(extra: Value) -> Value {
-        let mut s = json!({ "Effect": "Allow", "Principal": { "Service": "events.amazonaws.com" }, "Action": "sqs:SendMessage", "Resource": R.queue_arn });
+        let mut s = json!({ "Effect": "Allow", "Principal": { "Service": "events.amazonaws.com" }, "Action": "sqs:SendMessage", "Resource": R.resource_arn });
         for (k, v) in extra.as_object().into_iter().flatten() {
             s[k] = v.clone();
         }
@@ -215,6 +226,36 @@ mod tests {
         let deny =
             json!({ "Effect": "Deny", "Principal": "*", "Action": "sqs:*", "Resource": "*" });
         assert_eq!(of(json!([allow(json!({})), deny])), Access::Refused);
+    }
+
+    /// A function's policy, as `add-permission` writes it, measured by whether the function ran.
+    #[test]
+    fn agrees_with_the_emulator_for_functions() {
+        let function = "arn:aws:lambda:us-east-1:000000000000:function:f";
+        let r = |rule: &'static str| Request {
+            resource_arn: function,
+            rule_arn: rule,
+            account_id: "000000000000",
+            actions: INVOKE_FUNCTION,
+        };
+        let statement = |action: &str, condition: Value| {
+            let mut s = json!({ "Sid": "s", "Effect": "Allow", "Principal": { "Service": "events.amazonaws.com" }, "Action": action, "Resource": function });
+            if !condition.is_null() {
+                s["Condition"] = condition;
+            }
+            json!({ "Version": "2012-10-17", "Id": "default", "Statement": [s] }).to_string()
+        };
+        let only_ok = json!({ "ArnLike": { "AWS:SourceArn": "arn:aws:events:us-east-1:000000000000:rule/ok" } });
+        let policy = statement("lambda:InvokeFunction", only_ok);
+        let ok = r("arn:aws:events:us-east-1:000000000000:rule/ok");
+        let other = r("arn:aws:events:us-east-1:000000000000:rule/wrongarn");
+        assert_eq!(access_of(Some(&policy), &ok), Access::Allowed);
+        assert_eq!(access_of(Some(&policy), &other), Access::Refused);
+        assert_eq!(access_of(None, &ok), Access::Refused, "no permission");
+        let any = statement("lambda:*", Value::Null);
+        assert_eq!(access_of(Some(&any), &other), Access::Allowed);
+        let queue_action = statement("sqs:SendMessage", Value::Null);
+        assert_eq!(access_of(Some(&queue_action), &ok), Access::Refused);
     }
 
     /// Better no answer than a wrong one.

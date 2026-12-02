@@ -12,7 +12,7 @@ use shared::aws::{AwsClients, aws_failure, iso_from_nanos};
 
 use crate::{
     domain::{
-        Archive, Bus, Event, QueuePolicy, RawTarget, Rule, Schedule, ScheduleDetails,
+        Archive, Bus, Event, RawTarget, ResourcePolicy, Rule, Schedule, ScheduleDetails,
         rules::failures,
     },
     error::EventsError,
@@ -186,7 +186,35 @@ impl EventStore for AwsEventStore {
         failures(total("failed"), total("attempts"), total("successes"))
     }
 
-    async fn queue_policy(&self, queue: &str) -> R<QueuePolicy> {
+    /// No policy at all is `Text(None)`: nothing may call the function.
+    async fn function_policy(&self, function: &str) -> R<ResourcePolicy> {
+        let aws = self.aws.get().await?;
+        let call = aws
+            .lambda
+            .get_function_configuration()
+            .function_name(function);
+        let found = async {
+            call.send().await.map_err(aws_failure)?;
+            let call = aws.lambda.get_policy().function_name(function);
+            match call.send().await.map_err(aws_failure) {
+                Ok(out) => Ok(ResourcePolicy::Text(out.policy().map(str::to_owned))),
+                Err(f) if f.code.as_deref() == Some("ResourceNotFoundException") => {
+                    Ok(ResourcePolicy::Text(None))
+                }
+                Err(f) => Err(f),
+            }
+        };
+        match found.await {
+            Ok(policy) => Ok(policy),
+            Err(f) => match f.code.as_deref() {
+                Some("ResourceNotFoundException") => Ok(ResourcePolicy::Missing),
+                Some("AccessDenied" | "AccessDeniedException") => Ok(ResourcePolicy::Unreadable),
+                _ => Err(EventsError::Aws(f)),
+            },
+        }
+    }
+
+    async fn queue_policy(&self, queue: &str) -> R<ResourcePolicy> {
         let aws = self.aws.get().await?;
         let found = async {
             let call = aws.sqs.get_queue_url().queue_name(queue);
@@ -200,15 +228,17 @@ impl EventStore for AwsEventStore {
             Ok(policy.cloned())
         };
         match found.await {
-            Ok(policy) => Ok(QueuePolicy::Text(policy)),
+            Ok(policy) => Ok(ResourcePolicy::Text(policy)),
             Err(f) => {
                 let failure: shared::aws::AwsFailure = f;
                 match failure.code.as_deref() {
                     Some("QueueDoesNotExist" | "AWS.SimpleQueueService.NonExistentQueue") => {
-                        Ok(QueuePolicy::Missing)
+                        Ok(ResourcePolicy::Missing)
                     }
                     // A policy may deny the console itself.
-                    Some("AccessDenied" | "AccessDeniedException") => Ok(QueuePolicy::Unreadable),
+                    Some("AccessDenied" | "AccessDeniedException") => {
+                        Ok(ResourcePolicy::Unreadable)
+                    }
                     _ => Err(failure.into()),
                 }
             }

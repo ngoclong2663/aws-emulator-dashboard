@@ -3,7 +3,13 @@ import "server-only";
 import type { TAccess } from "@/features/events/types";
 
 type TStatement = Record<string, unknown>;
-export type TRequest = { queueArn: string; ruleArn: string; accountId: string };
+/** `actions`: lowercase, as SEND_TO_QUEUE or INVOKE_FUNCTION. */
+export type TRequest = { resourceArn: string; ruleArn: string; accountId: string; actions: readonly string[] };
+
+/** The actions that let a rule send to a queue. */
+export const SEND_TO_QUEUE = ["sqs:sendmessage", "sqs:*", "*"] as const;
+/** The actions that let a rule call a function. */
+export const INVOKE_FUNCTION = ["lambda:invokefunction", "lambda:*", "*"] as const;
 
 const listOf = (value: unknown): string[] | null => {
   const all = Array.isArray(value) ? value : [value];
@@ -49,8 +55,8 @@ function applies(statement: TStatement, r: TRequest): boolean | null {
   const actions = listOf(statement.Action);
   const resources = statement.Resource === undefined ? ["*"] : listOf(statement.Resource);
   if (!actions || !resources) return null;
-  if (!actions.some((a) => ["sqs:sendmessage", "sqs:*", "*"].includes(a.toLowerCase()))) return false;
-  if (!resources.some((x) => like(x, r.queueArn))) return false;
+  if (!actions.some((a) => r.actions.includes(a.toLowerCase()))) return false;
+  if (!resources.some((x) => like(x, r.resourceArn))) return false;
   const who = principal(statement);
   if (who === false) return false;
   const when = condition(statement, r);
@@ -58,7 +64,7 @@ function applies(statement: TStatement, r: TRequest): boolean | null {
   return who === null || when === null ? null : true;
 }
 
-/** Whether a queue's policy lets a rule send to it. Follows what the emulator enforces (measured). */
+/** Whether a queue's or a function's policy lets a rule send to it. Follows what the emulator enforces (measured, for both). */
 export function accessOf(policy: string | undefined, r: TRequest): TAccess {
   if (!policy) return "refused";
   let statements: unknown;

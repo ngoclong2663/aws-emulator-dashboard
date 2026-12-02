@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-cloudwatch": "^3.1181.0",
+    "@aws-sdk/client-cloudwatch-logs": "^3.1181.0",
     "@aws-sdk/client-dynamodb": "^3.1178.0",
     "@aws-sdk/client-ec2": "^3.1179.0",
     "@aws-sdk/client-efs": "^3.1179.0",
@@ -17,6 +18,7 @@
     "@aws-sdk/client-elasticache": "^3.1180.0",
     "@aws-sdk/client-eventbridge": "^3.1181.0",
     "@aws-sdk/client-iam": "^3.1178.0",
+    "@aws-sdk/client-lambda": "^3.1181.0",
     "@aws-sdk/client-rds": "^3.1179.0",
     "@aws-sdk/client-s3": "^3.1178.0",
     "@aws-sdk/client-scheduler": "^3.1181.0",

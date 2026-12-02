@@ -31,6 +31,8 @@ pub struct Clients {
     pub eventbridge: aws_sdk_eventbridge::Client,
     pub scheduler: aws_sdk_scheduler::Client,
     pub cloudwatch: aws_sdk_cloudwatch::Client,
+    pub lambda: aws_sdk_lambda::Client,
+    pub logs: aws_sdk_cloudwatchlogs::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -151,6 +153,8 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         eventbridge: aws_sdk_eventbridge::Client::new(&config),
         scheduler: aws_sdk_scheduler::Client::new(&config),
         cloudwatch: aws_sdk_cloudwatch::Client::new(&config),
+        lambda: aws_sdk_lambda::Client::new(&config),
+        logs: aws_sdk_cloudwatchlogs::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

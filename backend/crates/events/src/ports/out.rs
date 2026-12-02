@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 
 use crate::{
-    domain::{Archive, Bus, Event, QueuePolicy, RawTarget, Rule, ScheduleDetails},
+    domain::{Archive, Bus, Event, RawTarget, ResourcePolicy, Rule, ScheduleDetails},
     error::EventsError,
 };
 
@@ -19,7 +19,8 @@ pub trait EventStore: Send + Sync + 'static {
     async fn targets(&self, bus: &str, rule: &str) -> R<Vec<RawTarget>>;
     /// The emulator counts failed deliveries per rule, and nothing else about a rule (measured).
     async fn failed_last_hour(&self, bus: &str, rule: &str) -> Option<i64>;
-    async fn queue_policy(&self, queue: &str) -> R<QueuePolicy>;
+    async fn queue_policy(&self, queue: &str) -> R<ResourcePolicy>;
+    async fn function_policy(&self, function: &str) -> R<ResourcePolicy>;
     async fn pattern_matches(&self, pattern: &str, event: &str) -> R<bool>;
     /// Returns the event's ID.
     async fn send(&self, event: &Event) -> R<String>;

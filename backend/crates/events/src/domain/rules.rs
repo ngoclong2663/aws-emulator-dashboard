@@ -52,15 +52,37 @@ pub fn input_text(t: &RawTarget) -> Input {
     }
 }
 
-/// The name of a queue in the account and Region of the rule, and that account.
-pub fn own_queue<'a>(arn: &'a str, rule_arn: &str) -> Option<(&'a str, &'a str)> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetKind {
+    Queue,
+    Function,
+}
+
+/// A target whose policy the console reads.
+#[derive(Debug, PartialEq, Eq)]
+pub struct OwnTarget<'a> {
+    pub kind: TargetKind,
+    pub name: &'a str,
+    pub account_id: &'a str,
+}
+
+/// A queue, or a function without a version or alias, in the account and Region of the rule.
+pub fn own_target<'a>(arn: &'a str, rule_arn: &str) -> Option<OwnTarget<'a>> {
     let parts: Vec<&str> = arn.split(':').collect();
     let rule: Vec<&str> = rule_arn.split(':').collect();
-    let [_, _, "sqs", region, account, name, ..] = parts[..] else {
-        return None;
+    let (kind, region, account_id, name) = match parts[..] {
+        [_, _, "sqs", region, account, name, ..] => (TargetKind::Queue, region, account, name),
+        [_, _, "lambda", region, account, "function", name] => {
+            (TargetKind::Function, region, account, name)
+        }
+        _ => return None,
     };
-    let same = rule.get(3) == Some(&region) && rule.get(4) == Some(&account);
-    (same && !name.is_empty()).then_some((name, account))
+    let same = rule.get(3) == Some(&region) && rule.get(4) == Some(&account_id);
+    (same && !name.is_empty()).then_some(OwnTarget {
+        kind,
+        name,
+        account_id,
+    })
 }
 
 /// The event as the pattern sees it. The detail goes in as it was written: parsing it would change
@@ -152,21 +174,35 @@ mod tests {
     }
 
     #[test]
-    fn only_queues_next_to_the_rule() {
+    fn only_queues_and_functions_next_to_the_rule() {
         let rule = "arn:aws:events:us-east-1:000000000000:rule/b/r";
+        let own = |kind, name| {
+            Some(OwnTarget {
+                kind,
+                name,
+                account_id: "000000000000",
+            })
+        };
         assert_eq!(
-            own_queue("arn:aws:sqs:us-east-1:000000000000:q", rule),
-            Some(("q", "000000000000"))
+            own_target("arn:aws:sqs:us-east-1:000000000000:q", rule),
+            own(TargetKind::Queue, "q")
+        );
+        assert_eq!(
+            own_target("arn:aws:lambda:us-east-1:000000000000:function:f", rule),
+            own(TargetKind::Function, "f")
         );
         for other in [
             "arn:aws:sqs:us-east-1:111122223333:q",
             "arn:aws:sqs:eu-west-1:000000000000:q",
             "arn:aws:sns:us-east-1:000000000000:q",
             "arn:aws:sqs:us-east-1:000000000000:",
+            "arn:aws:lambda:us-east-1:000000000000:function:f:live",
+            "arn:aws:lambda:us-east-1:111122223333:function:f",
+            "arn:aws:lambda:us-east-1:000000000000:layer:f",
             "nope",
             "",
         ] {
-            assert_eq!(own_queue(other, rule), None, "{other}");
+            assert_eq!(own_target(other, rule), None, "{other}");
         }
     }
 

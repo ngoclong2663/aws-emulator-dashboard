@@ -8,6 +8,7 @@ use elasticache::{ElastiCacheState, ElastiCacheUseCases, adapters::AwsCacheStore
 use elb::{ElbState, ElbUseCases, adapters::AwsBalancerStore};
 use events::{EventsState, EventsUseCases, adapters::AwsEventStore};
 use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
+use lambda::{LambdaState, LambdaUseCases, adapters::AwsFunctionStore};
 use rds::{RdsState, RdsUseCases, adapters::AwsDatabaseStore};
 use s3::{S3State, S3UseCases, adapters::AwsS3Store};
 use secrets::{SecretsState, SecretsUseCases, adapters::AwsSecretStore};
@@ -71,6 +72,9 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         events: EventsState {
             use_cases: EventsUseCases::new(event_store),
+        },
+        lambda: LambdaState {
+            use_cases: LambdaUseCases::new(Arc::new(AwsFunctionStore::new(aws.clone()))),
         },
         aws,
     }

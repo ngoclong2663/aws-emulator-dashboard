@@ -42,6 +42,7 @@ dependencies = [
  "events",
  "figment",
  "iam",
+ "lambda",
  "rds",
  "s3",
  "secrets",
@@ -221,6 +222,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-cloudwatchlogs"
+version = "1.167.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1d4910928f73ac46e212737170d32dd05a04f5e52bcf6989d4fc2af3fb68a93"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-eventstream",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-dynamodb"
 version = "1.141.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -390,6 +415,31 @@ dependencies = [
  "aws-smithy-schema",
  "aws-smithy-types",
  "aws-smithy-xml",
+ "aws-types",
+ "fastrand",
+ "http 1.5.0",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-lambda"
+version = "1.163.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a07777d7d7268ebed4b98f249ba0b1b2bda94393419c809e443a92ae4141971e"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-eventstream",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
  "aws-types",
  "fastrand",
  "http 1.5.0",
@@ -1531,6 +1581,7 @@ dependencies = [
  "async-trait",
  "aws-sdk-cloudwatch",
  "aws-sdk-eventbridge",
+ "aws-sdk-lambda",
  "aws-sdk-scheduler",
  "aws-sdk-sqs",
  "axum",
@@ -2266,6 +2317,29 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "lambda"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-cloudwatchlogs",
+ "aws-sdk-eventbridge",
+ "aws-sdk-iam",
+ "aws-sdk-lambda",
+ "aws-sdk-s3",
+ "aws-smithy-types",
+ "axum",
+ "events",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "validator",
 ]
 
 [[package]]
@@ -3314,6 +3388,7 @@ dependencies = [
  "aws-config",
  "aws-credential-types",
  "aws-sdk-cloudwatch",
+ "aws-sdk-cloudwatchlogs",
  "aws-sdk-dynamodb",
  "aws-sdk-ec2",
  "aws-sdk-efs",
@@ -3321,6 +3396,7 @@ dependencies = [
  "aws-sdk-elasticloadbalancingv2",
  "aws-sdk-eventbridge",
  "aws-sdk-iam",
+ "aws-sdk-lambda",
  "aws-sdk-rds",
  "aws-sdk-s3",
  "aws-sdk-scheduler",

@@ -32,3 +32,4 @@ elb = { workspace = true }
 rds = { workspace = true }
 elasticache = { workspace = true }
 events = { workspace = true }
+lambda = { workspace = true }

@@ -4,6 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { Agent } from "node:https";
 
 import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
+import { CloudWatchLogsClient } from "@aws-sdk/client-cloudwatch-logs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { EC2Client } from "@aws-sdk/client-ec2";
 import { ElasticLoadBalancingV2Client } from "@aws-sdk/client-elastic-load-balancing-v2";
@@ -11,6 +12,7 @@ import { EFSClient } from "@aws-sdk/client-efs";
 import { ElastiCacheClient } from "@aws-sdk/client-elasticache";
 import { EventBridgeClient } from "@aws-sdk/client-eventbridge";
 import { IAMClient } from "@aws-sdk/client-iam";
+import { LambdaClient } from "@aws-sdk/client-lambda";
 import { RDSClient } from "@aws-sdk/client-rds";
 import { S3Client } from "@aws-sdk/client-s3";
 import { SchedulerClient } from "@aws-sdk/client-scheduler";
@@ -42,11 +44,13 @@ type TClients = {
   eventbridge: EventBridgeClient;
   scheduler: SchedulerClient;
   cloudwatch: CloudWatchClient;
+  lambda: LambdaClient;
+  logs: CloudWatchLogsClient;
   ca: Buffer;
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 8;
+const CLIENTS_VERSION = 9;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -113,7 +117,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -135,6 +139,8 @@ export async function getClients(): Promise<TClients> {
     eventbridge: new EventBridgeClient(base),
     scheduler: new SchedulerClient(base),
     cloudwatch: new CloudWatchClient(base),
+    lambda: new LambdaClient(base),
+    logs: new CloudWatchLogsClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

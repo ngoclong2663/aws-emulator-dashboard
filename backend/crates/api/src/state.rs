@@ -5,6 +5,7 @@ use elasticache::ElastiCacheState;
 use elb::ElbState;
 use events::EventsState;
 use iam::IamState;
+use lambda::LambdaState;
 use rds::RdsState;
 use s3::S3State;
 use secrets::SecretsState;
@@ -28,6 +29,7 @@ pub struct AppState {
     pub rds: RdsState,
     pub elasticache: ElastiCacheState,
     pub events: EventsState,
+    pub lambda: LambdaState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -99,5 +101,11 @@ impl FromRef<AppState> for ElastiCacheState {
 impl FromRef<AppState> for EventsState {
     fn from_ref(app: &AppState) -> Self {
         app.events.clone()
+    }
+}
+
+impl FromRef<AppState> for LambdaState {
+    fn from_ref(app: &AppState) -> Self {
+        app.lambda.clone()
     }
 }

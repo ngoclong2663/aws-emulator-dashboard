@@ -1,8 +1,8 @@
 use super::EventsUseCases;
 use crate::{
     domain::{
-        Access, Input, QueuePolicy, RuleDetails, Target,
-        access::{Request, access_of},
+        Access, Input, ResourcePolicy, RuleDetails, Target,
+        access::{INVOKE_FUNCTION, Request, SEND_TO_QUEUE, access_of},
         rules,
     },
     error::EventsError,
@@ -40,28 +40,36 @@ impl EventsUseCases {
         })
     }
 
-    /// A queue of the rule's own account and Region. Others can't be read here.
+    /// A queue or a function of the rule's own account and Region. Others can't be read here.
     async fn access(
         &self,
         arn: &str,
         role_arn: Option<&str>,
         rule_arn: &str,
     ) -> Result<Option<Access>, EventsError> {
-        let Some((queue, account_id)) = rules::own_queue(arn, rule_arn) else {
+        let Some(own) = rules::own_target(arn, rule_arn) else {
             return Ok(None);
         };
-        if role_arn.is_some() {
+        // A role is used for queues only when given; a function is always called by the rule.
+        if role_arn.is_some() && own.kind == rules::TargetKind::Queue {
             return Ok(Some(Access::Unknown));
         }
-        let request = Request {
-            queue_arn: arn,
-            rule_arn,
-            account_id,
+        let (policy, actions) = match own.kind {
+            rules::TargetKind::Queue => (self.store.queue_policy(own.name).await?, SEND_TO_QUEUE),
+            rules::TargetKind::Function => {
+                (self.store.function_policy(own.name).await?, INVOKE_FUNCTION)
+            }
         };
-        Ok(Some(match self.store.queue_policy(queue).await? {
-            QueuePolicy::Missing => Access::Missing,
-            QueuePolicy::Unreadable => Access::Unknown,
-            QueuePolicy::Text(policy) => access_of(policy.as_deref(), &request),
+        let request = Request {
+            resource_arn: arn,
+            rule_arn,
+            account_id: own.account_id,
+            actions,
+        };
+        Ok(Some(match policy {
+            ResourcePolicy::Missing => Access::Missing,
+            ResourcePolicy::Unreadable => Access::Unknown,
+            ResourcePolicy::Text(policy) => access_of(policy.as_deref(), &request),
         }))
     }
 

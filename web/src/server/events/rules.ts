@@ -2,6 +2,7 @@ import "server-only";
 
 import { GetMetricDataCommand } from "@aws-sdk/client-cloudwatch";
 import { DescribeEventBusCommand, DescribeRuleCommand, PutEventsCommand, TestEventPatternCommand, type Rule, type Target } from "@aws-sdk/client-eventbridge";
+import { GetFunctionConfigurationCommand, GetPolicyCommand } from "@aws-sdk/client-lambda";
 import { GetQueueAttributesCommand, GetQueueUrlCommand } from "@aws-sdk/client-sqs";
 
 import type { TEventBody } from "@/features/events/schemas/events-schemas";
@@ -9,7 +10,7 @@ import type { TAccess, TBus, TInput, TInputKind, TMatch, TRule, TRuleDetails } f
 import { getClients } from "@/server/emulator/clients";
 import { ApiError } from "@/server/http/api-error";
 
-import { accessOf } from "./access";
+import { accessOf, INVOKE_FUNCTION, SEND_TO_QUEUE } from "./access";
 import { busesOf, events, order, rulesOf, targetsOf } from "./shared";
 
 const HOUR_MS = 3_600_000;
@@ -80,20 +81,37 @@ async function failedLastHour(bus: string, rule: string): Promise<number | null>
   }
 }
 
-/** A queue of the rule's own account and Region. Others can't be read here. */
-async function queueAccess(arn: string | undefined, roleArn: string | undefined, ruleArn: string): Promise<TAccess> {
-  const [, , service, region, accountId, name] = (arn ?? "").split(":");
-  const [, , , ruleRegion, ruleAccount] = ruleArn.split(":");
-  if (service !== "sqs" || region !== ruleRegion || accountId !== ruleAccount || !name) return null;
-  if (roleArn) return "unknown";
-  const { sqs } = await getClients();
+/** A function's policy, or undefined when it has none: then nothing may call it. */
+async function functionPolicy(name: string): Promise<string | undefined> {
+  const { lambda } = await getClients();
+  await lambda.send(new GetFunctionConfigurationCommand({ FunctionName: name }));
   try {
+    return (await lambda.send(new GetPolicyCommand({ FunctionName: name }))).Policy || undefined;
+  } catch (err) {
+    if ((err as { name?: string } | null)?.name === "ResourceNotFoundException") return undefined;
+    throw err;
+  }
+}
+
+/** A queue, or a function without a version or alias, of the rule's own account and Region. Others can't be read here. */
+async function queueAccess(arn: string | undefined, roleArn: string | undefined, ruleArn: string): Promise<TAccess> {
+  const parts = (arn ?? "").split(":");
+  const [, , service, region, accountId, name] = parts;
+  const [, , , ruleRegion, ruleAccount] = ruleArn.split(":");
+  const isQueue = service === "sqs" && Boolean(name);
+  const isFunction = service === "lambda" && parts.length === 7 && name === "function" && Boolean(parts[6]);
+  if ((!isQueue && !isFunction) || region !== ruleRegion || accountId !== ruleAccount) return null;
+  // A role is used for queues only when given; a function is always called by the rule.
+  if (roleArn && isQueue) return "unknown";
+  try {
+    if (isFunction) return accessOf(await functionPolicy(parts[6]), { resourceArn: arn ?? "", ruleArn, accountId, actions: INVOKE_FUNCTION });
+    const { sqs } = await getClients();
     const { QueueUrl } = await sqs.send(new GetQueueUrlCommand({ QueueName: name }));
     const { Attributes } = await sqs.send(new GetQueueAttributesCommand({ QueueUrl, AttributeNames: ["Policy"] }));
-    return accessOf(Attributes?.Policy, { queueArn: arn ?? "", ruleArn, accountId });
+    return accessOf(Attributes?.Policy, { resourceArn: arn ?? "", ruleArn, accountId, actions: SEND_TO_QUEUE });
   } catch (err) {
     const { name: code } = (err ?? {}) as { name?: string };
-    if (code === "QueueDoesNotExist" || code === "AWS.SimpleQueueService.NonExistentQueue") return "missing";
+    if (code === "QueueDoesNotExist" || code === "AWS.SimpleQueueService.NonExistentQueue" || code === "ResourceNotFoundException") return "missing";
     // A policy may deny the console itself.
     if (code === "AccessDenied" || code === "AccessDeniedException") return "unknown";
     throw err;

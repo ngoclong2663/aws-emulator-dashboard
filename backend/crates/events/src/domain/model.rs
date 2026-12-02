@@ -120,9 +120,9 @@ pub struct Event {
     pub detail: String,
 }
 
-/// What a queue's policy says, if the queue is there and lets the console read it.
+/// What a queue's or a function's policy says, if it is there and lets the console read it.
 #[derive(Debug, Clone, PartialEq)]
-pub enum QueuePolicy {
+pub enum ResourcePolicy {
     Missing,
     Unreadable,
     Text(Option<String>),
