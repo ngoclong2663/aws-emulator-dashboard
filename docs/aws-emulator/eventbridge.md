@@ -71,6 +71,7 @@ Rules and targets gave the same results. Two things were not confirmed there: th
 ## 7. In the console
 - **Rules** (`/eventbridge/rules`), event buses, archives and **schedules** are shown with their targets. Read only.
 - A queue target says whether the queue's policy lets the rule send. When it doesn't, the missing statement is shown, ready to copy. The console reads the policy the way the table above says, and answers "can't tell" for the rest (a role, `NotAction`, other conditions).
+- A Lambda target says the same from the function's policy, which the emulator enforces the same way (measured, with `SourceArn`), links to the function, and shows the `add-permission` command when it is refused.
 - **Send event** (`/eventbridge/send`) first asks the emulator which rules match (`TestEventPattern`), then sends, then watches for failed deliveries for 12 s.
 - **Failed deliveries, last hour:** the number; 0 only when every attempt succeeded; "No record" when nothing was recorded, because no event came or because the metrics are full.
 - Inputs of targets and schedules can hold secrets: they are read only when asked for, and are in no list.

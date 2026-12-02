@@ -51,6 +51,7 @@ Use `pnpm` / `pnpx` only, never `npm`, `npx` or `yarn`.
   - Use `127.0.0.1`, never `localhost`, and S3 path style.
   - A request body is at most 16 MiB; use multipart for anything larger.
   - A bucket holds at most 1,000 objects and 64 MiB.
+  - A Lambda function that was called keeps about 18 MB of the emulator's 2 GB after it is deleted (never freed): test Lambda on a separate emulator, and restart it.
   - Keys and the CA certificate in `~/.aws/emulator/<port>/` change on every emulator start.
 - **Navigation.** Every service is described once in `web/src/lib/services.ts`, and its `layout.tsx` uses `ServiceFrame`. The steps to add one are in `pdm/epic12_console_home/`.
 - **Docs.** When you add a service, write `docs/aws-emulator/<service>.md` (what the emulator supports, how the API works, usage, measured limits) and keep its epic in `pdm/` up to date.

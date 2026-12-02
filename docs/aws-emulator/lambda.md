@@ -25,7 +25,10 @@
 | Errors and stack traces, `FunctionError` | As on AWS |
 | Timeout | Enforced (`Sandbox.Timedout`) |
 | AWS SDK | Included, for both. It finds the emulator by itself: no endpoint to set |
-| Logs | In `/aws/lambda/<name>`, with `START`, `END` and `REPORT` |
+| Logs | In `/aws/lambda/<name>`, with `START`, `END` and `REPORT`, **only when the role may write logs** (`logs:CreateLogGroup`, `CreateLogStream`, `PutLogEvents`, as `AWSLambdaBasicExecutionRole` gives). Without, nothing is written and nobody is told, as on AWS |
+| A function that throws | `FunctionError: Unhandled`, and the error and its stack in the payload |
+| Environment variables | Reserved names (`AWS_REGION`…) are refused. **A name AWS refuses, such as `1bad`, is accepted** |
+| `ListFunctions` | 50 per page, then a marker |
 | Layers, versions, aliases, dry run, reserved concurrency 0 | Work |
 | Payload over 6 MB | Refused (413) |
 | **State between calls** | **None on 1.0.635**: global variables and `/tmp` start again each time, so caching a connection or a secret isn't tested |
@@ -57,11 +60,25 @@ A function reaches the emulator's own AWS services, and function URLs. Nothing e
 |---|---|
 | SQS | Also removes the message, and a message that fails goes to the dead-letter queue after `maxReceiveCount` |
 | DynamoDB streams, S3 notifications, SNS | Work. Permissions are checked: without `add-permission`, EventBridge doesn't call the function |
+| Who may call (measured with EventBridge) | The function's policy is enforced with its `SourceArn` condition: a permission for another rule doesn't let this one call. `lambda:*` without a condition lets every rule. A refused call is counted as a failed delivery of the rule |
+| An SQS trigger | Refused at creation when the role may not read the queue, as on AWS |
+| Deleting a function | Its SQS trigger and the rules that target it stay |
 | Asynchronous calls | Failures go to the destination and to the dead-letter queue |
 | Function URL, HTTP API | Real addresses, `https://127.0.0.1:<random port>/…`. **The port is inside the container**: your machine can't reach it |
 | EventBridge, Scheduler, Pipes, Step Functions | See [eventbridge.md](eventbridge.md) |
 
 ### Memory
+**Measured on 2026-12-02 (1.0.635): the emulator keeps memory it never gives back.**
+
+| What you do | Memory it keeps |
+|---|---|
+| Call the same function again | Nothing more after the first call (about 12 MB) |
+| Upload new code and call it | About 5 to 9 MB per upload |
+| Create, call and delete a function | **About 18 MB, after the delete too** |
+| Create and delete a function never called | About 0.5 MB |
+
+At 2 GB the emulator is killed, and everything in it is lost: about 80 functions created, called and deleted are enough. A test that deploys new functions in a loop fills it; restart the emulator from time to time (`make emulator-restart`, then `make tf-apply`). `make parity` keeps about 150 MB per run, so it skips Lambda when the emulator is above 1.3 GB.
+
 Each function's code stays in the emulator's memory. One 34 MB package took it to 575 MB, and about 30 functions to 958 MB. **An emulator limited to 600 MB was killed by it, which loses everything.** The normal limit is 2 GB: watch it with large packages.
 
 ### Terraform
@@ -82,6 +99,14 @@ Function, alias, URL, event source mapping, permission and log group apply, show
 | A role that doesn't exist | **Accepted**. AWS refuses it |
 | A Go (`provided.al2023`) zip | Accepted, then refused at the first call |
 | Memory | About 115 MB of packages took the emulator from 450 to 620 MB |
+
+## 9. In the console
+- **Functions** (`/lambda/functions`): runtime (marked when the emulator can't run it), handler, memory, timeout, size.
+- **A function's page:** details, **Test** (an event in, what it returned and the end of its log out), triggers (SQS and stream mappings, EventBridge rules with whether the function's policy lets each call it, URLs), resource policy, environment variable names (values only when asked for, forgotten when the page is left), and the latest log.
+- A rule that may not call it shows the `aws lambda add-permission` command that fixes it. The rule's own page says the same about its Lambda targets.
+- **Create function** from a zip of up to 12 MB, or one in S3; **Upload new zip** replaces the code. Before deploying, both APIs check what the emulator would accept and AWS refuse (a role that doesn't exist, an environment name), and what would fail only at the first call (a zip without the handler's file).
+- **Delete** says which triggers still point to the function.
+- A queue's page lists the functions it triggers.
 
 ## 8. Testing your own functions
 The emulator can't run Go, and its functions can't reach the internet or your machine. So run your function **outside** the emulator, and let its AWS calls go **to** the emulator. Both ways below were measured on 2026-12-02 with a Go and a Python handler that fetch `https://example.com`, call a backend on this machine and write to DynamoDB in the emulator: **all three worked, in both languages, both ways**, with TLS verified.
