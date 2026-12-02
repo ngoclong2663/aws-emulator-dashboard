@@ -12,7 +12,7 @@
 | Connects to PostgreSQL, MySQL or Redis | **No** |
 | Calls an API on the internet, or a container on your machine | **No** |
 | Uses packages with native code (numpy, pydantic, cryptography, Prisma's engine) | **No** |
-| Is written in Java, .NET, Ruby, Go or Rust | **No**: `InvalidRuntimeException` at the first call |
+| Is written in Java, .NET, Ruby, Go or Rust | **No**: `InvalidRuntimeException` at the first call. Go's `provided.al2023` too, on 1.0.635 and 1.0.961. Test it outside the emulator: [§8](#8-testing-your-own-functions) |
 
 - **Fidelity (1.0.635):** 2,688 of 3,112 checks pass (**86%**).
 - No Docker and no setting are needed: the image holds neither Node nor Python.
@@ -71,6 +71,49 @@ Function, alias, URL, event source mapping, permission and log group apply, show
 - Variables and `/tmp` are kept between calls, as on AWS.
 - Node.js 53 of 69, Python 49 of 54 (threads work). Express, `pg`, `ioredis` and axios still fail.
 - A function URL without authentication also needs the `lambda:InvokeFunction` permission, or answers 403.
+
+## 7. Deploying a zip (measured 2026-12-02, 1.0.635)
+| | |
+|---|---|
+| Zip in the call (`--zip-file`) | 11 MB works, 13 MB gets HTTP 413: the zip travels base64-encoded, inside the emulator's 16 MiB request limit. **About 12 MB at most** |
+| Zip from S3 (`--code S3Bucket=…,S3Key=…`) | 13, 40 and 60 MB work and run. The limit is the bucket's: **64 MiB per bucket**, see [s3.md](s3.md) |
+| `update-function-code` | `InProgress`, then `Successful` after about 4 s. The next call runs the new code |
+| Updating right after creating | Refused while the function is `Pending` (`ResourceConflictException`), as on AWS |
+| A role that doesn't exist | **Accepted**. AWS refuses it |
+| A Go (`provided.al2023`) zip | Accepted, then refused at the first call |
+| Memory | About 115 MB of packages took the emulator from 450 to 620 MB |
+
+## 8. Testing your own functions
+The emulator can't run Go, and its functions can't reach the internet or your machine. So run your function **outside** the emulator, and let its AWS calls go **to** the emulator. Both ways below were measured on 2026-12-02 with a Go and a Python handler that fetch `https://example.com`, call a backend on this machine and write to DynamoDB in the emulator: **all three worked, in both languages, both ways**, with TLS verified.
+
+### As a normal process (simplest)
+Call the handler from a small `main` (Go) or `__main__` (Python) with the event as JSON, and point the AWS SDK at the emulator with its config files:
+
+```bash
+export AWS_CONFIG_FILE=~/.aws/emulator/9297/config                         # endpoint and CA certificate
+export AWS_SHARED_CREDENTIALS_FILE=~/.aws/emulator/9297/emulator_credentials
+go run . < event.json            # or: python app.py < event.json
+```
+
+The Go SDK v2 and boto3 both read `endpoint_url` and `ca_bundle` from that config. The console's **Send event** page shows which rules match an event, so it can be copied from there.
+
+### With AWS SAM, in the real Lambda runtimes
+`sam local invoke` runs the function in AWS's Lambda images (Go on `provided.al2023`, Python, Node.js), with the internet. Three things are needed:
+
+```bash
+export DOCKER_HOST=unix://$HOME/.docker/run/docker.sock                    # Docker Desktop's socket: SAM doesn't find it alone
+export AWS_SHARED_CREDENTIALS_FILE=~/.aws/emulator/9297/emulator_credentials
+IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' aws-emulator-9297)
+sam local invoke MyFn -e event.json --env-vars env.json --add-host localhost:$IP
+```
+
+- `env.json` sets `AWS_ENDPOINT_URL=https://localhost:9297`, and the template sets `AWS_CA_BUNDLE` to a copy of `ca.pem` inside the code folder (`/var/task/ca.pem`). Copy it again after each emulator start: it changes. Don't commit it.
+- **Why `localhost`:** the emulator's certificate is valid only for `localhost` and `127.0.0.1`. The function's container can't reach the emulator at either, and `--docker-network host` is ignored. `--add-host` adds the emulator's address to `localhost`: nothing listens on 9297 inside the container, so the connection falls through to the emulator, and the name matches the certificate.
+- A backend on your machine is at `http://host.docker.internal:<port>`.
+- SAM pulls about 1 GB of images per runtime the first time.
+
+### What neither way tests
+The emulator can't call a function that runs outside it. An EventBridge rule, an SQS trigger or a schedule doesn't start your local function: call it with the event yourself. That the rule matches and may call the function is what the emulator checks (see [eventbridge.md](eventbridge.md)).
 
 ## Sources
 - Our probes, 2026-12-01
