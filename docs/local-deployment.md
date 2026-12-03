@@ -20,7 +20,7 @@ Migrations run first, in a one-shot container of the same image.
 | `/tf-demo/db/host`, `/tf-demo/cache/url` | The RDS and ElastiCache endpoints | The containers (`tf-demo-db`, `tf-demo-cache`) |
 | Your backend's code | Reads SSM and the secret | **The same**, with the same names |
 
-The switch is one Terraform variable, `local_deploy` (in [infra/terraform-example/main.tf](../infra/terraform-example/main.tf)): `true` by default, `false` on AWS.
+The switch is one Terraform variable, `local_deploy` (in [infra/terraform-example/main.tf](../infra/terraform-example/main.tf)): `true` on the emulator, `false` with `make tf-apply TARGET=aws` ([terraform.md](aws-emulator/terraform.md#the-emulator-or-your-aws-account)).
 
 ## Try it
 ```bash

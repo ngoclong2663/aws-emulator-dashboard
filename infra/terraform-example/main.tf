@@ -1,5 +1,8 @@
-# A small three-tier-style stack applied to AWS Emulator, to see in the Emulator Console.
-# Run it with `make tf-apply` / `make tf-destroy` from the repository root (Terraform runs in Docker).
+# A small three-tier-style stack, applied to AWS Emulator (to see in the Emulator Console) or to your
+# AWS account. Run it from the repository root (Terraform runs in Docker):
+#   make tf-apply                               # the emulator
+#   make tf-apply TARGET=aws AWS_PROFILE=<you>  # your AWS account, with your credentials: it costs money
+# Every resource is tagged Project and Environment: the console's "Resources by tag" finds them.
 #
 # Provider v5 on purpose: v6 reads S3 bucket tags through the S3 Control API, whose host name
 # starts with the account ID (000000000000.s3-control...), which can't reach the emulator.
@@ -11,33 +14,62 @@ terraform {
   }
 }
 
-# The Makefile passes EMULATOR_PORT, so the stack can go to another emulator.
-variable "emulator_port" { default = 9297 }
-locals { emulator = "https://127.0.0.1:${var.emulator_port}" }
-
-# Everything points at the emulator. The CA comes from AWS_CA_BUNDLE (set by the make targets).
-provider "aws" {
-  region                   = "us-east-1"
-  shared_credentials_files = [pathexpand("~/.aws/emulator/${var.emulator_port}/emulator_credentials")]
-  skip_metadata_api_check  = true
-  skip_region_validation   = true
-  s3_use_path_style        = true
-  endpoints {
-    ec2         = local.emulator
-    s3          = local.emulator
-    iam         = local.emulator
-    sts         = local.emulator
-    sqs         = local.emulator
-    ssm         = local.emulator
-    dynamodb    = local.emulator
-    elbv2       = local.emulator
-    rds         = local.emulator
-    elasticache = local.emulator
-    events      = local.emulator
-    scheduler   = local.emulator
-    lambda      = local.emulator
+variable "target" {
+  description = "emulator: AWS Emulator on this machine. aws: your AWS account, with your own credentials (AWS_PROFILE, AWS_* keys or SSO)."
+  type        = string
+  default     = "emulator"
+  validation {
+    condition     = contains(["emulator", "aws"], var.target)
+    error_message = "target must be emulator or aws."
   }
 }
+variable "project" {
+  description = "The Project tag on every resource."
+  type        = string
+  default     = "tf-demo"
+}
+variable "region" {
+  type    = string
+  default = "us-east-1"
+}
+# The Makefile passes EMULATOR_PORT, so the stack can go to another emulator.
+variable "emulator_port" { default = 9297 }
+locals {
+  on_emulator = var.target == "emulator"
+  emulator    = "https://127.0.0.1:${var.emulator_port}"
+}
+
+# On the emulator: its endpoints and credentials file; the CA comes from AWS_CA_BUNDLE (set by the
+# make targets). On AWS: no endpoints, and the default credential chain.
+provider "aws" {
+  region                   = var.region
+  shared_credentials_files = local.on_emulator ? [pathexpand("~/.aws/emulator/${var.emulator_port}/emulator_credentials")] : null
+  skip_metadata_api_check  = local.on_emulator
+  skip_region_validation   = local.on_emulator
+  s3_use_path_style        = local.on_emulator
+  default_tags {
+    tags = { Project = var.project, Environment = var.target }
+  }
+  dynamic "endpoints" {
+    for_each = local.on_emulator ? [local.emulator] : []
+    content {
+      ec2         = endpoints.value
+      s3          = endpoints.value
+      iam         = endpoints.value
+      sts         = endpoints.value
+      sqs         = endpoints.value
+      ssm         = endpoints.value
+      dynamodb    = endpoints.value
+      elbv2       = endpoints.value
+      rds         = endpoints.value
+      elasticache = endpoints.value
+      events      = endpoints.value
+      scheduler   = endpoints.value
+      lambda      = endpoints.value
+    }
+  }
+}
+data "aws_caller_identity" "me" {}
 
 data "aws_ssm_parameter" "al2023" { name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64" }
 data "aws_availability_zones" "azs" {}
@@ -220,7 +252,10 @@ resource "aws_elasticache_replication_group" "main" {
   lifecycle { ignore_changes = [port] }
 }
 
-resource "aws_s3_bucket" "assets" { bucket = "tf-demo-assets" }
+# Bucket names are global on AWS: there it gets the account ID.
+resource "aws_s3_bucket" "assets" {
+  bucket = local.on_emulator ? "tf-demo-assets" : "tf-demo-assets-${data.aws_caller_identity.me.account_id}"
+}
 resource "aws_sqs_queue" "jobs" { name = "tf-demo-jobs" }
 
 # Orders of 10 or more go to the queue. Without the queue policy nothing would arrive, and no error
@@ -380,13 +415,15 @@ resource "aws_lambda_permission" "all_orders" {
 # --- The app's settings, as a backend reads them on AWS: where its database and cache are, and which
 # secret holds the database password. `make local-deploy` runs the backend with the same names.
 variable "local_deploy" {
-  description = "true: the settings point at the PostgreSQL and Redis containers of make local-deploy, because the emulator's RDS and ElastiCache can't hold an app's data. false: at RDS and ElastiCache, as on AWS."
-  default     = true
+  description = "true: the settings point at the PostgreSQL and Redis containers of make local-deploy, because the emulator's RDS and ElastiCache can't hold an app's data. false: at RDS and ElastiCache, as on AWS. Default: true on the emulator, false on AWS."
+  type        = bool
+  default     = null
 }
 locals {
-  db_host   = var.local_deploy ? "tf-demo-db" : aws_db_instance.main.address
-  db_port   = var.local_deploy ? 5432 : aws_db_instance.main.port
-  cache_url = var.local_deploy ? "redis://tf-demo-cache:6379" : "redis://${aws_elasticache_replication_group.main.primary_endpoint_address}:6379"
+  local_deploy = coalesce(var.local_deploy, local.on_emulator)
+  db_host      = local.local_deploy ? "tf-demo-db" : aws_db_instance.main.address
+  db_port      = local.local_deploy ? 5432 : aws_db_instance.main.port
+  cache_url    = local.local_deploy ? "redis://tf-demo-cache:6379" : "redis://${aws_elasticache_replication_group.main.primary_endpoint_address}:6379"
 }
 resource "aws_ssm_parameter" "db_host" {
   name  = "/tf-demo/db/host"

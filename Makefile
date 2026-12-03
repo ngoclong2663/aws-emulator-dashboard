@@ -33,7 +33,7 @@ endef
 
 .DEFAULT_GOAL := help
 .PHONY: help web web-rust emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build \
-	be fe docker-memory backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-init tf-plan tf-apply tf-destroy \
+	be fe docker-memory backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-aws-check tf-init tf-plan tf-apply tf-destroy \
 	console-image console console-stop local-deploy local-deploy-test local-deploy-down
 
 help: ## List the targets
@@ -153,25 +153,46 @@ backend-check: ## cargo fmt --check and clippy -D warnings
 parity: ## Compare the Next.js and Rust APIs step by step (needs both running, e.g. make web-rust)
 	python3 scripts/api-parity.py
 
-# --- Terraform against the emulator: infra/terraform-example, or TF_DIR=terraform-my-app -------
-# Terraform runs in Docker on the emulator container's network, so 127.0.0.1:9297 is the emulator.
+# --- Terraform: infra/terraform-example, or TF_DIR=terraform-my-app ------------------------------
+# TARGET=emulator (default): Terraform runs in Docker on the emulator container's network, so
+# 127.0.0.1:9297 is the emulator, and applies without asking.
+# TARGET=aws (terraform-example only): your AWS account, with your own credentials (~/.aws read-only,
+# AWS_PROFILE, AWS_REGION or the AWS_* keys), never the emulator's. Its state is the workspace `aws`,
+# apart from the emulator's, and Terraform asks before it changes anything: it costs money.
 TF_DIR ?= terraform-example
-TF := docker run --rm --network container:$(CONTAINER) -e HOME=$(HOME) -e TF_VAR_emulator_port=$(EMULATOR_PORT) \
-	-e AWS_CA_BUNDLE=$(EMULATOR_DIR)/ca.pem -e TF_PLUGIN_CACHE_DIR=/plugins -v tf-plugin-cache:/plugins \
-	-v $(HOME)/.aws/emulator:$(HOME)/.aws/emulator:ro -v $(CURDIR)/infra/$(TF_DIR):/work -w /work \
-	hashicorp/terraform:latest
+TARGET ?= emulator
+TF_IMAGE  := hashicorp/terraform:latest
+TF_COMMON := -e HOME=$(HOME) -e TF_PLUGIN_CACHE_DIR=/plugins -v tf-plugin-cache:/plugins \
+	-v $(CURDIR)/infra/$(TF_DIR):/work -w /work
+ifeq ($(TARGET),aws)
+TF := docker run --rm $(shell [ -t 0 ] && echo -it || echo -i) $(TF_COMMON) -e TF_WORKSPACE=aws -e TF_VAR_target=aws \
+	-e AWS_PROFILE -e AWS_REGION -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+	-v $(HOME)/.aws:$(HOME)/.aws:ro $(TF_IMAGE)
+TF_NEEDS := tf-aws-check
+TF_YES   :=
+else
+TF := docker run --rm $(TF_COMMON) -e TF_WORKSPACE=default --network container:$(CONTAINER) \
+	-e TF_VAR_emulator_port=$(EMULATOR_PORT) -e AWS_CA_BUNDLE=$(EMULATOR_DIR)/ca.pem \
+	-v $(HOME)/.aws/emulator:$(HOME)/.aws/emulator:ro $(TF_IMAGE)
+TF_NEEDS := emulator
+TF_YES   := -auto-approve -input=false
+endif
 
-tf-init: emulator
+tf-aws-check:
+	@test "$(TF_DIR)" = terraform-example || { echo "TARGET=aws is for infra/terraform-example only"; exit 1; }
+	@echo "TARGET=aws: your AWS account ($${AWS_PROFILE:-default profile}). RDS, ElastiCache, the load balancer and EC2 are billed."
+
+tf-init: $(TF_NEEDS)
 	$(TF) init -input=false
 
-tf-plan: tf-init ## Terraform plan of the example stack against the emulator (TF_DIR=terraform-my-app: of my-app)
+tf-plan: tf-init ## Terraform plan of the example stack (TARGET=aws: your AWS account; TF_DIR=terraform-my-app: my-app)
 	$(TF) plan -input=false
 
-tf-apply: tf-init ## Apply the example stack (VPC, subnets, EC2, S3, SQS, DynamoDB, SSM, IAM) to the emulator
-	$(TF) apply -auto-approve -input=false
+tf-apply: tf-init ## Apply the example stack to the emulator (TARGET=aws: to your AWS account, asks first)
+	$(TF) apply $(TF_YES)
 
-tf-destroy: tf-init ## Destroy the example stack (refused for my-app: prevent_destroy)
-	$(TF) destroy -auto-approve -input=false
+tf-destroy: tf-init ## Destroy the example stack (TARGET=aws: your AWS account, asks first; refused for my-app)
+	$(TF) destroy $(TF_YES)
 
 # --- The console in a container (Next.js: the pages and /api/v1) --------------------------------
 # It joins the emulator's network, like the Rust API container, and answers on BACKEND_PORT, which

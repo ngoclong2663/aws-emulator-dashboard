@@ -15,6 +15,22 @@ make tf-plan      # should print "No changes"
 make tf-destroy   # remove it
 ```
 
+## The emulator or your AWS account
+The example goes to either, with one variable, `target`:
+
+| | `make tf-apply` (`target = "emulator"`) | `make tf-apply TARGET=aws` (`target = "aws"`) |
+|---|---|---|
+| Endpoints | The emulator's, with its CA and credentials file | AWS's |
+| Credentials | `~/.aws/emulator/<port>/emulator_credentials` | Yours: `AWS_PROFILE` (or the default profile, SSO included), or `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN`. `~/.aws` is mounted read-only: run `aws sso login` first |
+| State | `terraform.tfstate` (workspace `default`) | `terraform.tfstate.d/aws/` (workspace `aws`): the two never mix |
+| Applying | Without asking | **Terraform shows the plan and asks.** RDS, ElastiCache, the load balancer and the EC2 instance are billed by the hour: `make tf-destroy TARGET=aws` when you're done |
+| `local_deploy` | `true`: the settings point at the containers of `make local-deploy` | `false`: at RDS and ElastiCache |
+| S3 bucket | `tf-demo-assets` | `tf-demo-assets-<account ID>`: bucket names are global on AWS |
+
+`AWS_REGION` or `TF_VAR_region` changes the region (default `us-east-1`). `TARGET=aws` is for `infra/terraform-example` only.
+
+**Every resource is tagged** `Project = tf-demo` and `Environment = emulator` or `aws`, by the provider's `default_tags`. `TF_VAR_project` changes the project. The console's **Resources by tag** page lists everything with a tag.
+
 ## Keeping your own resources through a restart
 The emulator forgets everything when it stops, so anything you want to keep belongs in Terraform. [`infra/terraform-my-app/`](../../infra/terraform-my-app/main.tf) describes the `my-app` VPC and its security group:
 
@@ -40,6 +56,7 @@ terraform {
 
 variable "emulator" { default = "https://127.0.0.1:9297" }
 
+# The example switches all of this off with target = "aws": see main.tf.
 provider "aws" {
   region                   = "us-east-1"
   shared_credentials_files = [pathexpand("~/.aws/emulator/9297/emulator_credentials")]
@@ -72,6 +89,9 @@ Set `AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem` so the provider trusts the emula
 | `destroy` | All 49 destroyed |
 | The console after apply | Shows everything: the S3 bucket, SQS queue, DynamoDB table, SSM parameter and IAM role (trusted entity `ec2.amazonaws.com`). The VPC page draws the network with the instance, the load balancer, the database and the cache inside their subnets, and the EC2, RDS and ElastiCache pages show them |
 | Lambda (2026-12-02) | A Python function zipped by `archive_file`, its role, an SQS trigger and a rule target with `aws_lambda_permission`: 9 added over the older example, nothing changed or destroyed, no drift. An order sent to the bus and a message sent to the queue were both logged by the function |
+| `default_tags` (2026-12-02) | Over the stack without tags: 0 added, 38 changed (tags only), 0 destroyed, then no drift. Every service took the tags. The instance's root volume is tagged only when it's created, as on AWS |
+| Finding resources by tag | The emulator answers the Resource Groups Tagging API, but `GetResources` leaves out RDS instances, ElastiCache replication groups and IAM roles, which have the tags: the console reads those from their own services. Subnet groups, policies, permissions, rule targets and schedules don't come back |
+| `target = "aws"` | `terraform validate` passes. Not applied: no AWS account was used |
 | `aws_elasticache_replication_group` | Needs `lifecycle { ignore_changes = [port] }`: without it, **every apply replaces the cache and its data is lost**. See [elasticache.md](elasticache.md) |
 | **Provider 6.x** | **`aws_s3_bucket` hangs at "Still creating…"**: v6 reads bucket tags through the S3 Control API at `000000000000.s3-control.us-east-1.amazonaws.com`. Even with an `s3control` endpoint, v6 puts the account ID in the host (`000000000000.127.0.0.1`), which can't resolve. The emulator docs list S3 Control as unreachable for this reason. Use 5.x, or keep S3 buckets out of v6 configurations |
 
