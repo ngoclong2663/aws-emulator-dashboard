@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Proposed (2026-12-03), for review. Nothing built |
+| **Status** | M1 built (2026-12-03). M2 and M3 next |
 | **Goal** | A solution architect picks AWS services and their options in the console, sees the architecture as a diagram and what it would cost a month on AWS, then downloads Terraform that applies the same design to the emulator or to real AWS |
 | **Depends on** | Resources by tag (Epic 16: diagram layout, `.drawio` export, cost rules, Price List client), the Terraform example and `make tf-apply` (Epics 15 and 16) |
 | **Background** | [tagging.md](../../docs/aws-emulator/tagging.md), [terraform.md](../../docs/aws-emulator/terraform.md), [local-deployment.md](../../docs/local-deployment.md) |
@@ -31,7 +31,7 @@ Design (pick services, options, links)
 ## What already exists and is reused
 | Need | From epic 16 | Change |
 |---|---|---|
-| Diagram layout, preview, `.drawio` | `features/tags/diagram/layout.ts`, `drawio.ts`, `TagDiagramView` work from nodes and links | Move to a shared place (`features/diagram/`); the design turns into the same nodes and links |
+| Diagram layout, preview, `.drawio` | `features/tags/diagram/layout.ts`, `drawio.ts`, `TagDiagramView` work from nodes and links | Kept where it is: `layoutNodes(input, { title, subtitle, links })` takes any nodes and links, and a `uses` line kind (IAM access) for designs. The design turns into the same nodes and links |
 | Cost rules | `server/tags/cost-rules.ts` `planOf`, `keysOf`, `estimate` and `domain/cost.rs` take a `TCostFact` per resource | Move to a shared place (`server/cost/`, a `cost` module in Rust); the design gives the facts directly |
 | Prices | `price-list.ts`, `adapters/price_list.rs`: credentials, a day's cache, the three problems | None |
 | Terraform per service | `infra/terraform-example/main.tf` (49 resources, applied cleanly to the emulator, `validate`s for AWS) | Cut into one block per service, with the design's names and options |
@@ -71,7 +71,7 @@ Design (pick services, options, links)
 }
 ```
 - `name`: lowercase letters, digits and `-`, 3 to 32 characters. It becomes the `Project` tag, the Terraform folder and every resource name's prefix.
-- The VPC (2 public and 2 private subnets in 2 zones, an internet gateway, route tables) is always there and not a component. Security groups, IAM roles and policies, subnet groups, listeners, target groups, event source mappings and rule targets are **made from the connections**, never picked.
+- The VPC (2 public and 2 private subnets in 2 zones, an internet gateway, route tables) is made when a component needs it (an instance, load balancer, database, cache, or a function placed in the VPC), and is never a component. Security groups, IAM roles and policies, subnet groups, listeners, target groups, event source mappings and rule targets are **made from the connections**, never picked.
 - Kept in the browser (Zustand `persist`, no secret in it), with **Download** and **Open** of the `.json`. Several designs, listed by name.
 
 ### Components (M1 list: what tf-demo already proves)
@@ -176,8 +176,16 @@ shop/
 | M3: Terraform | AD-5, AD-6 | For tf-demo and the 3 templates' designs: `terraform validate` passes with `target = "emulator"` and `"aws"`; each applies with no error on a separate emulator (9397), then plans with no change; Resources by tag on its `Project` lists every expected resource, and its cost equals the design's |
 | M4: Templates | AD-7 | Each template opens, prices and applies as in M3; an applied tf-demo opened as a design gives back the same Terraform resources |
 
+## Built (M1)
+- **Page** `/designer` (Architecture designer, its own service in the navigation): the designs saved in this browser (name, region, components, problems, last changed), **Create design** (name, region), **Open file** (a design's `.json`, checked against the schema: "Not a design file: name: …"), **Start from the example**, Download and Delete per design.
+- **A design** `/designer/view?name=shop` with **Design** and **Diagram** tabs (`&view=diagram`), Download .json and Delete. The Design tab: the name (saved when the field is left; the URL follows) and region, then one container per component with its options (React Hook Form + Zod, saved on every valid change, no Save button), **Connects to** (a checkbox per component it may connect to, saying what each connection makes) and **Reached from**. **Add component** lists the 11 kinds. Problems show on their component; errors are counted at the top.
+- **Model** (`features/designer/model/`): the design schema (`design.ts`: kinds, options, the connections table, names), `checks.ts` (unknown or refused connections, duplicate names, a load balancer without a target, a reference to a removed component, a function in the VPC that uses outside services: a warning, since AWS would need a NAT gateway or VPC endpoint), `to-diagram.ts` (design → epic 16's nodes and links, with what the Terraform will make around the components: VPC, subnets, internet gateway, route table, security groups, volumes, listeners, target groups, event source mappings, rules, roles). Removing a component removes its connections and clears parameters that referred to it.
+- **Storage:** Zustand `persist` in `localStorage` (`emulator-console-designs`), read after the first render so the server's HTML matches; stored designs that no longer parse are dropped. No secret is ever in a design.
+- **Diagram:** epic 16's layout, preview and `.drawio` export, unchanged for Resources by tag (its browser test: 34 of 34). The example (tf-demo as the design `shop`) draws **17 tiles and 8 lines, as the applied tf-demo does**, with the same line labels (`HTTP :80`, `TCP 5432`, `TCP 6379`, `triggers`) and boxes; IAM access is drawn as `sends`, `reads`, `reads and writes`. `shop.drawio` passes the `aws-architecture-diagram` skill's validator.
+- **Tests:** browser test 69 of 69 (the example, every option type, invalid and taken names, connections, the load balancer and VPC checks, removing a component, rename, region, reload, download, delete and reopen, a refused file, create, a missing design, 390 px without sideways scroll). Design checks: only the warnings every page has (the 768 px service bar, Open Sans). No API change, so no parity step.
+
 ## Build plan
-1. **Refactor first, no behaviour change:** move the diagram layout and `.drawio` export to `features/diagram/`, the cost rules to `server/cost/` and a Rust `cost` module. Epic 16's parity steps and browser tests must still pass unchanged.
+1. **Refactor first, no behaviour change:** move the cost rules to `server/cost/` and a Rust `cost` module (before M2). Epic 16's parity steps and browser tests must still pass unchanged. The diagram didn't need moving (see M1).
 2. **M1:** the design schema (Zod) and its checks, the store, `/designer` with the Design and Diagram tabs, design → nodes and links. Browser test, design checks.
 3. **M2:** `POST /api/v1/cost/estimate` in Next.js, then Rust, then parity steps (with the price stand-in, as epic 16); the Cost tab.
 4. **M3:** one Terraform block per component and connection, cut from tf-demo; the zip; the Makefile's `TARGET=aws` check. Every sample design applied on a separate emulator (9397), restarted after the Lambda ones. Never on your emulator unless you ask.

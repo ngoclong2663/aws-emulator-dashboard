@@ -24,7 +24,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 14 | [Lambda](epic14_lambda/epic14_lambda.md) | M1–M2 built | Functions with their triggers and whether each may call them; deploy a Node.js or Python function from a zip, call it, read its log |
 | 15 | [Local deployment](epic15_local_deployment/epic15_local_deployment.md) | M1–M2 built | Deploy a backend in Docker as on AWS: settings and secrets from the emulator, data in real PostgreSQL and Redis |
 | 16 | [Resources by tag](epic16_resources_by_tag/epic16_resources_by_tag.md) | M1–M4 built | One Terraform for the emulator or real AWS, tagged; pick a tag in the console to see every resource it made, with a diagram and its AWS cost |
-| 17 | [Architecture designer](epic17_architecture_designer/epic17_architecture_designer.md) | Proposed | Pick services and link them; see the diagram and the AWS cost as you go, then download Terraform for the emulator or real AWS |
+| 17 | [Architecture designer](epic17_architecture_designer/epic17_architecture_designer.md) | M1 built | Pick services and link them; see the diagram and the AWS cost as you go, then download Terraform for the emulator or real AWS |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
