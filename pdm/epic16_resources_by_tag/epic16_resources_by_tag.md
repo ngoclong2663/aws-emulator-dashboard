@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-02). M1 and M2 to build, M3 and M4 after |
+| **Status** | M1 and M2 built (2026-12-02). M3 and M4 to build |
 | **Goal** | A developer applies one Terraform stack to the emulator or to real AWS. In the console, they pick a tag such as `Project = tf-demo` and see every resource the stack made, with a diagram and what it would cost on AWS |
 | **Depends on** | The Terraform example (Epic 15), the service pages it links to (Epics 1–14) |
-| **Background** | [terraform.md](../../docs/aws-emulator/terraform.md), [local-deployment.md](../../docs/local-deployment.md) |
+| **Background** | [tagging.md](../../docs/aws-emulator/tagging.md), [terraform.md](../../docs/aws-emulator/terraform.md), [local-deployment.md](../../docs/local-deployment.md) |
 
 ## Recommendation
 **Build M1 and M2, then M3 and M4.** This is an experiment and is kept simple: no generator or service picker.
@@ -62,7 +62,7 @@ local_deploy defaults to (target == emulator): on AWS, SSM points at RDS and Ela
 
 - Both read every page of `GetResources`, then add RDS instances, ElastiCache replication groups and IAM roles from their own APIs.
 - `vpcId` is read for subnets, security groups, route tables, internet gateways and instances, so the table can say which network each belongs to and link to it.
-- Errors: `TAG_KEY_REQUIRED` (400) when `key` is missing. An unknown tag answers an empty list.
+- Errors: `VALIDATION_FAILED` (400) when `key` is missing or longer than 128 characters, or `value` longer than 256, like every other query. An unknown tag answers an empty list.
 - Links are made by the UI from `service`, `type` and `id`.
 
 ### M3: the diagram
@@ -95,7 +95,12 @@ An **estimate** of what the tagged resources would cost a month on AWS, on deman
 - **RT-4 (M3):** See those resources as a diagram, and download it for draw.io.
 - **RT-5 (M4):** See what those resources would cost a month on AWS, per resource and in total.
 
-## Milestones
+## Built (M1 and M2)
+- **Terraform:** `target` (`emulator` or `aws`), `project` and `region` variables; `default_tags` with `Project` and `Environment`; `local_deploy` follows the target; the bucket gets the account ID on AWS. `make tf-plan|tf-apply|tf-destroy TARGET=aws` runs Terraform with your `~/.aws` (read-only) and `AWS_*` variables, in workspace `aws`, and asks before changing anything; the emulator's runs pin workspace `default`.
+- **Tested on a separate emulator:** today's stack, then the new one: 0 added, 38 changed (tags only), 0 destroyed, then no drift. `terraform validate` passes with `target = "aws"`; `make tf-plan TARGET=aws` without credentials stops at "No valid credential sources", never reaching the emulator. `target = "nope"` is refused.
+- **Page** `/resources` (Resources by tag, its own service in the navigation): tag key and value pickers in the URL, a text and a service filter, a table with name, service, type, ID, VPC and other tags, links to 20 kinds of console pages.
+- **APIs:** `GET /api/v1/tags` and `GET /api/v1/tags/resources` in Next.js and Rust (crate `tags`). For tf-demo: 36 resources (32 from the tagging API, RDS, ElastiCache and 3 IAM roles from their own services), byte-identical in both APIs. 21 parity steps (full suite: 1684 steps, 0 mismatches); the browser test passed 56 of 56, the design checks found only the warnings every page has.
+
 | Milestone | Stories | Done when |
 |---|---|---|
 | M1: Two targets | RT-1, RT-2 | On a separate emulator: today's stack, then the new one, changes tags only (no resource replaced); a fresh apply tags all 49. `terraform validate` passes with `target = "aws"` |
