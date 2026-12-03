@@ -9,8 +9,10 @@ export const ANY_VALUE = "*";
 export const ANY_SERVICE = "*";
 const asOption = (value: string) => `=${value}`;
 
-/** The tag comes from the URL. Without one: Project when it exists, else the first key, any value. */
-export function useResourcesByTag(tagKey: string | null, tagValue: string | null) {
+export type TResourcesView = "table" | "diagram";
+
+/** The tag and the view come from the URL. Without a tag: Project when it exists, else the first key, any value. */
+export function useResourcesByTag(tagKey: string | null, tagValue: string | null, view: TResourcesView) {
   const router = useRouter();
   const tags = useTags();
   const keys = useMemo(() => tags.data?.tags ?? [], [tags.data]);
@@ -20,9 +22,10 @@ export function useResourcesByTag(tagKey: string | null, tagValue: string | null
   const [filter, setFilter] = useState("");
   const [service, setService] = useState(ANY_SERVICE);
 
-  const go = (k: string, v: string | null) => {
-    const params = new URLSearchParams({ key: k });
-    if (v !== null) params.set("value", v);
+  const go = (k: string, v: string | null, to: TResourcesView = view) => {
+    const params = new URLSearchParams(k ? { key: k } : {});
+    if (k && v !== null) params.set("value", v);
+    if (to === "diagram") params.set("view", "diagram");
     router.replace(`/resources?${params}`, { scroll: false });
   };
 
@@ -64,6 +67,8 @@ export function useResourcesByTag(tagKey: string | null, tagValue: string | null
     setFilter,
     all,
     rows,
+    view,
+    chooseView: (to: TResourcesView) => go(tagKey ?? "", tagKey ? tagValue : null, to),
     chooseKey: (k: string) => go(k, null),
     chooseValue: (v: string) => go(key, v === ANY_VALUE ? null : v.slice(1)),
   };

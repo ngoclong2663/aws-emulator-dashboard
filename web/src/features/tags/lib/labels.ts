@@ -52,7 +52,7 @@ const loadBalancerArn = (arn: string) => {
 };
 
 /** The resource's page in the console, or null when the console has none. */
-export function hrefOf(r: TTaggedResource): string | null {
+export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn" | "vpcId">): string | null {
   const { service, type, id, arn, vpcId } = r;
   switch (`${service}:${type}`) {
     case "s3:bucket":

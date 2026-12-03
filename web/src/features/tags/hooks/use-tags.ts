@@ -1,9 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { fetchTaggedResources, fetchTags } from "../api/tags-api";
+import { fetchTagDiagram, fetchTaggedResources, fetchTags } from "../api/tags-api";
 import { tagKeys } from "../query-keys";
 
 export const useTags = () => useQuery({ queryKey: tagKeys.list(), queryFn: fetchTags });
 
 export const useTaggedResources = (key: string, value: string | null) =>
   useQuery({ queryKey: tagKeys.resources(key, value), queryFn: () => fetchTaggedResources(key, value), enabled: Boolean(key) });
+
+/** Only while the diagram is shown: it reads more of every service than the list. */
+export const useTagDiagram = (key: string, value: string | null, enabled: boolean) =>
+  useQuery({ queryKey: tagKeys.diagram(key, value), queryFn: () => fetchTagDiagram(key, value), enabled: enabled && Boolean(key) });

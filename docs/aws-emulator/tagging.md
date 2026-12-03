@@ -25,6 +25,19 @@ Of tf-demo's 49 Terraform resources, the tagging API returns 32; with RDS, Elast
 ## In the console
 **Resources by tag** (`/resources?key=Project&value=tf-demo`): pick a tag key and a value (or all values), and see every resource with it, with its service, type, ID, VPC and other tags, and a link to its page. Both APIs (`GET /api/v1/tags`, `GET /api/v1/tags/resources?key=&value=`) read the tagging API, then add RDS instances and clusters, ElastiCache replication groups, standalone clusters and serverless caches, and IAM roles. Keys that start with `aws:` are set by AWS and left out of the picker.
 
+### The diagram
+The **Diagram** tab (`&view=diagram`) draws the same resources with their links, which both APIs read from each service (`GET /api/v1/tags/diagram?key=&value=`):
+
+| Line | Read from |
+|---|---|
+| Load balancer → its targets, labelled with the listener (`HTTP :80`) | `DescribeListeners`, `DescribeRules` (forward actions), `DescribeTargetHealth` |
+| Event bus → rule → its targets | The rule's ARN (`rule/<bus>/<name>`), `ListTargetsByRule` |
+| Queue → function (`triggers`) | `ListEventSourceMappings` |
+| One resource → another (`TCP 5432`) | A security group rule that lets the first one's group in to the second one's (`DescribeSecurityGroups`), with each resource's groups from `DescribeInstances`, `DescribeLoadBalancers`, `DescribeDBInstances`, `DescribeCacheClusters`, `ListFunctions` |
+| Public or private subnet | The subnet's route table (or its VPC's main table) has a route to an `igw-` |
+
+Measured on tf-demo: every one of these answers in the emulator, and the diagram shows all 8 of tf-demo's links. **Download .drawio** saves the same picture for draw.io (diagrams.net) with AWS's architecture icons, made to the rules of the `aws-architecture-diagram` skill (AWS's `deploy-on-aws` plugin in the Claude plugin marketplace); its validator passes on the file.
+
 ## Tagging a whole Terraform stack
 ```hcl
 provider "aws" {
