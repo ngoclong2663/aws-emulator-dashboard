@@ -1,0 +1,73 @@
+"use client";
+
+import { DownloadIcon } from "lucide-react";
+
+import { PageContent } from "@/components/app-shell/AppShell";
+import { ConfirmDeleteDialog } from "@/components/console/ConfirmDeleteDialog";
+import { ConsoleAlert } from "@/components/console/ConsoleAlert";
+import { ConsoleBreadcrumbs } from "@/components/console/ConsoleBreadcrumbs";
+import { ConsoleButton } from "@/components/console/ConsoleButton";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+import { useDesignScreen } from "../hooks/use-design-screen";
+import { DESIGNS_HREF, type TDesignView } from "../lib/links";
+import { DesignDiagramPanel } from "./DesignDiagramPanel";
+import { DesignPanel } from "./DesignPanel";
+
+type DesignScreenProps = { name: string; view: TDesignView };
+
+export function DesignScreen({ name, view }: DesignScreenProps) {
+  const s = useDesignScreen(name, view);
+  const d = s.design;
+  return (
+    <PageContent>
+      <ConsoleBreadcrumbs items={[{ label: "Architecture designer", href: DESIGNS_HREF }, { label: "Designs", href: DESIGNS_HREF }, { label: name || "Design" }]} />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="min-w-0 text-2xl leading-8 font-bold break-all">{name || "Design"}</h1>
+        {d ? (
+          <div className="flex flex-wrap gap-2">
+            <ConsoleButton onClick={s.download}>
+              <DownloadIcon className="size-4" aria-hidden />
+              Download .json
+            </ConsoleButton>
+            <ConsoleButton onClick={() => s.setDeleting(true)}>Delete</ConsoleButton>
+          </div>
+        ) : null}
+      </div>
+      {!s.loaded ? (
+        <Skeleton className="h-64 w-full rounded-container" />
+      ) : !d ? (
+        <ConsoleAlert type="error" title="This design doesn't exist" action={<ConsoleButton onClick={s.backToList}>Go to designs</ConsoleButton>}>
+          Designs are saved in this browser: it may have been deleted or renamed, or saved in another browser.
+        </ConsoleAlert>
+      ) : (
+        <Tabs value={view} onValueChange={(v) => s.chooseView(v as TDesignView)} className="gap-4">
+          <TabsList variant="line">
+            <TabsTrigger value="design" className="px-3">
+              Design
+            </TabsTrigger>
+            <TabsTrigger value="diagram" className="px-3">
+              Diagram
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="design">
+            <DesignPanel design={d} onRenamed={s.renamed} />
+          </TabsContent>
+          <TabsContent value="diagram">
+            <DesignDiagramPanel design={d} />
+          </TabsContent>
+        </Tabs>
+      )}
+      <ConfirmDeleteDialog
+        open={s.deleting}
+        title={`Delete design ${name}?`}
+        description="It is removed from this browser. Resources applied from its Terraform are not touched."
+        confirmText={name}
+        pending={false}
+        onConfirm={s.confirmDelete}
+        onOpenChange={s.setDeleting}
+      />
+    </PageContent>
+  );
+}

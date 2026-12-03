@@ -78,6 +78,8 @@ function tileCells(t: TTile, boxes: Map<string, TBox>): string[] {
   return [box, icon];
 }
 
+export const DRAWIO_TYPE = "application/vnd.jgraph.mxfile";
+
 export function toDrawio(layout: TLayout): string {
   const boxes = new Map(layout.boxes.map((b) => [b.id, b]));
   const cells: string[] = [

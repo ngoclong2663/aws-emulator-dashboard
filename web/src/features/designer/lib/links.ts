@@ -1,0 +1,14 @@
+export const DESIGN_VIEWS = ["design", "diagram"] as const;
+export type TDesignView = (typeof DESIGN_VIEWS)[number];
+
+export const DESIGNS_HREF = "/designer";
+
+/** "/designer/view?name=shop", with "&view=diagram" for any tab but the first. */
+export function designHref(name: string, view: TDesignView = "design"): string {
+  const params = new URLSearchParams({ name });
+  if (view !== "design") params.set("view", view);
+  return `/designer/view?${params}`;
+}
+
+/** "shop.json", "shop.drawio". */
+export const fileName = (design: string, ext: "json" | "drawio") => `${design}.${ext}`;

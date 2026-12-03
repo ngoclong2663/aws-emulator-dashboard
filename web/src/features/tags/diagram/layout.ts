@@ -11,7 +11,7 @@
  *   group (the line from load balancer to target), an event source mapping (queue to function).
  */
 import { hrefOf, serviceLabel, typeLabel } from "../lib/labels";
-import type { TDiagramLink, TDiagramNode, TTagDiagram } from "../types";
+import type { TDiagramLink, TDiagramLinkKind, TDiagramNode } from "../types";
 
 export type TCategory = "compute" | "database" | "networking" | "storage" | "integration" | "management" | "security" | "general";
 export type TIconKey = "server" | "balancer" | "database" | "cache" | "function" | "queue" | "bus" | "rule" | "bucket" | "table" | "parameter" | "secret" | "role" | "gateway" | "generic";
@@ -48,6 +48,12 @@ export type TLayout = {
   /** How many tagged resources the diagram is of. */
   count: number;
 };
+
+/** A link to draw. `uses` (a design only): one resource calls another through IAM, drawn like a security group rule. */
+export type TLayoutLink = Omit<TDiagramLink, "kind"> & { kind: TDiagramLinkKind | "uses" };
+export type TLayoutInput = { nodes: TDiagramNode[]; links: TLayoutLink[] };
+/** The title over the picture, and whether tiles link to the resources' pages. */
+export type TLayoutOptions = { title: string; subtitle: (count: number, region: string) => string; links: boolean };
 
 /** A tile: the category box, with the icon at (36, 30) and its label under it. */
 export const TILE = 120;
@@ -104,7 +110,7 @@ const lookOf = (n: TDiagramNode) => LOOKS[kindOf(n)] ?? GENERIC;
 const plural = (count: number, word: string) => `${count} ${word.toLowerCase()}${count === 1 ? "" : "s"}`;
 
 /** Lines from the API's links: listener and target become one line from load balancer to target. */
-function linesOf(links: TDiagramLink[], drawn: Set<string>) {
+function linesOf(links: TLayoutLink[], drawn: Set<string>) {
   const out: { from: string; to: string; label: string }[] = [];
   const seen = new Set<string>();
   const add = (from: string, to: string, label: string) => {
@@ -120,8 +126,8 @@ function linesOf(links: TDiagramLink[], drawn: Set<string>) {
     if (l.kind === "rule") add(l.from, l.to, "");
     if (l.kind === "target") add(l.from, l.to, "");
   }
-  // A security group rule draws a line only where nothing else does.
-  for (const l of links.filter((l) => l.kind === "network")) add(l.from, l.to, l.label);
+  // A security group rule (or a design's IAM use) draws a line only where nothing else does.
+  for (const l of links.filter((l) => l.kind === "network" || l.kind === "uses")) add(l.from, l.to, l.label);
   return out;
 }
 
@@ -212,7 +218,16 @@ function routeAll(ends: { id: string; from: string; to: string; label: string }[
 
 type TPlan = { id: string; arns: string[]; title: string; sub: string; look: TLook; href: string | null };
 
-export function layoutDiagram(diagram: TTagDiagram, key: string, value: string | null): TLayout {
+/** A tag's resources, as the emulator holds them. */
+export function layoutDiagram(diagram: TLayoutInput, key: string, value: string | null): TLayout {
+  return layoutNodes(diagram, {
+    title: value === null ? `Resources tagged ${key}` : `Resources tagged ${key} = ${value}`,
+    subtitle: (count, region) => `${plural(count, "resource")} in ${region}, as AWS Emulator holds them`,
+    links: true,
+  });
+}
+
+export function layoutNodes(diagram: TLayoutInput, options: TLayoutOptions): TLayout {
   const { nodes, links } = diagram;
   const tilesOf = nodes.filter((n) => !NOT_TILES.has(kindOf(n)));
   const drawnArns = new Set(tilesOf.map((n) => n.arn));
@@ -241,7 +256,7 @@ export function layoutDiagram(diagram: TTagDiagram, key: string, value: string |
       plans.push({ id: `group-${kindOf(n).replace(/[^a-z0-9]+/giu, "-")}`, arns: group.map((g) => g.arn), title: plural(group.length, typeLabel(n.type)), sub: serviceLabel(n), look: lookOf(n), href: null, node: n });
       continue;
     }
-    plans.push({ id: `r${plans.length}`, arns: [n.arn], title: n.name, sub: typeLabel(n.type), look: lookOf(n), href: hrefOf(n), node: n });
+    plans.push({ id: `r${plans.length}`, arns: [n.arn], title: n.name, sub: typeLabel(n.type), look: lookOf(n), href: options.links ? hrefOf(n) : null, node: n });
   }
   const planOfArn = new Map(plans.flatMap((p) => p.arns.map((a) => [a, p.id] as const)));
   const lineEnds = rawLines.map((l) => ({ from: planOfArn.get(l.from) ?? "", to: planOfArn.get(l.to) ?? "", label: l.label }));
@@ -365,8 +380,8 @@ export function layoutDiagram(diagram: TTagDiagram, key: string, value: string |
 
   const width = cloud.x + cloud.w + LEFT;
   return {
-    title: value === null ? `Resources tagged ${key}` : `Resources tagged ${key} = ${value}`,
-    subtitle: `${plural(nodes.length, "resource")} in ${regionName}, as AWS Emulator holds them`,
+    title: options.title,
+    subtitle: options.subtitle(nodes.length, regionName),
     width,
     height: cloud.y + cloud.h + 40,
     boxes,

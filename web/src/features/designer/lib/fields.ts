@@ -1,0 +1,140 @@
+import {
+  CACHE_NODE_TYPES,
+  DB_CLASSES,
+  INSTANCE_TYPES,
+  MEMORY_SIZES,
+  RUNTIMES,
+  type TComponent,
+  type TComponentKind,
+  VOLUME_TYPES,
+} from "../model/design";
+
+type TOptionValues = Record<string, unknown>;
+type TBase = { key: string; label: string; hint?: string; when?: (o: TOptionValues) => boolean };
+
+/** One field of a component's form. `ref` picks another component of the design. */
+export type TFieldSpec =
+  | (TBase & { type: "select"; options: { value: string; label: string }[]; numeric?: boolean })
+  | (TBase & { type: "number"; unit?: string })
+  | (TBase & { type: "text"; placeholder?: string; optional?: boolean })
+  | (TBase & { type: "check" })
+  | (TBase & { type: "ref" });
+
+const list = (values: readonly (string | number)[]) => values.map((v) => ({ value: String(v), label: String(v) }));
+
+export const FIELDS: Record<TComponentKind, TFieldSpec[]> = {
+  instance: [
+    { key: "instanceType", label: "Instance type", type: "select", options: list(INSTANCE_TYPES) },
+    { key: "volumeGb", label: "Volume size", type: "number", unit: "GB" },
+    { key: "volumeType", label: "Volume type", type: "select", options: list(VOLUME_TYPES) },
+    { key: "public", label: "Public subnet, with a public IPv4 address", type: "check" },
+  ],
+  balancer: [
+    {
+      key: "scheme",
+      label: "Scheme",
+      type: "select",
+      options: [
+        { value: "internet-facing", label: "Internet-facing" },
+        { value: "internal", label: "Internal" },
+      ],
+    },
+    { key: "port", label: "Listener port (HTTP)", type: "number" },
+    { key: "targetPort", label: "Target port", type: "number", hint: "The port instances listen on" },
+  ],
+  database: [
+    {
+      key: "engine",
+      label: "Engine",
+      type: "select",
+      options: [
+        { value: "postgres", label: "PostgreSQL" },
+        { value: "mysql", label: "MySQL" },
+      ],
+    },
+    { key: "instanceClass", label: "Instance class", type: "select", options: list(DB_CLASSES) },
+    { key: "storageGb", label: "Storage", type: "number", unit: "GB" },
+    { key: "multiAz", label: "Multi-AZ: a standby in the second zone", type: "check" },
+  ],
+  cache: [
+    {
+      key: "engine",
+      label: "Engine",
+      type: "select",
+      options: [
+        { value: "valkey", label: "Valkey" },
+        { value: "redis", label: "Redis OSS" },
+      ],
+    },
+    { key: "nodeType", label: "Node type", type: "select", options: list(CACHE_NODE_TYPES) },
+    { key: "nodes", label: "Nodes", type: "select", numeric: true, options: list([1, 2, 3]), hint: "2 or 3: a replica takes over if the primary fails" },
+  ],
+  bucket: [{ key: "versioning", label: "Versioning: keep every version of each object", type: "check" }],
+  table: [
+    { key: "partitionKey", label: "Partition key", type: "text", placeholder: "id" },
+    { key: "sortKey", label: "Sort key", type: "text", optional: true, placeholder: "createdAt" },
+    {
+      key: "billing",
+      label: "Capacity",
+      type: "select",
+      options: [
+        { value: "on-demand", label: "On-demand" },
+        { value: "provisioned", label: "Provisioned" },
+      ],
+    },
+    { key: "read", label: "Read capacity units", type: "number", when: (o) => o.billing === "provisioned" },
+    { key: "write", label: "Write capacity units", type: "number", when: (o) => o.billing === "provisioned" },
+  ],
+  queue: [
+    { key: "fifo", label: "FIFO: in order, each message once", type: "check" },
+    { key: "deadLetter", label: "Dead-letter queue for messages that keep failing", type: "check" },
+  ],
+  function: [
+    {
+      key: "runtime",
+      label: "Runtime",
+      type: "select",
+      options: RUNTIMES.map((r) => ({ value: r, label: r.startsWith("nodejs") ? "Node.js 22" : "Python 3.13" })),
+    },
+    { key: "memoryMb", label: "Memory", type: "select", numeric: true, options: MEMORY_SIZES.map((m) => ({ value: String(m), label: `${m} MB` })) },
+    { key: "inVpc", label: "In the VPC (private subnets)", type: "check", hint: "Needed only to reach a database or cache" },
+  ],
+  bus: [{ key: "source", label: "Event source", type: "text", placeholder: "shop", hint: "Its rules match events with this source" }],
+  parameter: [
+    { key: "path", label: "Path", type: "text", placeholder: "/shop/db/host" },
+    { key: "refersTo", label: "Value", type: "ref" },
+    { key: "value", label: "Text", type: "text", optional: true, when: (o) => o.refersTo === null },
+  ],
+  secret: [],
+};
+
+/** What a parameter's value can be: the address of these. */
+export const HAS_ADDRESS: Partial<Record<TComponentKind, string>> = {
+  balancer: "DNS name",
+  database: "host",
+  cache: "URL",
+  queue: "URL",
+  bucket: "name",
+  table: "name",
+  bus: "name",
+  secret: "ARN",
+  function: "name",
+};
+
+/** Where the component sits: "Public subnet", "Private subnets, 2 zones", "Outside the VPC". */
+export function placementOf(c: TComponent): string {
+  switch (c.kind) {
+    case "instance":
+      return c.options.public ? "Public subnet" : "Private subnet";
+    case "balancer":
+      return c.options.scheme === "internal" ? "Private subnets, 2 zones" : "Public subnets, 2 zones";
+    case "database":
+      return c.options.multiAz ? "Private subnets, 2 zones: primary and standby" : "Private subnets, 2 zones";
+    case "cache":
+      return "Private subnets, 2 zones";
+    case "function":
+      return c.options.inVpc ? "Private subnets" : "Outside the VPC";
+    default:
+      return "Outside the VPC";
+  }
+}

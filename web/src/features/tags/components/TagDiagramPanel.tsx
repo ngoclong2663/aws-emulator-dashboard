@@ -5,23 +5,15 @@ import { DownloadIcon } from "lucide-react";
 
 import { ConsoleButton } from "@/components/console/ConsoleButton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { downloadText } from "@/lib/download";
 
-import { toDrawio } from "../diagram/drawio";
+import { DRAWIO_TYPE, toDrawio } from "../diagram/drawio";
 import { layoutDiagram } from "../diagram/layout";
 import { useTagDiagram } from "../hooks/use-tags";
 import { TagDiagramView } from "./TagDiagramView";
 
 /** "Project-tf-demo.drawio": letters, digits, dots and dashes only. */
 export const drawioName = (key: string, value: string | null) => `${[key, value].filter((p) => p !== null && p !== "").join("-").replace(/[^\w.-]+/gu, "-") || "tag"}.drawio`;
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/vnd.jgraph.mxfile" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 type TagDiagramPanelProps = { tagKey: string; tagValue: string | null };
 
@@ -38,7 +30,7 @@ export function TagDiagramPanel({ tagKey, tagValue }: TagDiagramPanelProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <ConsoleButton onClick={() => download(drawioName(tagKey, tagValue), toDrawio(layout))}>
+        <ConsoleButton onClick={() => downloadText(drawioName(tagKey, tagValue), toDrawio(layout), DRAWIO_TYPE)}>
           <DownloadIcon className="size-4" aria-hidden />
           Download .drawio
         </ConsoleButton>

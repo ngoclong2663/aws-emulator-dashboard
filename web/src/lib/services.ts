@@ -2,6 +2,7 @@ import {
   BlocksIcon,
   CylinderIcon,
   DatabaseIcon,
+  DraftingCompassIcon,
   KeyRoundIcon,
   type LucideIcon,
   MemoryStickIcon,
@@ -15,7 +16,7 @@ import {
   WaypointsIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam", "resources"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam", "resources", "designer"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Security and identity" | "Management";
@@ -246,6 +247,17 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/resources",
     sections: [{ links: [{ label: "Resources by tag", href: "/resources" }] }],
     keywords: "tag tags project environment terraform stack default_tags resource groups tag editor",
+  },
+  designer: {
+    id: "designer",
+    name: "Architecture designer",
+    title: "Architecture designer",
+    description: "Pick services, see the diagram, get Terraform",
+    category: "Management",
+    icon: DraftingCompassIcon,
+    href: "/designer",
+    sections: [{ links: [{ label: "Designs", href: "/designer" }] }],
+    keywords: "design architecture diagram drawio solution architect terraform cost plan",
   },
 };
 
