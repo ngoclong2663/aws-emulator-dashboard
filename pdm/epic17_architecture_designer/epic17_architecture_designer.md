@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 and M2 built (2026-12-03). M3 next |
+| **Status** | M1 to M3 built (2026-12-03). M4: decide after using it |
 | **Goal** | A solution architect picks AWS services and their options in the console, sees the architecture as a diagram and what it would cost a month on AWS, then downloads Terraform that applies the same design to the emulator or to real AWS |
 | **Depends on** | Resources by tag (Epic 16: diagram layout, `.drawio` export, cost rules, Price List client), the Terraform example and `make tf-apply` (Epics 15 and 16) |
 | **Background** | [tagging.md](../../docs/aws-emulator/tagging.md), [terraform.md](../../docs/aws-emulator/terraform.md), [local-deployment.md](../../docs/local-deployment.md) |
@@ -133,16 +133,17 @@ The browser turns each component into the fact epic 16 reads from the emulator (
 ### M3: Terraform
 Made in the browser from the design (pure TypeScript, like the `.drawio` file, so there is one implementation, not two), shown on the **Terraform** tab with **Download .zip**:
 ```
-shop/
-  main.tf          providers, variables, VPC, then one block per component and per connection
+shop-terraform.zip
+  main.tf          providers, variables, VPC, then one section per component with what its connections make
   outputs.tf       the balancer's DNS name, the database's address, the queue's URL…
-  lambda/<name>/   a placeholder handler per function (index.mjs or main.py), zipped by archive_file
   design.json      the design it was made from
-  README.md        how to apply it, what it costs (M2's total and date), what it leaves out
+  README.md        how to apply and remove it, and what to do after (secret values, function code)
+  .gitignore       .terraform/, the state, .build/
 ```
+Each function's placeholder handler (`index.mjs` or `main.py`) is written inline in `main.tf`, in its `archive_file` (as tf-demo does), so the folder has no other files.
 - **The same skeleton as tf-demo:** `variable "target"` (`emulator` or `aws`), `project` (the design's name), `region`, `emulator_port`; on the emulator its endpoints, CA and credentials file and path-style S3; `default_tags { Project = <name>, Environment = var.target }`; the bucket gets the account ID on AWS; the RDS password is managed by RDS; provider `hashicorp/aws ~> 5.0`.
 - **Apply:** unzip into `infra/design-<name>/` (git-ignored, so a design's state and keys never get committed), then `make tf-apply TF_DIR=design-<name>`; on AWS `make tf-apply TF_DIR=design-<name> TARGET=aws`, which asks first, as today.
-- **Makefile:** `tf-aws-check` allows any `TF_DIR` whose `main.tf` declares `variable "target"`, and names what is billed from the plan instead of tf-demo's fixed list.
+- **Makefile:** `tf-aws-check` allows `TF_DIR=terraform-example` and `TF_DIR=design-*` (still not `terraform-my-app`), with a general line on what is billed; Terraform's own plan lists what it will make.
 - The console **never runs Terraform**: it writes files. Applying is the user's step.
 
 ### M4 (maybe): templates and "start from a tag"
@@ -191,6 +192,14 @@ shop/
 - **Checked:** the example (tf-demo as a design) costs **$70.91**, each line equal to epic 16's on the applied tf-demo. Both APIs answer byte for byte the same on 17 bodies (valid, free only, a whole number written 5.0, and each kind of refusal), with prices and without credentials.
 - **Tests:** 24 more parity steps: full suite 1725 steps, 0 mismatches (a first run had the 2 known timing mismatches in older EC2 and Lambda steps). 2 more Rust tests (regions, bodies). Browser test 41 of 41 (the total and every line, per-use prices, the free list, a change of option, a price missing from the list, Multi-AZ, an empty design, 390 px); M1's 69 of 69 and epic 16's cost test 33 of 33 still pass. The local price stand-in has only EC2's sample (`t3.micro`): other instance types show "no price" there, and are priced by AWS's real list.
 
+## Built (M3)
+- **Generator** (`features/designer/terraform/`): `generate.ts` turns a design into the folder's files, `hcl.ts` writes HCL laid out as `terraform fmt` does (aligned `=`, heredocs, escaped `${`), `zip.ts` writes a store-only zip by hand (CRC-32, UTF-8 names, about 100 lines, no library). Everything runs in the browser; the console never runs Terraform.
+- **What a design makes:** tf-demo's skeleton (`target`, `project` = the design's name, `region`, `emulator_port`; the emulator's endpoints and credentials only when `target = "emulator"`; `default_tags`; provider `~> 5.0`, `archive` only with functions). The VPC (10.0.0.0/16, 2 public and 2 private subnets in 2 zones, internet gateway, route table) only when a component needs it. Per component: a security group per instance, balancer, database, cache and in-VPC function, open only to what connects to it; the AMI from the public SSM parameter (arm64 for t4g and m7g); IAM roles with one inline policy per compute component (`aws_iam_policy_document`: send to a queue, read and write a table or bucket, put events, read a parameter or secret; receive from the queue that triggers it), an instance profile when an instance uses services; Lambda target groups with their permission; listener path rules `/<function>` and `/<function>/*` beside the instances' target group; RDS with its password managed by RDS; caches with `ignore_changes = [port]`; dead-letter queues with a redrive policy (5 receives); FIFO targets with a message group; one queue policy per queue that a bus's rules send to; parameters that hold another component's address (load balancer DNS name, database host, `redis://…:6379`, queue URL, names, secret ARN).
+- **New checks** (errors, so no Terraform until fixed): a load balancer name over 32 characters, a cache name over 40, `--` in a database or cache name, security groups named `sg-…`, S3's reserved bucket prefixes and suffixes, a dead-letter queue name that another queue has, a function outside the VPC that connects to a database or cache, a sort key equal to the partition key, a parameter without a value, under `/aws` or `/ssm`, with another one's path, or holding a component that has no address.
+- **Page:** a **Terraform** tab (`&view=terraform`): **Download .zip** (`<name>-terraform.zip`), the steps with copy buttons (unzip into `infra/design-<name>`, `make tf-apply TF_DIR=design-<name>`, the same with `TARGET=aws AWS_PROFILE=…`, `make tf-destroy`), a link to Resources by tag on `Project=<name>`, and each file's text with a copy button. While the design has errors they are listed with **Edit design**, and nothing can be downloaded. `infra/design-*/` is git-ignored.
+- **Checked** on a separate emulator (9397), with tf-demo as a design (`shop`) and 2 more designs that use every option between them (`lab`: an internal and an internet-facing balancer with Lambda targets and path rules, a t4g instance, MySQL Multi-AZ, Redis, a versioned bucket, a provisioned table with a sort key, a FIFO queue with a dead-letter queue triggering an in-VPC function, a secret, a text parameter with `"` and `${`; `mini`: no VPC). `terraform fmt -check` and `validate` pass; `make tf-apply TF_DIR=design-…` made 41, 72 and 17 resources with no error, then planned **no changes**, destroyed everything, and applied again. Resources by tag on each `Project` costs **the same as the design** on both APIs ($70.91, $84.50, $0.40); the only differences are names the emulator gives (volume IDs, the secret's suffix). Not applied to AWS: no AWS account was used.
+- **Tests:** browser test 49 of 49 (the steps, the link, the 5 files, the download unzipped and equal to the applied files, a design error that blocks the download and its fix, an empty design, 768 and 390 px without sideways scroll); 22 check cases; M1's 69 of 69 and M2's 41 of 41 still pass. Design checks: only the warnings every page has. No API change, so no parity step.
+
 ## Build plan
 1. **Refactor first, no behaviour change:** move the cost rules to `server/cost/` and a Rust `cost` module (before M2). Epic 16's parity steps and browser tests must still pass unchanged. The diagram didn't need moving (see M1).
 2. **M1:** the design schema (Zod) and its checks, the store, `/designer` with the Design and Diagram tabs, design → nodes and links. Browser test, design checks.
@@ -199,6 +208,6 @@ shop/
 5. Docs: `docs/aws-emulator/designer.md` (or a section in terraform.md), this epic's "Built" sections, the README row.
 
 ## Open questions
-1. **The zip:** the browser needs to write a `.zip`. Add a small library (`fflate`, about 8 KB, no dependencies) or write a store-only zip by hand (about 80 lines)?
+1. **The zip:** the browser needs to write a `.zip`. Add a small library (`fflate`, about 8 KB, no dependencies) or write a store-only zip by hand (about 80 lines)? **Decided (M3):** by hand, store-only.
 2. **Where designs live:** only in the browser plus `.json` files (proposed), or saved by the API in a local folder so they survive clearing the browser?
-3. **Where the Terraform goes:** the user unzips it (proposed), or a `make design-unpack FILE=…` target that puts it in `infra/design-<name>/`?
+3. **Where the Terraform goes:** the user unzips it (proposed), or a `make design-unpack FILE=…` target that puts it in `infra/design-<name>/`? **Decided (M3):** the user unzips it; the tab gives the command.
