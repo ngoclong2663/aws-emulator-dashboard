@@ -3,13 +3,30 @@ use std::collections::HashMap;
 use super::TagsUseCases;
 use crate::{
     domain::{
-        TagCost,
-        cost::{estimate, keys_of, plan_of},
+        CostEstimate, CostProblem, TagCost,
+        cost::{EstimateRequestItem, Price, PriceKey, estimate, estimate_items, keys_of, plan_of},
     },
     error::TagsError,
 };
 
+type Prices = HashMap<String, Option<Price>>;
+
 impl TagsUseCases {
+    /// The prices of these keys from AWS's Price List API, or why there are none. Nothing is
+    /// asked when no key is needed.
+    async fn prices_for(&self, keys: &[PriceKey]) -> (Option<Prices>, Option<CostProblem>) {
+        if keys.is_empty() {
+            return (Some(HashMap::new()), None);
+        }
+        if let Some(problem) = self.prices.credentials_problem().await {
+            return (None, Some(problem));
+        }
+        match self.prices.prices(keys).await {
+            Ok(found) => (Some(found), None),
+            Err(problem) => (None, Some(problem)),
+        }
+    }
+
     /// What the tagged resources would cost a month on AWS: what they are from the emulator,
     /// prices from AWS's Price List API.
     #[tracing::instrument(skip(self))]
@@ -24,20 +41,7 @@ impl TagsUseCases {
             .iter()
             .map(|r| plan_of(&r.service, &r.kind, facts.get(&r.arn), &self.region))
             .collect();
-        let keys = keys_of(&plans);
-
-        let mut prices = Some(HashMap::new());
-        let mut problem = None;
-        if !keys.is_empty() {
-            problem = self.prices.credentials_problem().await;
-            prices = None;
-            if problem.is_none() {
-                match self.prices.prices(&keys).await {
-                    Ok(found) => prices = Some(found),
-                    Err(p) => problem = Some(p),
-                }
-            }
-        }
+        let (prices, problem) = self.prices_for(&keys_of(&plans)).await;
         Ok(estimate(
             resources,
             &plans,
@@ -45,5 +49,21 @@ impl TagsUseCases {
             &self.region,
             problem,
         ))
+    }
+
+    /// What resources that don't exist yet would cost a month on AWS: the caller says what they
+    /// are, AWS's Price List API what they cost.
+    #[tracing::instrument(skip(self, items))]
+    pub async fn estimate_cost(
+        &self,
+        region: &str,
+        items: Vec<EstimateRequestItem>,
+    ) -> CostEstimate {
+        let plans: Vec<_> = items
+            .iter()
+            .map(|i| plan_of(&i.service, &i.kind, i.fact.as_ref(), region))
+            .collect();
+        let (prices, problem) = self.prices_for(&keys_of(&plans)).await;
+        estimate_items(items, &plans, prices.as_ref(), region, problem)
     }
 }

@@ -7,7 +7,9 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use super::model::{CostItem, CostLine, CostProblem, CostRate, TagCost, TaggedResource};
+use super::model::{
+    CostEstimate, CostItem, CostLine, CostProblem, CostRate, EstimateItem, TagCost, TaggedResource,
+};
 
 /// AWS's calculator counts a month as 730 hours.
 pub const HOURS_PER_MONTH: i64 = 730;
@@ -856,80 +858,161 @@ pub fn keys_of(plans: &[Plan]) -> Vec<PriceKey> {
     keys
 }
 
-/// The estimate: each resource's charges with AWS's prices (`prices` None: none to be had; empty
-/// when nothing needed one, so nothing was asked of AWS).
-pub fn estimate(
-    resources: Vec<TaggedResource>,
-    plans: &[Plan],
-    prices: Option<&HashMap<String, Option<Price>>>,
-    region: &str,
-    problem: Option<CostProblem>,
-) -> TagCost {
-    let mut total = 0;
-    let mut unpriced = 0;
+type Prices = HashMap<String, Option<Price>>;
+
+/// One resource's charges with AWS's prices: its fields, its cents, and how many monthly lines
+/// have no price.
+struct Charges {
+    charge: String,
+    lines: Vec<CostLine>,
+    per_use: Vec<CostRate>,
+    cents: Option<i128>,
+    missing: usize,
+    note: Option<String>,
+}
+
+fn charges_of(plan: &Plan, prices: Option<&Prices>) -> Charges {
     let price_of = |key: &PriceKey| prices.and_then(|p| p.get(&key.id()).cloned().flatten());
-    let items = resources
-        .into_iter()
-        .zip(plans)
-        .map(|(r, plan)| {
-            let mut sum: Option<i128> = None;
-            let lines = plan
-                .lines
-                .iter()
-                .map(|l| {
-                    let price = price_of(&l.key);
-                    if prices.is_some() && price.is_none() {
-                        unpriced += 1;
-                    }
-                    let cents = price.as_ref().map(|p| cents_of(l.quantity, p));
-                    if let Some(c) = cents {
-                        sum = Some(sum.unwrap_or(0) + c);
-                    }
-                    CostLine {
-                        label: l.label.clone(),
-                        quantity: from_scaled(l.quantity, 6),
-                        unit: l.unit.clone(),
-                        unit_price: price.as_ref().and_then(|p| marginal_price(l.quantity, p)),
-                        monthly: cents.map(format_cents),
-                    }
-                })
-                .collect();
-            let per_use = plan
-                .per_use
-                .iter()
-                .map(|rate| CostRate {
-                    label: rate.label.clone(),
-                    unit: rate.unit.clone(),
-                    unit_price: price_of(&rate.key)
-                        .and_then(|p| p.tiers.first().map(|t| plain_price(&t.price))),
-                })
-                .collect();
-            if let Some(s) = sum {
-                total += s;
+    let mut sum: Option<i128> = None;
+    let mut missing = 0;
+    let lines = plan
+        .lines
+        .iter()
+        .map(|l| {
+            let price = price_of(&l.key);
+            if prices.is_some() && price.is_none() {
+                missing += 1;
             }
-            CostItem {
-                arn: r.arn,
-                service: r.service,
-                kind: r.kind,
-                id: r.id,
-                name: r.name,
-                vpc_id: r.vpc_id,
-                charge: plan.charge.to_owned(),
-                lines,
-                per_use,
-                monthly: sum.map(format_cents),
-                note: plan.note.map(str::to_owned),
+            let cents = price.as_ref().map(|p| cents_of(l.quantity, p));
+            if let Some(c) = cents {
+                sum = Some(sum.unwrap_or(0) + c);
+            }
+            CostLine {
+                label: l.label.clone(),
+                quantity: from_scaled(l.quantity, 6),
+                unit: l.unit.clone(),
+                unit_price: price.as_ref().and_then(|p| marginal_price(l.quantity, p)),
+                monthly: cents.map(format_cents),
             }
         })
         .collect();
+    let per_use = plan
+        .per_use
+        .iter()
+        .map(|rate| CostRate {
+            label: rate.label.clone(),
+            unit: rate.unit.clone(),
+            unit_price: price_of(&rate.key)
+                .and_then(|p| p.tiers.first().map(|t| plain_price(&t.price))),
+        })
+        .collect();
+    Charges {
+        charge: plan.charge.to_owned(),
+        lines,
+        per_use,
+        cents: sum,
+        missing,
+        note: plan.note.map(str::to_owned),
+    }
+}
+
+/// Every resource's charges, the total and the lines without a price (`prices` None: none to be
+/// had; empty when nothing needed one, so nothing was asked of AWS).
+fn priced<T, I>(
+    items: Vec<T>,
+    plans: &[Plan],
+    prices: Option<&Prices>,
+    build: impl Fn(T, Charges) -> I,
+) -> (Vec<I>, Option<String>, usize) {
+    let mut total = 0;
+    let mut unpriced = 0;
+    let out = items
+        .into_iter()
+        .zip(plans)
+        .map(|(item, plan)| {
+            let charges = charges_of(plan, prices);
+            total += charges.cents.unwrap_or(0);
+            unpriced += charges.missing;
+            build(item, charges)
+        })
+        .collect();
+    (out, prices.map(|_| format_cents(total)), unpriced)
+}
+
+fn source_of(prices: Option<&Prices>) -> Option<String> {
+    prices.filter(|p| !p.is_empty()).map(|_| "aws".to_owned())
+}
+
+/// The estimate of tagged resources.
+pub fn estimate(
+    resources: Vec<TaggedResource>,
+    plans: &[Plan],
+    prices: Option<&Prices>,
+    region: &str,
+    problem: Option<CostProblem>,
+) -> TagCost {
+    let (items, total, unpriced) = priced(resources, plans, prices, |r, c| CostItem {
+        arn: r.arn,
+        service: r.service,
+        kind: r.kind,
+        id: r.id,
+        name: r.name,
+        vpc_id: r.vpc_id,
+        charge: c.charge,
+        lines: c.lines,
+        per_use: c.per_use,
+        monthly: c.cents.map(format_cents),
+        note: c.note,
+    });
     TagCost {
         region: region.to_owned(),
         currency: "USD".to_owned(),
         hours_per_month: HOURS_PER_MONTH,
-        source: prices.filter(|p| !p.is_empty()).map(|_| "aws".to_owned()),
+        source: source_of(prices),
         problem,
         items,
-        total: prices.map(|_| format_cents(total)),
+        total,
+        unpriced,
+    }
+}
+
+/// A resource described by the caller (POST /cost/estimate): what it is, without an ARN.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EstimateRequestItem {
+    pub id: String,
+    pub name: String,
+    pub service: String,
+    pub kind: String,
+    pub fact: Option<CostFact>,
+}
+
+/// The estimate of resources that don't exist yet.
+pub fn estimate_items(
+    items: Vec<EstimateRequestItem>,
+    plans: &[Plan],
+    prices: Option<&Prices>,
+    region: &str,
+    problem: Option<CostProblem>,
+) -> CostEstimate {
+    let (items, total, unpriced) = priced(items, plans, prices, |i, c| EstimateItem {
+        id: i.id,
+        name: i.name,
+        service: i.service,
+        kind: i.kind,
+        charge: c.charge,
+        lines: c.lines,
+        per_use: c.per_use,
+        monthly: c.cents.map(format_cents),
+        note: c.note,
+    });
+    CostEstimate {
+        region: region.to_owned(),
+        currency: "USD".to_owned(),
+        hours_per_month: HOURS_PER_MONTH,
+        source: source_of(prices),
+        problem,
+        items,
+        total,
         unpriced,
     }
 }

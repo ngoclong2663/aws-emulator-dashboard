@@ -50,7 +50,8 @@ export type TCostRate = { label: string; unit: string; unitPrice: string | null 
 /** fixed: a monthly charge. use: only paid per use. free: no charge. unpriced: the console doesn't price it. */
 export type TCostCharge = "fixed" | "use" | "free" | "unpriced";
 
-export type TCostItem = Omit<TTaggedResource, "tags"> & {
+/** What one resource costs: its monthly lines and per-use prices. */
+export type TCostCharges = {
   charge: TCostCharge;
   lines: TCostLine[];
   perUse: TCostRate[];
@@ -58,6 +59,8 @@ export type TCostItem = Omit<TTaggedResource, "tags"> & {
   monthly: string | null;
   note: string | null;
 };
+
+export type TCostItem = Omit<TTaggedResource, "tags"> & TCostCharges;
 
 export type TCostProblemCode = "NO_CREDENTIALS" | "ACCESS_DENIED" | "PRICE_LIST_FAILED";
 export type TCostProblem = { code: TCostProblemCode; message: string };
@@ -76,3 +79,31 @@ export type TTagCost = {
   /** Monthly lines AWS's price list had no price for. */
   unpriced: number;
 };
+
+/** A resource of a design, priced before it exists (POST /cost/estimate): its own ID, no ARN. */
+export type TEstimateItem = { id: string; name: string; service: string; type: string } & TCostCharges;
+
+/** The same answer as TTagCost, for resources described by the caller. */
+export type TCostEstimate = Omit<TTagCost, "items"> & { items: TEstimateItem[] };
+
+/** What a resource is, as far as its price goes: read from the emulator, or described by a design. */
+export type TCostFact =
+  | { kind: "instance"; instanceType: string; platform: string; tenancy: string; running: boolean; publicIp: boolean }
+  | { kind: "volume"; sizeGb: number; volumeType: string }
+  | { kind: "balancer"; balancerType: string; publicZones: number }
+  | { kind: "nat" }
+  | { kind: "address" }
+  | { kind: "database"; instanceClass: string; engine: string; multiAz: boolean; storageGb: number; storageType: string }
+  | { kind: "cache"; nodeType: string; engine: string; nodes: number }
+  | { kind: "serverless-cache" }
+  | { kind: "bucket"; bytes: number }
+  | { kind: "table"; bytes: number; onDemand: boolean; read: number; write: number }
+  | { kind: "function"; arm: boolean; memoryMb: number }
+  | { kind: "queue"; fifo: boolean }
+  | { kind: "bus" }
+  | { kind: "secret" }
+  | { kind: "parameter"; advanced: boolean };
+
+/** The body of POST /cost/estimate. */
+export type TEstimateRequestItem = { id: string; name: string; service: string; type: string; fact: TCostFact | null };
+export type TEstimateRequest = { region: string; items: TEstimateRequestItem[] };

@@ -183,3 +183,33 @@ pub struct TagCost {
     pub total: Option<String>,
     pub unpriced: usize,
 }
+
+/// A resource of a design, priced before it exists: its own ID, no ARN.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EstimateItem {
+    pub id: String,
+    pub name: String,
+    pub service: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub charge: String,
+    pub lines: Vec<CostLine>,
+    pub per_use: Vec<CostRate>,
+    pub monthly: Option<String>,
+    pub note: Option<String>,
+}
+
+/// The same answer as `TagCost`, for resources described by the caller.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CostEstimate {
+    pub region: String,
+    pub currency: String,
+    pub hours_per_month: i64,
+    pub source: Option<String>,
+    pub problem: Option<CostProblem>,
+    pub items: Vec<EstimateItem>,
+    pub total: Option<String>,
+    pub unpriced: usize,
+}

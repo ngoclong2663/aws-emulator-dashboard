@@ -35,7 +35,8 @@ pub fn build(state: AppState, config: &AppConfig) -> anyhow::Result<Router> {
         .nest("/events", events::router())
         .nest("/scheduler", events::scheduler_router())
         .nest("/lambda", lambda::router())
-        .nest("/tags", tags::router());
+        .nest("/tags", tags::router())
+        .nest("/cost", tags::cost_router());
 
     // Protects the emulator (2 GiB of memory) from runaway loops: 100 requests/s per client, bursts of 300.
     let governor = Arc::new(

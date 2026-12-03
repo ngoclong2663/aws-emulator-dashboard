@@ -1628,6 +1628,46 @@ def scenario(base, sfx, with_lambda=True):
     step("tags cost value too long", "GET", f"/tags/cost?key={tk}&value={'v' * 257}", exact=True, expect=400)
     _, held = step("tags cost held", "GET", "/tags/cost?key=Project&value=tf-demo")
     steps.append(("tags cost held values", 200, held, True, 200))
+    # --- POST /cost/estimate: resources a design describes, priced before they exist (epic 17).
+    def est(i, name, service, type_, fact=None):
+        return {"id": i, "name": name, "service": service, "type": type_, "fact": fact}
+    design = {"region": "us-east-1", "items": [
+        est("vpc", "shop-vpc", "ec2", "vpc"),
+        est("lb", "shop-web", "elasticloadbalancing", "loadbalancer", {"kind": "balancer", "balancerType": "application", "publicZones": 2}),
+        est("web", "shop-web-1", "ec2", "instance", {"kind": "instance", "instanceType": "t3.micro", "platform": "Linux", "tenancy": "Shared", "running": True, "publicIp": True}),
+        est("vol", "shop-web-1", "ec2", "volume", {"kind": "volume", "sizeGb": 8, "volumeType": "gp3"}),
+        est("db", "shop-db", "rds", "db", {"kind": "database", "instanceClass": "db.t3.micro", "engine": "postgres", "multiAz": False, "storageGb": 20, "storageType": "gp2"}),
+        est("cache", "shop-cache", "elasticache", "replicationgroup", {"kind": "cache", "nodeType": "cache.t3.micro", "engine": "valkey", "nodes": 2}),
+        est("bucket", "shop-assets", "s3", "bucket", {"kind": "bucket", "bytes": 0}),
+        est("table", "shop-orders", "dynamodb", "table", {"kind": "table", "bytes": 0, "onDemand": True, "read": 5, "write": 5}),
+        est("queue", "shop-jobs", "sqs", "queue", {"kind": "queue", "fifo": False}),
+        est("fn", "shop-worker", "lambda", "function", {"kind": "function", "arm": False, "memoryMb": 128}),
+        est("role", "shop-worker-role", "iam", "role"),
+        est("odd", "x", "ec2", "something"),
+    ]}
+    _, estimate = step("cost estimate", "POST", "/cost/estimate", design, exact=True, expect=200)
+    estimate = estimate or {}
+    by = {i["id"]: i for i in estimate.get("items", [])}
+    must("estimate charges", [(i["id"], i["charge"]) for i in estimate.get("items", [])] == [
+        ("vpc", "free"), ("lb", "fixed"), ("web", "fixed"), ("vol", "fixed"), ("db", "fixed"), ("cache", "fixed"), ("bucket", "fixed"),
+        ("table", "fixed"), ("queue", "use"), ("fn", "use"), ("role", "free"), ("odd", "unpriced")])
+    must("estimate lines", [(l["label"], l["quantity"]) for l in by.get("web", {}).get("lines", [])] == [("t3.micro, Linux", "730"), ("Public IPv4 address", "730")]
+        and [(l["label"], l["quantity"]) for l in by.get("cache", {}).get("lines", [])] == [("2 × cache.t3.micro, Valkey", "1460")])
+    if estimate.get("source") == "aws":
+        # The same as tf-demo applied (epic 16): $70.91.
+        must("estimate tf-demo total", estimate.get("total") == "70.91" and by.get("db", {}).get("monthly") == "15.44")
+    else:
+        must("estimate without prices", estimate.get("total") is None and (estimate.get("problem") or {}).get("code") in ("NO_CREDENTIALS", "ACCESS_DENIED", "PRICE_LIST_FAILED"))
+    step("cost estimate free only", "POST", "/cost/estimate", {"region": "eu-west-1", "items": [est("a", "v", "ec2", "vpc")]}, exact=True, expect=200)
+    step("cost estimate whole float", "POST", "/cost/estimate", {"region": "us-east-1", "items": [est("a", "a", "ec2", "volume", {"kind": "volume", "sizeGb": 8.0, "volumeType": "gp3"})]}, exact=True, expect=200)
+    one = lambda fact: {"region": "us-east-1", "items": [est("a", "a", "ec2", "volume", fact)]}
+    for label, body in (("no body", None), ("array", []), ("no region", {"items": design["items"]}), ("bad region", {"region": "US", "items": []}),
+                        ("empty", {"region": "us-east-1", "items": []}), ("too many", {"region": "us-east-1", "items": [est(f"i{k}", "a", "ec2", "vpc") for k in range(101)]}),
+                        ("dup id", {"region": "us-east-1", "items": [est("a", "a", "ec2", "vpc"), est("a", "b", "ec2", "vpc")]}),
+                        ("bad service", {"region": "us-east-1", "items": [est("a", "a", "EC2", "vpc")]}), ("bad kind", one({"kind": "zzz"})),
+                        ("float", one({"kind": "volume", "sizeGb": 8.5, "volumeType": "gp3"})), ("bad text", one({"kind": "volume", "sizeGb": 8, "volumeType": "gp3;"})),
+                        ("bool", one({"kind": "queue", "fifo": "yes"})), ("fact not object", one(3)), ("long name", {"region": "us-east-1", "items": [est("a", "n" * 257, "ec2", "vpc")]})):
+        step(f"cost estimate {label}", "POST", "/cost/estimate", body, exact=True, expect=400)
     sm("DeleteSecret", SecretId=tsecret, ForceDeleteWithoutRecovery=True)
     for _ in range(20):  # a table can't be deleted while it is still being created
         if ddb("DeleteTable", TableName=ttable)[0] == 200:

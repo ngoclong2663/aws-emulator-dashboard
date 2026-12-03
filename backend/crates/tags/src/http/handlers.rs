@@ -1,8 +1,11 @@
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::{State, rejection::JsonRejection},
+};
 use serde_json::{Value, json};
 use shared::{error::AppError, extract::ValidatedQuery};
 
-use super::{TagsState, dto::TaggedQuery};
+use super::{TagsState, dto::TaggedQuery, estimate};
 
 type ApiResult<T> = Result<T, AppError>;
 
@@ -36,4 +39,14 @@ pub async fn tag_cost(
 ) -> ApiResult<Json<Value>> {
     let cost = s.use_cases.tag_cost(&q.key, q.value.as_deref()).await?;
     Ok(Json(json!(cost)))
+}
+
+pub async fn estimate_cost(
+    State(s): State<TagsState>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> ApiResult<Json<Value>> {
+    // Not JSON at all: the same answer as a JSON body that isn't an object.
+    let body = body.map(|Json(v)| v).unwrap_or(Value::Null);
+    let (region, items) = estimate::parse(&body)?;
+    Ok(Json(json!(s.use_cases.estimate_cost(&region, items).await)))
 }

@@ -4,30 +4,14 @@
  * each finds exactly one product. Amounts are integers (bigint), so both APIs give the same cents.
  */
 
-import type { TCostCharge, TCostItem, TCostLine, TCostProblem, TCostRate, TTaggedResource, TTagCost } from "@/features/tags/types";
+import type { TCostCharge, TCostCharges, TCostFact, TCostLine, TCostProblem, TCostRate, TTaggedResource, TTagCost } from "@/features/tags/types";
 
 import { order } from "./rules";
 
 /** AWS's calculator counts a month as 730 hours. */
 export const HOURS_PER_MONTH = 730;
 
-/** What a resource is, as far as its price goes: read from the emulator. */
-export type TCostFact =
-  | { kind: "instance"; instanceType: string; platform: string; tenancy: string; running: boolean; publicIp: boolean }
-  | { kind: "volume"; sizeGb: number; volumeType: string }
-  | { kind: "balancer"; balancerType: string; publicZones: number }
-  | { kind: "nat" }
-  | { kind: "address" }
-  | { kind: "database"; instanceClass: string; engine: string; multiAz: boolean; storageGb: number; storageType: string }
-  | { kind: "cache"; nodeType: string; engine: string; nodes: number }
-  | { kind: "serverless-cache" }
-  | { kind: "bucket"; bytes: number }
-  | { kind: "table"; bytes: number; onDemand: boolean; read: number; write: number }
-  | { kind: "function"; arm: boolean; memoryMb: number }
-  | { kind: "queue"; fifo: boolean }
-  | { kind: "bus" }
-  | { kind: "secret" }
-  | { kind: "parameter"; advanced: boolean };
+export type { TCostFact };
 
 /** A GetProducts query: TERM_MATCH filters, then the product whose usage type (without its region prefix) starts with `usage`. */
 export type TPriceKey = { service: string; filters: [string, string][]; usage: string | null };
@@ -37,7 +21,7 @@ export type TPrice = { tiers: TTier[] };
 
 type TPlannedLine = { label: string; quantity: bigint; unit: string; key: TPriceKey };
 type TPlannedRate = { label: string; unit: string; key: TPriceKey };
-type TPlan = { charge: TCostCharge; lines: TPlannedLine[]; perUse: TPlannedRate[]; note: string | null };
+export type TPlan = { charge: TCostCharge; lines: TPlannedLine[]; perUse: TPlannedRate[]; note: string | null };
 
 export const priceKeyId = (k: TPriceKey) => [k.service, ...k.filters.map(([f, v]) => `${f}=${v}`), k.usage ?? ""].join("|");
 
@@ -342,51 +326,59 @@ export function keysOf(plans: TPlan[]): TPriceKey[] {
 }
 
 type TResource = Omit<TTaggedResource, "tags">;
+type TPrices = Map<string, TPrice | null> | null;
+
+/** One resource's charges with AWS's prices; `missing` counts monthly lines without a price. */
+function chargesOf(plan: TPlan, prices: TPrices): { charges: TCostCharges; cents: bigint | null; missing: number } {
+  let sum: bigint | null = null;
+  let missing = 0;
+  const lines: TCostLine[] = plan.lines.map((l) => {
+    const price = prices?.get(priceKeyId(l.key)) ?? null;
+    if (prices && !price) missing += 1;
+    const cents = price ? centsOf(l.quantity, price) : null;
+    if (cents !== null) sum = (sum ?? ZERO) + cents;
+    return {
+      label: l.label,
+      quantity: fromScaled(l.quantity, 6),
+      unit: l.unit,
+      unitPrice: price ? marginalPrice(l.quantity, price) : null,
+      monthly: cents === null ? null : formatCents(cents),
+    };
+  });
+  const perUse: TCostRate[] = plan.perUse.map((r) => {
+    const price = prices?.get(priceKeyId(r.key)) ?? null;
+    return { label: r.label, unit: r.unit, unitPrice: price?.tiers[0] ? plainPrice(price.tiers[0].price) : null };
+  });
+  const cents: bigint | null = sum;
+  return { charges: { charge: plan.charge, lines, perUse, monthly: cents === null ? null : formatCents(cents), note: plan.note }, cents, missing };
+}
 
 /**
- * The estimate: each resource's charges with AWS's prices (`prices` null: none to be had; empty when
- * nothing needed one, so nothing was asked of AWS).
+ * Resources' charges and their total (`prices` null: none to be had; empty when nothing needed
+ * one, so nothing was asked of AWS).
  */
-export function estimate(
-  resources: TResource[],
-  plans: TPlan[],
-  prices: Map<string, TPrice | null> | null,
-  region: string,
-  problem: TCostProblem | null,
-): TTagCost {
+export function priced<TItem>(items: TItem[], plans: TPlan[], prices: TPrices, region: string, problem: TCostProblem | null) {
   let total = ZERO;
   let unpriced = 0;
-  const items: TCostItem[] = resources.map((resource, i) => {
-    const plan = plans[i];
-    let sum: bigint | null = null;
-    const lines: TCostLine[] = plan.lines.map((l) => {
-      const price = prices?.get(priceKeyId(l.key)) ?? null;
-      if (prices && !price) unpriced += 1;
-      const cents = price ? centsOf(l.quantity, price) : null;
-      if (cents !== null) sum = (sum ?? ZERO) + cents;
-      return {
-        label: l.label,
-        quantity: fromScaled(l.quantity, 6),
-        unit: l.unit,
-        unitPrice: price ? marginalPrice(l.quantity, price) : null,
-        monthly: cents === null ? null : formatCents(cents),
-      };
-    });
-    const perUse: TCostRate[] = plan.perUse.map((r) => {
-      const price = prices?.get(priceKeyId(r.key)) ?? null;
-      return { label: r.label, unit: r.unit, unitPrice: price?.tiers[0] ? plainPrice(price.tiers[0].price) : null };
-    });
-    if (sum !== null) total += sum;
-    return { ...resource, charge: plan.charge, lines, perUse, monthly: sum === null ? null : formatCents(sum), note: plan.note };
+  const out = items.map((item, i) => {
+    const { charges, cents, missing } = chargesOf(plans[i], prices);
+    if (cents !== null) total += cents;
+    unpriced += missing;
+    return { ...item, ...charges };
   });
   return {
     region,
-    currency: "USD",
+    currency: "USD" as const,
     hoursPerMonth: HOURS_PER_MONTH,
-    source: prices && prices.size > 0 ? "aws" : null,
+    source: prices && prices.size > 0 ? ("aws" as const) : null,
     problem,
-    items,
+    items: out,
     total: prices ? formatCents(total) : null,
     unpriced,
   };
+}
+
+/** The estimate of tagged resources. */
+export function estimate(resources: TResource[], plans: TPlan[], prices: TPrices, region: string, problem: TCostProblem | null): TTagCost {
+  return priced(resources, plans, prices, region, problem);
 }

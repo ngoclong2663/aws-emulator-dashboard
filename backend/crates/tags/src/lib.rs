@@ -8,4 +8,4 @@ pub mod http;
 pub mod ports;
 
 pub use application::TagsUseCases;
-pub use http::{TagsState, router};
+pub use http::{TagsState, cost_router, router};
