@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 and M2 built (2026-12-02), M3 built (2026-12-03). M4 to build |
+| **Status** | M1 and M2 built (2026-12-02), M3 and M4 built (2026-12-03) |
 | **Goal** | A developer applies one Terraform stack to the emulator or to real AWS. In the console, they pick a tag such as `Project = tf-demo` and see every resource the stack made, with a diagram and what it would cost on AWS |
 | **Depends on** | The Terraform example (Epic 15), the service pages it links to (Epics 1–14) |
 | **Background** | [tagging.md](../../docs/aws-emulator/tagging.md), [terraform.md](../../docs/aws-emulator/terraform.md), [local-deployment.md](../../docs/local-deployment.md) |
@@ -88,7 +88,21 @@ An **estimate** of what the tagged resources would cost a month on AWS, on deman
 - **Paid per use** (Lambda, SQS, EventBridge requests, load balancer LCUs, data transfer) is shown as a price per unit, not added to the total.
 - **Without AWS credentials,** the page lists the resources and says how to add a profile. Nothing is guessed.
 - The page says it's an estimate: free tier, savings plans, reserved instances and taxes aren't counted.
-- API: `GET /api/v1/tags/cost?key=K&value=V`, contract written when M4 starts.
+- API: `GET /api/v1/tags/cost?key=K&value=V` (same query and errors as `/tags/resources`):
+```json
+{
+  "region": "us-east-1", "currency": "USD", "hoursPerMonth": 730,
+  "source": "aws", "problem": null,
+  "items": [{ "arn": "…", "service": "ec2", "type": "instance", "id": "i-…", "name": "tf-web", "vpcId": "vpc-…",
+              "charge": "fixed",
+              "lines": [{ "label": "t3.micro, Linux", "quantity": "730", "unit": "hours", "unitPrice": "0.0104", "monthly": "7.59" }],
+              "perUse": [], "monthly": "11.24", "note": null }],
+  "total": "70.91", "unpriced": 0
+}
+```
+  - `items`: the same resources as `/tags/resources`, in the same order, without tags. `charge`: `fixed` (monthly lines), `use` (only per-use prices), `free`, `unpriced` (with a `note`). Decimals are strings: `unitPrice` as AWS's list gives it, without trailing zeros (the tier the quantity reaches); `monthly` rounded half up to cents per line; amounts are computed in integers, so both APIs give the same digits.
+  - `perUse`: `{ label, unit, unitPrice }`, not in the total (Lambda, SQS, EventBridge, LCUs, on-demand DynamoDB, NAT data, secret API calls).
+  - `source`: `"aws"`, or `null` when there are no prices (`problem`) or nothing needed one. `problem`: `{ code, message }` with `NO_CREDENTIALS`, `ACCESS_DENIED` or `PRICE_LIST_FAILED`; the resources and quantities are still listed, with `null` prices. `unpriced`: monthly lines AWS's list has no price for.
 
 ## Scope
 **In scope:** M1 and M2 as above. M3: the diagram and the `.drawio` download. M4: the monthly estimate.
@@ -116,6 +130,14 @@ An **estimate** of what the tagged resources would cost a month on AWS, on deman
 - **API:** `GET /api/v1/tags/diagram` in Next.js and Rust (`domain/diagram.rs` holds the matching, `adapters/aws_diagram.rs` reads only the kinds present). For tf-demo: 37 nodes, 8 links after drawing (listener + target as one line, two rules, a rule target, the event source mapping, web → database 5432, web → cache 6379), byte-identical in both APIs on 6 queries.
 - **Page:** a Resources / Diagram tab on `/resources` (`&view=diagram` in the URL). Groups: VPC, then public and private subnet tiers, the internet gateway at the VPC's top; outside the VPC, columns that follow the links, then what has no line (more than 3 of one type are one box, "6 parameters"), and IAM roles in "Auxiliary services". Lines run in the gaps between boxes, never through one. Subnets, security groups, route tables, listeners, target groups, event source mappings and volumes are groups or lines, listed under the diagram. Boxes link to their pages. "Download .drawio" saves `Project-tf-demo.drawio`; the preview uses the console's icons, the file AWS's.
 - **Tests:** 15 more parity steps (an event bus, a rule and its queue target with the tag; tf-demo's diagram compared exactly): full suite 1699 steps, both mismatches the known timing ones in older EC2 and VPC steps. Browser test 34 of 34, including the downloaded file, which passes the skill's validator. Design checks: the colours of AWS's categories (8 hues) are kept on purpose; the rest are the warnings every page has.
+
+## Built (M4)
+- **Prices:** AWS's Price List API (`GetProducts`) with the user's own credentials (the default chain of the process running the API: `AWS_PROFILE=my-profile make be`), never the emulator's sample. Every filter was checked against AWS's public price files for us-east-1 (2026-11-25, downloaded once with the user's approval, no credentials): each finds exactly one product. EC2's file (300 MB) wasn't downloaded: its filters were checked against the emulator's sample, which has AWS's EC2 fields. Prices are kept for a day in memory; errors aren't kept.
+- **What is counted:** instances (hours, public IPv4 unless an Elastic IP), volumes, load balancers (hours, one public IPv4 per zone when internet-facing), DB instances (hours, storage), caches (node-hours), buckets and tables (storage; provisioned capacity), NAT gateways, Elastic IPs, secrets. Per use: LCUs, Lambda, SQS, EventBridge custom events, on-demand DynamoDB, NAT data, secret API calls. Free and not-priced kinds are listed under the tables.
+- **API:** `GET /api/v1/tags/cost` in Next.js and Rust (`domain/cost.rs`, `adapters/aws_cost.rs`, `adapters/price_list.rs`). For tf-demo: **$70.91 a month**, byte-identical in both APIs, each unit price equal to AWS's files (t3.micro $0.0104, gp3 $0.08, public IPv4 $0.005, ALB $0.0225, RDS PostgreSQL db.t3.micro $0.018 and gp2 $0.115, Valkey cache.t3.micro $0.0136). Without credentials both answer `NO_CREDENTIALS` with the resources listed; refused credentials `ACCESS_DENIED`.
+- **Tested without AWS credentials:** a local stand-in for the Price List API serves AWS's price files (`PRICE_LIST_ENDPOINT`, tests only), so both APIs were run end to end with real prices. Checking against the live API waits for an AWS profile on this machine.
+- **Page:** a Cost tab (`&view=cost`): the estimated total, monthly charges per resource (usage, unit price, monthly), prices paid per use, what is free or not priced, and what the estimate leaves out.
+- **Tests:** 16 more parity steps (a tagged secret, provisioned table and FIFO queue; tf-demo's cost compared exactly): full suite 1715 steps, 0 mismatches, with prices from the stand-in. Without credentials both APIs gave byte-identical answers too. 4 more Rust tests (money, region prefixes, product choice, plans). Browser test 33 of 33. Design checks: only the warnings every page has.
 
 | Milestone | Stories | Done when |
 |---|---|---|

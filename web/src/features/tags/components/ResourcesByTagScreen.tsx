@@ -13,6 +13,7 @@ import { pluralize } from "@/lib/format";
 import { type TResourcesView, useResourcesByTag } from "../hooks/use-resources-by-tag";
 import { hrefOf, serviceLabel, typeLabel } from "../lib/labels";
 import type { TTaggedResource } from "../types";
+import { TagCostPanel } from "./TagCostPanel";
 import { TagDiagramPanel } from "./TagDiagramPanel";
 
 const ROOT = { label: "Resources by tag", href: "/resources" };
@@ -81,6 +82,9 @@ export function ResourcesByTagScreen({ tagKey, tagValue, view }: ResourcesByTagS
                 <TabsTrigger value="diagram" className="px-3">
                   Diagram
                 </TabsTrigger>
+                <TabsTrigger value="cost" className="px-3">
+                  Cost
+                </TabsTrigger>
               </TabsList>
               <TabsContent value="table" className="flex flex-col gap-4">
                 {s.resources.isError ? (
@@ -120,6 +124,7 @@ export function ResourcesByTagScreen({ tagKey, tagValue, view }: ResourcesByTagS
                 )}
               </TabsContent>
               <TabsContent value="diagram">{s.key ? <TagDiagramPanel tagKey={s.key} tagValue={s.value} /> : null}</TabsContent>
+              <TabsContent value="cost">{s.key ? <TagCostPanel tagKey={s.key} tagValue={s.value} /> : null}</TabsContent>
             </Tabs>
           </>
         )}

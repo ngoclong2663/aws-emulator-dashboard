@@ -9,7 +9,7 @@ export const ANY_VALUE = "*";
 export const ANY_SERVICE = "*";
 const asOption = (value: string) => `=${value}`;
 
-export type TResourcesView = "table" | "diagram";
+export type TResourcesView = "table" | "diagram" | "cost";
 
 /** The tag and the view come from the URL. Without a tag: Project when it exists, else the first key, any value. */
 export function useResourcesByTag(tagKey: string | null, tagValue: string | null, view: TResourcesView) {
@@ -25,7 +25,7 @@ export function useResourcesByTag(tagKey: string | null, tagValue: string | null
   const go = (k: string, v: string | null, to: TResourcesView = view) => {
     const params = new URLSearchParams(k ? { key: k } : {});
     if (k && v !== null) params.set("value", v);
-    if (to === "diagram") params.set("view", "diagram");
+    if (to !== "table") params.set("view", to);
     router.replace(`/resources?${params}`, { scroll: false });
   };
 
