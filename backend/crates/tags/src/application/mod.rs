@@ -8,6 +8,7 @@ use crate::{
     ports::out::TagStore,
 };
 
+mod diagram;
 mod list_tagged_resources;
 mod list_tags;
 

@@ -53,3 +53,71 @@ pub struct TagSummary {
     pub key: String,
     pub values: Vec<TagValueCount>,
 }
+
+/// A tagged resource in the diagram: where it sits, without its tags.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagramNode {
+    pub arn: String,
+    pub service: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    pub vpc_id: Option<String>,
+    /// The subnets an instance, load balancer, database, cache or function in a VPC is in. Sorted.
+    pub subnet_ids: Vec<String>,
+    /// A subnet's Availability Zone.
+    pub zone: Option<String>,
+    /// A subnet's route table sends traffic to an internet gateway.
+    pub public: Option<bool>,
+}
+
+/// `listener`, `target`, `trigger`, `rule` or `network`, as in the Next.js API. Ordered by its
+/// fields, as the Next.js API sorts them.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DiagramLink {
+    pub from: String,
+    pub to: String,
+    pub kind: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct TagDiagram {
+    pub nodes: Vec<DiagramNode>,
+    pub links: Vec<DiagramLink>,
+}
+
+/// A subnet's zone, and whether its route table leads to an internet gateway.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SubnetFact {
+    pub zone: Option<String>,
+    pub public: bool,
+}
+
+/// The subnets and security groups of a resource, by its ARN.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Place {
+    pub arn: String,
+    pub subnet_ids: Vec<String>,
+    pub group_ids: Vec<String>,
+}
+
+/// A security group rule letting `from_group` in to `group`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupRule {
+    pub group: String,
+    pub from_group: String,
+    pub label: String,
+}
+
+/// What the services say about how resources link. Link ends are ARNs; an instance is
+/// `arn:aws:ec2:::instance/<id>`, as only its ID is known.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Wiring {
+    pub subnets: std::collections::HashMap<String, SubnetFact>,
+    pub places: Vec<Place>,
+    pub links: Vec<DiagramLink>,
+    pub group_rules: Vec<GroupRule>,
+}

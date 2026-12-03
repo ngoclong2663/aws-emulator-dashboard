@@ -1569,6 +1569,29 @@ def scenario(base, sfx, with_lambda=True):
     # What the emulator holds, compared exactly: tf-demo, when it was applied with its tags.
     _, held = step("tags held", "GET", "/tags/resources?key=Project&value=tf-demo")
     steps.append(("tags held values", 200, held, True, 200))
+
+    # The diagram: an event bus, a rule on it and the rule's target (the queue), all with the tag.
+    tbus, trule = f"{n}-tbus", f"{n}-trule"
+    must("diagram bus made", eb("CreateEventBus", Name=tbus, Tags=[{"Key": tk, "Value": sfx}])[0] == 200)
+    must("diagram rule made", eb("PutRule", Name=trule, EventBusName=tbus, EventPattern=json.dumps({"source": ["parity"]}), Tags=[{"Key": tk, "Value": sfx}])[0] == 200)
+    must("diagram target set", eb("PutTargets", Rule=trule, EventBusName=tbus, Targets=[{"Id": "q", "Arn": qarn(tagged)}])[0] == 200)
+    _, dg = step("tags diagram", "GET", f"/tags/diagram?key={tk}&value={sfx}")
+    steps.append(("tags diagram values", 200, clean(dg), True, 200))
+    dg = dg or {}
+    arn_of = {r["type"]: r["arn"] for r in dg.get("nodes", [])}
+    must("diagram nodes", sorted(arn_of) == ["event-bus", "parameter", "queue", "role", "rule"])
+    must("diagram bus to rule", {"from": arn_of.get("event-bus"), "to": arn_of.get("rule"), "kind": "rule", "label": ""} in dg.get("links", []))
+    must("diagram rule to queue", {"from": arn_of.get("rule"), "to": arn_of.get("queue"), "kind": "target", "label": ""} in dg.get("links", []))
+    must("diagram outside a vpc", all(r["subnetIds"] == [] and r["zone"] is None and r["public"] is None for r in dg.get("nodes", [])))
+    same("diagram unknown value", f"/tags/diagram?key={tk}&value=nope-{sfx}")
+    step("tags diagram no key", "GET", "/tags/diagram", exact=True, expect=400)
+    step("tags diagram key too long", "GET", f"/tags/diagram?key={'k' * 129}", exact=True, expect=400)
+    # tf-demo has every kind of link: listener, target, trigger, rule, security group rules.
+    _, held = step("tags diagram held", "GET", "/tags/diagram?key=Project&value=tf-demo")
+    steps.append(("tags diagram held values", 200, held, True, 200))
+    eb("RemoveTargets", Rule=trule, EventBusName=tbus, Ids=["q"])
+    eb("DeleteRule", Name=trule, EventBusName=tbus)
+    eb("DeleteEventBus", Name=tbus)
     sq("DeleteQueue", QueueUrl=qurl(tagged))
     iam_("DeleteRole", RoleName=tagged)
     ssm_("DeleteParameter", Name=f"/{tagged}/p")

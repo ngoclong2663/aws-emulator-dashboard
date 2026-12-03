@@ -21,3 +21,11 @@ pub async fn list_tagged_resources(
         .await?;
     Ok(Json(json!({ "resources": resources })))
 }
+
+pub async fn tag_diagram(
+    State(s): State<TagsState>,
+    ValidatedQuery(q): ValidatedQuery<TaggedQuery>,
+) -> ApiResult<Json<Value>> {
+    let diagram = s.use_cases.tag_diagram(&q.key, q.value.as_deref()).await?;
+    Ok(Json(json!(diagram)))
+}

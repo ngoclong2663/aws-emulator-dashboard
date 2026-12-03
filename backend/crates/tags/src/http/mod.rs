@@ -20,4 +20,5 @@ where
     Router::new()
         .route("/", get(handlers::list_tags))
         .route("/resources", get(handlers::list_tagged_resources))
+        .route("/diagram", get(handlers::tag_diagram))
 }

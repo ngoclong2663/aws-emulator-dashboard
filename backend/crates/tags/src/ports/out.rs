@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use async_trait::async_trait;
 
 use crate::{
-    domain::{Extra, Found},
+    domain::{Extra, Found, TaggedResource, Wiring},
     error::TagsError,
 };
 
@@ -20,4 +20,6 @@ pub trait TagStore: Send + Sync + 'static {
     async fn roles(&self) -> R<Vec<Found>>;
     /// For these `service:type` kinds, by resource ID: the VPC, and a security group's name.
     async fn extras(&self, kinds: &BTreeSet<String>) -> R<HashMap<String, Extra>>;
+    /// Where these resources sit and how they link, as the services say: only their kinds are read.
+    async fn wiring(&self, resources: &[TaggedResource]) -> R<Wiring>;
 }

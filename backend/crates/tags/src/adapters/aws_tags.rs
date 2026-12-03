@@ -5,7 +5,7 @@ use futures::future::try_join_all;
 use shared::aws::{AwsClients, Clients, aws_failure};
 
 use crate::{
-    domain::{Extra, Found, Tags, rules},
+    domain::{Extra, Found, TaggedResource, Tags, Wiring, rules},
     error::TagsError,
     ports::out::TagStore,
 };
@@ -22,22 +22,9 @@ impl AwsTagStore {
         Self { aws }
     }
 
-    async fn clients(&self) -> R<Clients> {
+    pub(super) async fn clients(&self) -> R<Clients> {
         Ok(self.aws.get().await?)
     }
-}
-
-/// Every item of a paginated call.
-macro_rules! all {
-    ($request:expr) => {
-        $request
-            .into_paginator()
-            .items()
-            .send()
-            .collect::<Result<Vec<_>, _>>()
-            .await
-            .map_err(aws_failure)?
-    };
 }
 
 fn owned(value: Option<&str>) -> String {
@@ -202,5 +189,9 @@ impl TagStore for AwsTagStore {
             }
         }
         Ok(out)
+    }
+
+    async fn wiring(&self, resources: &[TaggedResource]) -> R<Wiring> {
+        self.read_wiring(resources).await
     }
 }

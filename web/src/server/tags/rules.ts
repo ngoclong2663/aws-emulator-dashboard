@@ -56,7 +56,7 @@ export const hasTag = (tags: TTags, key: string, value: string | undefined) => k
 type TSortable = { service: string; type: string; name: string; arn: string };
 
 /** Plain code order, as Rust compares strings, so both APIs list in the same order. */
-const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const byServiceTypeName = (a: TSortable, b: TSortable) =>
   order(a.service, b.service) || order(a.type, b.type) || order(a.name, b.name) || order(a.arn, b.arn);
