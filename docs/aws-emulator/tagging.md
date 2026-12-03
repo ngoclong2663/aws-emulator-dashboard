@@ -57,6 +57,7 @@ The **Cost** tab (`&view=cost`) estimates what the tagged resources would cost a
 - **Prices:** `GetProducts` with TERM_MATCH filters (region, `locationType = AWS Region`, then the service's own fields), then the product whose usage type, without its region prefix (`USE1-`), starts with the expected one (`BoxUsage:`, `InstanceUsage:`, `NodeUsage:`, `LoadBalancerUsage`). Each filter was checked against AWS's public price files for us-east-1 (2026-11-25): every one finds exactly one product. Tiers count (DynamoDB's first 25 GB cost $0). A month is 730 hours. Amounts are rounded to cents per line.
 - **Credentials:** the default chain (`AWS_PROFILE`, the `AWS_*` variables, SSO) of the process running the API: `AWS_PROFILE=my-profile make be`. Without any, the tab lists the resources and says so (`NO_CREDENTIALS`); refused credentials say `ACCESS_DENIED` (they need `pricing:GetProducts`). Only the filters are sent. Prices are kept for a day, in memory.
 - **For tests only,** `PRICE_LIST_ENDPOINT` points both APIs at a stand-in for the Price List API.
+- **Before anything exists:** `POST /api/v1/cost/estimate` takes `{ region, items: [{ id, name, service, type, fact }] }` (the same facts, described by the caller) and answers the same way, with `id` in place of the ARN. The Architecture designer's Cost tab uses it (epic 17).
 - tf-demo: $70.91 a month (instance $7.59 and its IPv4 $3.65, volume $0.64, load balancer $16.43 and its two IPv4 addresses $7.30, PostgreSQL $13.14 and storage $2.30, two Valkey nodes $19.86).
 
 ## Tagging a whole Terraform stack

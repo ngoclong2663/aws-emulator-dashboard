@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 built (2026-12-03). M2 and M3 next |
+| **Status** | M1 and M2 built (2026-12-03). M3 next |
 | **Goal** | A solution architect picks AWS services and their options in the console, sees the architecture as a diagram and what it would cost a month on AWS, then downloads Terraform that applies the same design to the emulator or to real AWS |
 | **Depends on** | Resources by tag (Epic 16: diagram layout, `.drawio` export, cost rules, Price List client), the Terraform example and `make tf-apply` (Epics 15 and 16) |
 | **Background** | [tagging.md](../../docs/aws-emulator/tagging.md), [terraform.md](../../docs/aws-emulator/terraform.md), [local-deployment.md](../../docs/local-deployment.md) |
@@ -117,7 +117,7 @@ A connection that the table doesn't have is refused in the form ("A table can't 
 No API in M1: everything is in the browser.
 
 ### M2: cost of a design
-The browser turns each component into the fact epic 16 reads from the emulator (`instance` → `{ kind: "instance", instanceType, platform: "linux", tenancy: "default", running: true, publicIp }`, plus a `volume` fact; a bucket or table is priced at 0 GB stored with its per-use rates), then asks the API to price them.
+The browser turns each component into the fact epic 16 reads from the emulator (`instance` → `{ kind: "instance", instanceType, platform: "Linux", tenancy: "Shared", running: true, publicIp }`, plus a `volume` fact; a bucket or table is priced at 0 GB stored with its per-use rates), then asks the API to price them.
 
 **API contract** (Next.js and Rust, at parity)
 
@@ -125,7 +125,7 @@ The browser turns each component into the fact epic 16 reads from the emulator (
 |---|---|---|---|
 | POST | `/api/v1/cost/estimate` | `{ region, items: [{ id, name, service, type, fact }] }` | The same shape as `GET /api/v1/tags/cost` (`TTagCost`), with `id` in place of `arn` and no `vpcId` |
 
-- `items`: 1 to 100; `fact` must be one of the `TCostFact` kinds with valid fields, `region` one of AWS's regions, else `400 VALIDATION_ERROR` with `details`.
+- `items`: 1 to 100, IDs unique; `fact` is null (free or unknown kinds) or one of the `TCostFact` kinds with its fields (text: 1 to 64 letters, digits, spaces or `. _ -`; whole numbers with a maximum; booleans); `region` like `us-east-1`. Else `400 VALIDATION_FAILED` with `details.fields.region` or `details.fields.items` (the first problem, "Resource 3: fact.sizeGb must be a whole number from 0 to 1000000"); a body that isn't a JSON object: `details.form`. Both APIs check by hand, so the messages are the same.
 - Same prices, rounding, `source`, `problem` (`NO_CREDENTIALS`, `ACCESS_DENIED`, `PRICE_LIST_FAILED`) and per-use rates as epic 16. `GET /tags/cost` and this route share the rules and the price cache.
 - The page asks again when the design changes (debounced, React Query keyed on the facts), so the total follows the form.
 - **Check:** tf-demo written as a design must cost **$70.91**, the same as epic 16 on the applied stack.
@@ -183,6 +183,13 @@ shop/
 - **Storage:** Zustand `persist` in `localStorage` (`emulator-console-designs`), read after the first render so the server's HTML matches; stored designs that no longer parse are dropped. No secret is ever in a design.
 - **Diagram:** epic 16's layout, preview and `.drawio` export, unchanged for Resources by tag (its browser test: 34 of 34). The example (tf-demo as the design `shop`) draws **17 tiles and 8 lines, as the applied tf-demo does**, with the same line labels (`HTTP :80`, `TCP 5432`, `TCP 6379`, `triggers`) and boxes; IAM access is drawn as `sends`, `reads`, `reads and writes`. `shop.drawio` passes the `aws-architecture-diagram` skill's validator.
 - **Tests:** browser test 69 of 69 (the example, every option type, invalid and taken names, connections, the load balancer and VPC checks, removing a component, rename, region, reload, download, delete and reopen, a refused file, create, a missing design, 390 px without sideways scroll). Design checks: only the warnings every page has (the 768 px service bar, Open Sans). No API change, so no parity step.
+
+## Built (M2)
+- **API:** `POST /api/v1/cost/estimate` in Next.js (`server/tags/estimate.ts`, `estimate-request.ts`, route `app/api/v1/cost/estimate`) and Rust (`http/estimate.rs`, `TagsUseCases::estimate_cost`, mounted at `/cost`). It shares epic 16's rules, Price List client and day's cache: both APIs split their estimate into one step per resource, used by `GET /tags/cost` and by this route. The cost rules stayed in the tags modules (the planned move wasn't needed).
+- **Design → resources:** `designResources` (model/to-diagram.ts) gives the diagram's nodes and, for each paid one, its fact; `designToEstimate` sends them all (free ones without a fact, so the page lists them as free), at most 100.
+- **Page:** a **Cost** tab (`&view=cost`) with the same report as Resources by tag (now one `CostReport` component for both): the total, monthly charges, prices paid per use, what is free or not priced. It asks again 400 ms after the design stops changing and keeps the last answer meanwhile ("Updating the estimate…"). Resources don't link (they don't exist yet).
+- **Checked:** the example (tf-demo as a design) costs **$70.91**, each line equal to epic 16's on the applied tf-demo. Both APIs answer byte for byte the same on 17 bodies (valid, free only, a whole number written 5.0, and each kind of refusal), with prices and without credentials.
+- **Tests:** 24 more parity steps: full suite 1725 steps, 0 mismatches (a first run had the 2 known timing mismatches in older EC2 and Lambda steps). 2 more Rust tests (regions, bodies). Browser test 41 of 41 (the total and every line, per-use prices, the free list, a change of option, a price missing from the list, Multi-AZ, an empty design, 390 px); M1's 69 of 69 and epic 16's cost test 33 of 33 still pass. The local price stand-in has only EC2's sample (`t3.micro`): other instance types show "no price" there, and are priced by AWS's real list.
 
 ## Build plan
 1. **Refactor first, no behaviour change:** move the cost rules to `server/cost/` and a Rust `cost` module (before M2). Epic 16's parity steps and browser tests must still pass unchanged. The diagram didn't need moving (see M1).
