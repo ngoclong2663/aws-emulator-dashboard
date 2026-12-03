@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useDesignScreen } from "../hooks/use-design-screen";
 import { DESIGNS_HREF, type TDesignView } from "../lib/links";
+import { DesignCostPanel } from "./DesignCostPanel";
 import { DesignDiagramPanel } from "./DesignDiagramPanel";
 import { DesignPanel } from "./DesignPanel";
 
@@ -50,6 +51,9 @@ export function DesignScreen({ name, view }: DesignScreenProps) {
             <TabsTrigger value="diagram" className="px-3">
               Diagram
             </TabsTrigger>
+            <TabsTrigger value="cost" className="px-3">
+              Cost
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="design">
             <DesignPanel design={d} onRenamed={s.renamed} />
@@ -57,6 +61,7 @@ export function DesignScreen({ name, view }: DesignScreenProps) {
           <TabsContent value="diagram">
             <DesignDiagramPanel design={d} />
           </TabsContent>
+          <TabsContent value="cost">{view === "cost" ? <DesignCostPanel design={d} /> : null}</TabsContent>
         </Tabs>
       )}
       <ConfirmDeleteDialog

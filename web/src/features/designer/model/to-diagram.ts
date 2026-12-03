@@ -5,7 +5,7 @@
  * some as groups or lines and lists the rest.
  */
 import type { TLayoutInput, TLayoutLink } from "@/features/tags/diagram/layout";
-import type { TDiagramNode } from "@/features/tags/types";
+import type { TCostFact, TDiagramNode } from "@/features/tags/types";
 
 import { connectionRule, enginePort, type TComponent, type TDesign } from "./design";
 
@@ -14,10 +14,22 @@ const ACCOUNT = "000000000000";
 /** Instances, load balancers, databases, caches, and functions placed in it, need the VPC. */
 export const needsVpc = (c: TComponent) => c.kind === "instance" || c.kind === "balancer" || c.kind === "database" || c.kind === "cache" || (c.kind === "function" && c.options.inVpc);
 
+/** The design as a diagram: what the Terraform will make, and the lines between. */
 export function designToDiagram(design: TDesign): TLayoutInput {
+  const { nodes, links } = designResources(design);
+  return { nodes, links };
+}
+
+/** Every resource the design makes, its links, and what each paid one is (by ARN), for the cost. */
+export function designResources(design: TDesign): TLayoutInput & { facts: Map<string, TCostFact> } {
   const { name: d, region } = design;
   const nodes: TDiagramNode[] = [];
   const links: TLayoutLink[] = [];
+  const facts = new Map<string, TCostFact>();
+  const priced = (arn: string, fact: TCostFact) => {
+    facts.set(arn, fact);
+    return arn;
+  };
   const arnOf = new Map<string, string>();
   const node = (service: string, type: string, id: string, name: string, resource: string, more: Partial<TDiagramNode> = {}) => {
     const arn = service === "s3" ? `arn:aws:s3:::${resource}` : service === "iam" ? `arn:aws:iam::${ACCOUNT}:${resource}` : `arn:aws:${service}:${region}:${ACCOUNT}:${resource}`;
@@ -47,48 +59,93 @@ export function designToDiagram(design: TDesign): TLayoutInput {
     const n = c.name;
     switch (c.kind) {
       case "instance":
-        arnOf.set(c.id, node("ec2", "instance", n, n, `instance/${n}`, inVpc([c.options.public ? publicSubnets[0] : privateSubnets[0]])));
-        node("ec2", "volume", `vol-${n}`, n, `volume/vol-${n}`);
+        arnOf.set(
+          c.id,
+          priced(node("ec2", "instance", n, n, `instance/${n}`, inVpc([c.options.public ? publicSubnets[0] : privateSubnets[0]])), {
+            kind: "instance",
+            instanceType: c.options.instanceType,
+            platform: "Linux",
+            tenancy: "Shared",
+            running: true,
+            publicIp: c.options.public,
+          }),
+        );
+        priced(node("ec2", "volume", `vol-${n}`, n, `volume/vol-${n}`), { kind: "volume", sizeGb: c.options.volumeGb, volumeType: c.options.volumeType });
         securityGroup(c);
         break;
       case "balancer":
-        arnOf.set(c.id, node("elasticloadbalancing", "loadbalancer", `app/${n}/${d}`, n, `loadbalancer/app/${n}/${d}`, inVpc(c.options.scheme === "internal" ? privateSubnets : publicSubnets)));
+        arnOf.set(
+          c.id,
+          priced(node("elasticloadbalancing", "loadbalancer", `app/${n}/${d}`, n, `loadbalancer/app/${n}/${d}`, inVpc(c.options.scheme === "internal" ? privateSubnets : publicSubnets)), {
+            kind: "balancer",
+            balancerType: "application",
+            publicZones: c.options.scheme === "internet-facing" ? 2 : 0,
+          }),
+        );
         node("elasticloadbalancing", "listener", `app/${n}/${d}/http`, `${n} HTTP :${c.options.port}`, `listener/app/${n}/${d}/http`, { vpcId });
         securityGroup(c);
         break;
       case "database":
-        arnOf.set(c.id, node("rds", "db", n, n, `db:${n}`, inVpc(privateSubnets)));
+        arnOf.set(
+          c.id,
+          priced(node("rds", "db", n, n, `db:${n}`, inVpc(privateSubnets)), {
+            kind: "database",
+            instanceClass: c.options.instanceClass,
+            engine: c.options.engine,
+            multiAz: c.options.multiAz,
+            storageGb: c.options.storageGb,
+            storageType: "gp2",
+          }),
+        );
         securityGroup(c);
         break;
       case "cache":
-        arnOf.set(c.id, node("elasticache", "replicationgroup", n, n, `replicationgroup:${n}`, inVpc(privateSubnets)));
+        arnOf.set(
+          c.id,
+          priced(node("elasticache", "replicationgroup", n, n, `replicationgroup:${n}`, inVpc(privateSubnets)), {
+            kind: "cache",
+            nodeType: c.options.nodeType,
+            engine: c.options.engine,
+            nodes: c.options.nodes,
+          }),
+        );
         securityGroup(c);
         break;
       case "bucket":
-        arnOf.set(c.id, node("s3", "bucket", n, n, n));
+        arnOf.set(c.id, priced(node("s3", "bucket", n, n, n), { kind: "bucket", bytes: 0 }));
         break;
       case "table":
-        arnOf.set(c.id, node("dynamodb", "table", n, n, `table/${n}`));
+        arnOf.set(
+          c.id,
+          priced(node("dynamodb", "table", n, n, `table/${n}`), {
+            kind: "table",
+            bytes: 0,
+            onDemand: c.options.billing === "on-demand",
+            read: c.options.read,
+            write: c.options.write,
+          }),
+        );
         break;
       case "queue": {
         const queue = c.options.fifo ? `${n}.fifo` : n;
-        arnOf.set(c.id, node("sqs", "queue", queue, queue, queue));
-        if (c.options.deadLetter) node("sqs", "queue", `${n}-dlq${c.options.fifo ? ".fifo" : ""}`, `${n}-dlq${c.options.fifo ? ".fifo" : ""}`, `${n}-dlq${c.options.fifo ? ".fifo" : ""}`);
+        arnOf.set(c.id, priced(node("sqs", "queue", queue, queue, queue), { kind: "queue", fifo: c.options.fifo }));
+        const dlq = `${n}-dlq${c.options.fifo ? ".fifo" : ""}`;
+        if (c.options.deadLetter) priced(node("sqs", "queue", dlq, dlq, dlq), { kind: "queue", fifo: c.options.fifo });
         break;
       }
       case "function":
-        arnOf.set(c.id, node("lambda", "function", n, n, `function:${n}`, c.options.inVpc ? inVpc(privateSubnets) : {}));
+        arnOf.set(c.id, priced(node("lambda", "function", n, n, `function:${n}`, c.options.inVpc ? inVpc(privateSubnets) : {}), { kind: "function", arm: false, memoryMb: c.options.memoryMb }));
         if (c.options.inVpc) securityGroup(c);
         node("iam", "role", `${n}-role`, `${n}-role`, `role/${n}-role`);
         break;
       case "bus":
-        arnOf.set(c.id, node("events", "event-bus", n, n, `event-bus/${n}`));
+        arnOf.set(c.id, priced(node("events", "event-bus", n, n, `event-bus/${n}`), { kind: "bus" }));
         break;
       case "parameter":
-        arnOf.set(c.id, node("ssm", "parameter", c.options.path, c.options.path, `parameter${c.options.path}`));
+        arnOf.set(c.id, priced(node("ssm", "parameter", c.options.path, c.options.path, `parameter${c.options.path}`), { kind: "parameter", advanced: false }));
         break;
       case "secret":
-        arnOf.set(c.id, node("secretsmanager", "secret", n, n, `secret:${n}`));
+        arnOf.set(c.id, priced(node("secretsmanager", "secret", n, n, `secret:${n}`), { kind: "secret" }));
         break;
     }
     // An instance that calls AWS services gets a role (its instance profile).
@@ -124,5 +181,5 @@ export function designToDiagram(design: TDesign): TLayoutInput {
       }
     }
   }
-  return { nodes, links };
+  return { nodes, links, facts };
 }

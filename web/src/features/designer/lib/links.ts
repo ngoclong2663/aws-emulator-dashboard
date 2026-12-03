@@ -1,4 +1,4 @@
-export const DESIGN_VIEWS = ["design", "diagram"] as const;
+export const DESIGN_VIEWS = ["design", "diagram", "cost"] as const;
 export type TDesignView = (typeof DESIGN_VIEWS)[number];
 
 export const DESIGNS_HREF = "/designer";
