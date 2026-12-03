@@ -14,3 +14,6 @@ export const TEMPLATE_OPTIONS: { value: TCreateDesignValues["template"]; label: 
   { value: "empty", label: "Empty design" },
   ...TEMPLATES.map((t) => ({ value: t.id as TCreateDesignValues["template"], label: t.label })),
 ];
+
+export const fromTagSchema = z.object({ name: designNameSchema });
+export type TFromTagValues = z.infer<typeof fromTagSchema>;

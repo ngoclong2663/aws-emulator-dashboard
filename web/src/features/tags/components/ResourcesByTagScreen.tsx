@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { ConsoleButton } from "@/components/console/ConsoleButton";
 import { ConsoleSelect } from "@/components/console/ConsoleSelect";
 import { ListPage } from "@/components/console/ResourcePages";
 import { SimpleTable } from "@/components/console/SimpleTable";
@@ -58,6 +59,13 @@ export function ResourcesByTagScreen({ tagKey, tagValue, view }: ResourcesByTagS
       description="Every resource in the emulator with the tag you choose. Terraform's default_tags put one on everything a stack makes."
       notice={null}
       query={s.tags}
+      actions={
+        s.key && s.value !== null ? (
+          <ConsoleButton onClick={s.openAsDesign} title="The resources with this tag, read back as a design to change, price and turn into Terraform">
+            Open as a design
+          </ConsoleButton>
+        ) : null
+      }
     >
       <div className="flex flex-col gap-4">
         {s.keys.length === 0 ? (

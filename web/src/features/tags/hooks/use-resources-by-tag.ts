@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { fromTagHref } from "@/features/designer/lib/links";
+
 import { serviceLabel, typeLabel } from "../lib/labels";
 import { useTaggedResources, useTags } from "./use-tags";
 
@@ -54,6 +56,7 @@ export function useResourcesByTag(tagKey: string | null, tagValue: string | null
   return {
     tags,
     resources,
+    openAsDesign: () => value !== null && router.push(fromTagHref(key, value)),
     keys,
     key,
     value,

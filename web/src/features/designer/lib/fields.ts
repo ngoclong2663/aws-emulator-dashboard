@@ -138,3 +138,31 @@ export function placementOf(c: TComponent): string {
       return "Outside the VPC";
   }
 }
+
+/** The component's options in a line: "t3.micro, 8 GB gp3, public IPv4". */
+export function settingsOf(c: TComponent, nameOf: (id: string) => string): string {
+  switch (c.kind) {
+    case "instance":
+      return [c.options.instanceType, `${c.options.volumeGb} GB ${c.options.volumeType}`, c.options.public ? "public IPv4" : "private"].join(", ");
+    case "balancer":
+      return `${c.options.scheme === "internal" ? "Internal" : "Internet-facing"}, :${c.options.port} to :${c.options.targetPort}`;
+    case "database":
+      return [c.options.engine === "mysql" ? "MySQL" : "PostgreSQL", c.options.instanceClass, `${c.options.storageGb} GB`, ...(c.options.multiAz ? ["Multi-AZ"] : [])].join(", ");
+    case "cache":
+      return `${c.options.engine === "valkey" ? "Valkey" : "Redis"}, ${c.options.nodes} × ${c.options.nodeType}`;
+    case "bucket":
+      return c.options.versioning ? "Versioning on" : "Versioning off";
+    case "table":
+      return [`Key ${c.options.partitionKey}${c.options.sortKey ? ` + ${c.options.sortKey}` : ""}`, c.options.billing === "on-demand" ? "on-demand" : `${c.options.read} RCU, ${c.options.write} WCU`].join(", ");
+    case "queue":
+      return [c.options.fifo ? "FIFO" : "Standard", ...(c.options.deadLetter ? ["dead-letter queue"] : [])].join(", ");
+    case "function":
+      return [c.options.runtime, `${c.options.memoryMb} MB`, ...(c.options.inVpc ? ["in the VPC"] : [])].join(", ");
+    case "bus":
+      return `Source ${c.options.source}`;
+    case "parameter":
+      return `${c.options.path} = ${c.options.refersTo !== null ? `${nameOf(c.options.refersTo)}'s address` : c.options.value || "(empty)"}`;
+    case "secret":
+      return "Value set after apply";
+  }
+}

@@ -13,5 +13,11 @@ export function designHref(name: string, view: TDesignView = "design"): string {
 /** "shop.json", "shop.drawio", "shop-terraform.zip". */
 export const fileName = (design: string, ext: "json" | "drawio" | "zip") => (ext === "zip" ? `${design}-terraform.zip` : `${design}.${ext}`);
 
+/** Resources by tag, Key = Value. */
+export const taggedHref = (key: string, value: string) => `/resources?${new URLSearchParams({ key, value })}`;
+
 /** Where the applied design shows: Resources by tag, Project = its name. */
-export const appliedHref = (design: string) => `/resources?${new URLSearchParams({ key: "Project", value: design })}`;
+export const appliedHref = (design: string) => taggedHref("Project", design);
+
+/** "Open as a design": the tagged stack Key = Value read back as a design. */
+export const fromTagHref = (key: string, value: string) => `/designer/from-tag?${new URLSearchParams({ key, value })}`;
