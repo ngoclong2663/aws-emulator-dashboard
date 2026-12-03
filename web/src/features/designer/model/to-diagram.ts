@@ -14,6 +14,9 @@ const ACCOUNT = "000000000000";
 /** Instances, load balancers, databases, caches, and functions placed in it, need the VPC. */
 export const needsVpc = (c: TComponent) => c.kind === "instance" || c.kind === "balancer" || c.kind === "database" || c.kind === "cache" || (c.kind === "function" && c.options.inVpc);
 
+/** The rule a bus gets for each target: "shop-events-to-shop-jobs", at most 64 characters. */
+export const busRuleName = (bus: string, target: string) => `${bus}-to-${target}`.slice(0, 64);
+
 /** The design as a diagram: what the Terraform will make, and the lines between. */
 export function designToDiagram(design: TDesign): TLayoutInput {
   const { nodes, links } = designResources(design);
@@ -171,7 +174,7 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
         node("lambda", "event-source-mapping", `${c.name}-${t.name}`, `${c.name} → ${t.name}`, `event-source-mapping:${c.name}-${t.name}`);
         links.push({ from, to, kind: "trigger", label: "triggers" });
       } else if (c.kind === "bus") {
-        const ruleName = `${c.name}-to-${t.name}`.slice(0, 64);
+        const ruleName = busRuleName(c.name, t.name);
         const ruleArn = node("events", "rule", `${c.name}/${ruleName}`, ruleName, `rule/${c.name}/${ruleName}`);
         links.push({ from, to: ruleArn, kind: "rule", label: "" });
         links.push({ from: ruleArn, to, kind: "target", label: "" });

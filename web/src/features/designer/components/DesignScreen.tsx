@@ -15,6 +15,7 @@ import { DESIGNS_HREF, type TDesignView } from "../lib/links";
 import { DesignCostPanel } from "./DesignCostPanel";
 import { DesignDiagramPanel } from "./DesignDiagramPanel";
 import { DesignPanel } from "./DesignPanel";
+import { DesignTerraformPanel } from "./DesignTerraformPanel";
 
 type DesignScreenProps = { name: string; view: TDesignView };
 
@@ -54,6 +55,9 @@ export function DesignScreen({ name, view }: DesignScreenProps) {
             <TabsTrigger value="cost" className="px-3">
               Cost
             </TabsTrigger>
+            <TabsTrigger value="terraform" className="px-3">
+              Terraform
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="design">
             <DesignPanel design={d} onRenamed={s.renamed} />
@@ -62,6 +66,7 @@ export function DesignScreen({ name, view }: DesignScreenProps) {
             <DesignDiagramPanel design={d} />
           </TabsContent>
           <TabsContent value="cost">{view === "cost" ? <DesignCostPanel design={d} /> : null}</TabsContent>
+          <TabsContent value="terraform">{view === "terraform" ? <DesignTerraformPanel design={d} onEdit={() => s.chooseView("design")} /> : null}</TabsContent>
         </Tabs>
       )}
       <ConfirmDeleteDialog

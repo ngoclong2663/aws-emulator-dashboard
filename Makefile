@@ -153,10 +153,11 @@ backend-check: ## cargo fmt --check and clippy -D warnings
 parity: ## Compare the Next.js and Rust APIs step by step (needs both running, e.g. make web-rust)
 	python3 scripts/api-parity.py
 
-# --- Terraform: infra/terraform-example, or TF_DIR=terraform-my-app ------------------------------
+# --- Terraform: infra/terraform-example, TF_DIR=terraform-my-app, or TF_DIR=design-<name> --------
+# (design-<name>: a design's Terraform, downloaded from the console's architecture designer).
 # TARGET=emulator (default): Terraform runs in Docker on the emulator container's network, so
 # 127.0.0.1:9297 is the emulator, and applies without asking.
-# TARGET=aws (terraform-example only): your AWS account, with your own credentials (~/.aws read-only,
+# TARGET=aws (terraform-example and design-*): your AWS account, with your own credentials (~/.aws read-only,
 # AWS_PROFILE, AWS_REGION or the AWS_* keys), never the emulator's. Its state is the workspace `aws`,
 # apart from the emulator's, and Terraform asks before it changes anything: it costs money.
 TF_DIR ?= terraform-example
@@ -179,8 +180,8 @@ TF_YES   := -auto-approve -input=false
 endif
 
 tf-aws-check:
-	@test "$(TF_DIR)" = terraform-example || { echo "TARGET=aws is for infra/terraform-example only"; exit 1; }
-	@echo "TARGET=aws: your AWS account ($${AWS_PROFILE:-default profile}). RDS, ElastiCache, the load balancer and EC2 are billed."
+	@case "$(TF_DIR)" in terraform-example|design-*) ;; *) echo "TARGET=aws is for infra/terraform-example and infra/design-* only"; exit 1;; esac
+	@echo "TARGET=aws: your AWS account ($${AWS_PROFILE:-default profile}). What it makes is billed: RDS, ElastiCache, load balancers and EC2 by the hour."
 
 tf-init: $(TF_NEEDS)
 	$(TF) init -input=false

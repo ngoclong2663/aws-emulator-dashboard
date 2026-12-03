@@ -45,3 +45,6 @@ target/
 
 # The zip Terraform builds for the example function
 infra/terraform-example/.build/
+
+# Designs' Terraform, downloaded from the architecture designer and unzipped here to apply
+infra/design-*/
