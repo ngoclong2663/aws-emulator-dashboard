@@ -10,11 +10,12 @@ import {
   SlidersHorizontalIcon,
   SquareFunctionIcon,
   Table2Icon,
+  TagsIcon,
   UsersIcon,
   WaypointsIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam", "resources"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Security and identity" | "Management";
@@ -234,6 +235,17 @@ export const SERVICES: Record<TServiceId, TService> = {
       },
     ],
     keywords: "identity access management permission access key",
+  },
+  resources: {
+    id: "resources",
+    name: "Resources by tag",
+    title: "Resources by tag",
+    description: "Every resource with a tag, across services",
+    category: "Management",
+    icon: TagsIcon,
+    href: "/resources",
+    sections: [{ links: [{ label: "Resources by tag", href: "/resources" }] }],
+    keywords: "tag tags project environment terraform stack default_tags resource groups tag editor",
   },
 };
 

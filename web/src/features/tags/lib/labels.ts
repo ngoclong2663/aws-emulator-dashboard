@@ -1,0 +1,109 @@
+import type { TTaggedResource } from "../types";
+
+/** The console's name for the service an ARN names. */
+const SERVICE_LABELS: Record<string, string> = {
+  dynamodb: "DynamoDB",
+  ec2: "EC2",
+  elasticache: "ElastiCache",
+  elasticloadbalancing: "Load balancing",
+  events: "EventBridge",
+  iam: "IAM",
+  lambda: "Lambda",
+  rds: "RDS",
+  s3: "S3",
+  secretsmanager: "Secrets Manager",
+  sqs: "SQS",
+  ssm: "Parameter Store",
+};
+
+/** In EC2's ARNs, but shown under VPC in the console. */
+const VPC_TYPES = new Set(["vpc", "subnet", "security-group", "route-table", "internet-gateway", "network-acl", "nat-gateway", "vpc-endpoint"]);
+
+export function serviceLabel(r: Pick<TTaggedResource, "service" | "type">): string {
+  if (r.service === "ec2" && VPC_TYPES.has(r.type)) return "VPC";
+  return SERVICE_LABELS[r.service] ?? r.service;
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  db: "DB instance",
+  cluster: "Cluster",
+  replicationgroup: "Replication group",
+  serverlesscache: "Serverless cache",
+  loadbalancer: "Load balancer",
+  targetgroup: "Target group",
+  "listener-rule": "Listener rule",
+  vpc: "VPC",
+};
+
+/** "security-group" → "Security group". */
+export function typeLabel(type: string): string {
+  const known = TYPE_LABELS[type];
+  if (known) return known;
+  const words = type.replace(/-/gu, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const enc = encodeURIComponent;
+
+/** A listener's or rule's ARN, as its load balancer's. */
+const loadBalancerArn = (arn: string) => {
+  const [head, path = ""] = arn.split(/:listener(?:-rule)?\//u);
+  return `${head}:loadbalancer/${path.split("/").slice(0, 3).join("/")}`;
+};
+
+/** The resource's page in the console, or null when the console has none. */
+export function hrefOf(r: TTaggedResource): string | null {
+  const { service, type, id, arn, vpcId } = r;
+  switch (`${service}:${type}`) {
+    case "s3:bucket":
+      return `/s3/${enc(id)}`;
+    case "sqs:queue":
+      return `/sqs/${enc(id)}`;
+    case "dynamodb:table":
+      return `/dynamodb/${enc(id)}`;
+    case "ec2:instance":
+      return `/ec2/instances/${enc(id)}`;
+    case "ec2:vpc":
+      return `/vpc/${enc(id)}`;
+    case "ec2:subnet":
+    case "ec2:security-group":
+    case "ec2:route-table":
+    case "ec2:internet-gateway":
+      return vpcId ? `/vpc/${enc(vpcId)}` : null;
+    case "elasticloadbalancing:loadbalancer":
+      return `/ec2/load-balancers/view?arn=${enc(arn)}`;
+    case "elasticloadbalancing:listener":
+    case "elasticloadbalancing:listener-rule":
+      return `/ec2/load-balancers/view?arn=${enc(loadBalancerArn(arn))}`;
+    case "elasticloadbalancing:targetgroup":
+      return `/ec2/target-groups/view?arn=${enc(arn)}`;
+    case "events:event-bus":
+      return `/eventbridge/rules?bus=${enc(id)}`;
+    case "events:rule": {
+      const [bus, name] = id.includes("/") ? id.split("/") : ["default", id];
+      return `/eventbridge/rules/view?bus=${enc(bus)}&name=${enc(name)}`;
+    }
+    case "lambda:function":
+      return `/lambda/functions/view?name=${enc(id)}`;
+    case "ssm:parameter":
+      return `/ssm/parameter?name=${enc(id)}`;
+    case "rds:db":
+      return `/rds/databases/instance/${enc(id)}`;
+    case "rds:cluster":
+      return `/rds/databases/cluster/${enc(id)}`;
+    case "elasticache:replicationgroup":
+      return `/elasticache/caches/group/${enc(id)}`;
+    case "elasticache:cluster":
+      return `/elasticache/caches/cluster/${enc(id)}`;
+    case "elasticache:serverlesscache":
+      return `/elasticache/caches/serverless/${enc(id)}`;
+    case "iam:role":
+      return `/iam/roles/${enc(id)}`;
+    case "iam:user":
+      return `/iam/users/${enc(id)}`;
+    case "secretsmanager:secret":
+      return `/secrets/secret?id=${enc(arn)}`;
+    default:
+      return null;
+  }
+}
