@@ -474,7 +474,15 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
       }
       case "parameter": {
         const target = c.options.refersTo ? byId.get(c.options.refersTo) : undefined;
-        items.push(resource(self, [attr("name", str(c.options.path)), attr("type", str("String")), attr("value", target ? addressOf(target) : str(c.options.value))]));
+        // Name: the component's, which AWS keeps nowhere else ("Open as a design" reads it back).
+        items.push(
+          resource(self, [
+            attr("name", str(c.options.path)),
+            attr("type", str("String")),
+            attr("value", target ? addressOf(target) : str(c.options.value)),
+            attr("tags", object([["Name", str(n)]])),
+          ]),
+        );
         break;
       }
       case "secret":
