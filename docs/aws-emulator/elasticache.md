@@ -74,6 +74,8 @@ Adding replicas or shards and changing the node type happen in place, and the da
 
 AUTH tokens and user passwords are **written in Terraform's state**.
 
+A replication group's `port` attribute is **empty (null)** in Terraform, so `"redis://${…primary_endpoint_address}:${…port}"` fails to plan. Write `:6379` (measured 2026-12-03, with Valkey 8.0 and Redis 7.1 groups).
+
 ## 5. Using it
 ```bash
 aws elasticache create-replication-group --replication-group-id shop --replication-group-description shop \

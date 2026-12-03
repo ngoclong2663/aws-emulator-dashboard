@@ -95,6 +95,29 @@ Set `AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem` so the provider trusts the emula
 | `aws_elasticache_replication_group` | Needs `lifecycle { ignore_changes = [port] }`: without it, **every apply replaces the cache and its data is lost**. See [elasticache.md](elasticache.md) |
 | **Provider 6.x** | **`aws_s3_bucket` hangs at "Still creating…"**: v6 reads bucket tags through the S3 Control API at `000000000000.s3-control.us-east-1.amazonaws.com`. Even with an `s3control` endpoint, v6 puts the account ID in the host (`000000000000.127.0.0.1`), which can't resolve. The emulator docs list S3 Control as unreachable for this reason. Use 5.x, or keep S3 buckets out of v6 configurations |
 
+## A design's Terraform (architecture designer)
+The console's **Architecture designer** (`/designer`, [epic 17](../../pdm/epic17_architecture_designer/epic17_architecture_designer.md)) writes Terraform for a design on its **Terraform** tab: `main.tf`, `outputs.tf`, `design.json`, a README and a `.gitignore`, in `<name>-terraform.zip`. It has the example's skeleton (`target`, `project`, `region`, `emulator_port`, the same provider block, `default_tags`), so it applies the same way:
+
+```bash
+unzip ~/Downloads/shop-terraform.zip -d infra/design-shop   # infra/design-*/ is git-ignored
+make tf-apply TF_DIR=design-shop                             # the emulator
+make tf-apply TF_DIR=design-shop TARGET=aws AWS_PROFILE=<you>   # your AWS account: billed, asks first
+make tf-destroy TF_DIR=design-shop
+```
+
+`TARGET=aws` works for `terraform-example` and `design-*` folders only. Every resource is tagged `Project=<design name>`, so Resources by tag shows the stack with its diagram and cost.
+
+Measured on 1.0.635 (2026-12-03) with three designs that use every option: 41, 72 and 17 resources applied with no error, then **no changes** on a second plan, then destroyed and applied again. On each, Resources by tag gave the same cost as the design. What the designs needed beyond the example:
+
+| Check | Result |
+|---|---|
+| Arm instances | The `al2023-ami-kernel-default-arm64` parameter returns an AMI; a `t4g.small` starts from it |
+| Lambda behind an ALB | `target_type = "lambda"` groups, their permission and attachment, and path rules apply and re-plan clean |
+| MySQL, Redis | `engine_version = "8.0"` (MySQL, Multi-AZ) and `"7.1"` (Redis OSS) apply |
+| Cache URL | A replication group's `port` is null: write `:6379` (see [elasticache.md](elasticache.md)) |
+| Secrets | `recovery_window_in_days = 0` deletes at once, so the name can be used again on the next apply |
+| FIFO queue as a rule target | Needs `sqs_target { message_group_id }`; with a dead-letter queue (also FIFO) and `redrive_policy`, applies clean |
+
 ## Tips
 - **Run Terraform where `127.0.0.1:9297` is the emulator.** The make targets run it in Docker on the emulator container's network; on Linux you can also run it on the host.
 - **State is local** (`infra/terraform-example/terraform.tfstate`, git-ignored). The emulator forgets everything when it stops, so after a restart **delete the state file** and apply again. Applying over the old state fails while refreshing it (`InvalidGroupId.Malformed` for the security group, measured).

@@ -31,6 +31,7 @@ make parity            # compare the Next.js and Rust APIs (needs both running: 
 make build             # production build
 make tf-apply          # apply infra/terraform-example to the emulator (AWS provider 5.x; tf-plan / tf-destroy)
 make tf-apply TARGET=aws  # the same stack on your AWS account, with your credentials (asks first; billed)
+make tf-apply TF_DIR=design-<name>  # a design's Terraform from /designer, unzipped in infra/design-<name>/
 make console           # the console in a container on http://127.0.0.1:8080 (Next.js: pages and /api/v1)
 make local-deploy APP=fastapi  # deploy a sample backend as on AWS (nestjs, go too); make local-deploy-test
 make help              # every target

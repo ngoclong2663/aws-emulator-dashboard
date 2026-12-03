@@ -34,7 +34,7 @@ The control plane uses the query protocol with XML responses, like IAM. Instance
 | Without a subnet group | The `default` one, in the default VPC. A fresh emulator gives it a VPC that doesn't exist. Without security groups, a database names one that doesn't exist |
 | Accepted here, refused by AWS | Reserved user names (`admin` and `user` on PostgreSQL: AWS publishes no full list, so these come from other sources), bad database names, a security group that doesn't exist **or belongs to another VPC**, stopping a replica or its source, rebooting twice, a snapshot of a cluster's instance, a final snapshot of a replica, deletion protection on a cluster's instance, **deleting an automated snapshot**. The console refuses these, in both APIs |
 | Different defaults | `PubliclyAccessible` is on, and without security groups one that doesn't exist is named. The console asks for private, and for the VPC's default group. Snapshot names keep their case (AWS lowers them, and so does the console) |
-| Terraform | `aws_db_instance`, `aws_db_subnet_group` and `aws_db_parameter_group` apply, re-plan with **no changes**, and destroy. The instance takes about 80 s: the provider waits before it checks |
+| Terraform | `aws_db_instance`, `aws_db_subnet_group` and `aws_db_parameter_group` apply, re-plan with **no changes**, and destroy. The instance takes about 80 s: the provider waits before it checks. Also MySQL `engine_version = "8.0"` with `multi_az = true` and `manage_master_user_password` (2026-12-03) |
 
 ### SQL on a PostgreSQL instance (measured: 16 of 39 statements fail)
 | Works | Fails |

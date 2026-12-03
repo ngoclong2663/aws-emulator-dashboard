@@ -11,7 +11,7 @@ EC2 runs virtual machines (**instances**) from machine images (**AMIs**), with a
 
 | Area | Result (measured) |
 |---|---|
-| AMIs | `DescribeImages` lists Amazon images; the public parameter `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64` returns an AMI ID |
+| AMIs | `DescribeImages` lists Amazon images; the public parameter `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64` returns an AMI ID, and so does `…-arm64` (a `t4g.small` started from it through Terraform, 2026-12-03) |
 | Instance types | `DescribeInstanceTypes` has real specs (`t3.micro`: 2 vCPU, 1,024 MiB) |
 | Key pairs | Create (with fingerprint), delete |
 | `RunInstances` | `pending` → **`running` in about 2 s**, with a private IP from the subnet (`172.31.0.4` in the default VPC, `10.30.0.4` in a Terraform VPC) and a public IP (`54.0.0.x`) |

@@ -55,6 +55,7 @@ Deleting a load balancer deletes its listeners and rules. Its target groups stay
 | Network interfaces | One per subnet. They keep the subnets, security groups and VPC from being deleted |
 | IAM | `elasticloadbalancing:DescribeLoadBalancers` is never checked (see [iam.md](iam.md)) |
 | Terraform | `aws_lb`, `aws_lb_target_group`, `aws_lb_listener`, `aws_lb_listener_rule` and `aws_lb_target_group_attachment` apply, re-plan with **no changes**, and destroy. `aws_lb` takes 1 minute: the provider waits before it checks |
+| Lambda targets (Terraform, 2026-12-03) | A `target_type = "lambda"` group, its `aws_lambda_permission` for `elasticloadbalancing.amazonaws.com` and the attachment apply, re-plan with no changes and destroy, on an internet-facing and an internal ALB, with path rules beside an instance group. One function in a group per load balancer. Requests to them weren't tried (forwarding never reaches a target, above). The ALB's `dns_name` is `127.0.0.1:<port>` |
 
 ## 4. Using it
 ```bash
