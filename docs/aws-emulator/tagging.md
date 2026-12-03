@@ -39,6 +39,29 @@ The **Diagram** tab (`&view=diagram`) draws the same resources with their links,
 
 Measured on tf-demo: every one of these answers in the emulator, and the diagram shows all 8 of tf-demo's links. **Download .drawio** saves the same picture for draw.io (diagrams.net) with AWS's architecture icons, made to the rules of the `aws-architecture-diagram` skill (AWS's `deploy-on-aws` plugin in the Claude plugin marketplace); its validator passes on the file.
 
+### Open as a design
+With a key and one value chosen, **Open as a design** (`/designer/from-tag?key=&value=`) reads the tagged stack back as an Architecture designer design ([epic 17](../../pdm/epic17_architecture_designer/epic17_architecture_designer.md)). Both APIs answer `GET /api/v1/tags/design?key=&value=`: the diagram's nodes and links, each node with a `fact` (what the designer needs, or null):
+
+| Kind | Fact | Read from |
+|---|---|---|
+| Instance | Type, state, public IPv4, root volume size and type, the role of its instance profile | `DescribeInstances`, `DescribeVolumes`, `GetInstanceProfile` |
+| Load balancer | Type, scheme, DNS name, listener ports | `DescribeLoadBalancers`, `DescribeListeners` |
+| Target group | Target type, port, the lowest priority of the listener rules that forward to it (null: only a default action) | `DescribeTargetGroups`, `DescribeListeners`, `DescribeRules` |
+| Database, cache | Engine, class or node type, storage or nodes, Multi-AZ, endpoint address | `DescribeDBInstances`, `DescribeReplicationGroups` |
+| Bucket, table | Versioning; keys, billing mode, capacity | `GetBucketVersioning`, `DescribeTable` |
+| Queue | FIFO, URL, dead-letter queue | `GetQueueUrl`, `GetQueueAttributes` (`RedrivePolicy`) |
+| Function | Runtime, memory, in a VPC, role | `ListFunctions` |
+| Rule, parameter, secret | Event pattern; path, type, value (not for a SecureString); name | `DescribeRule`, `GetParameters`, `ListSecrets` |
+| Role | The Allow statements of its inline policies | `ListRolePolicies`, `GetRolePolicy` |
+
+The browser turns that into a design (`features/designer/model/from-tag.ts`):
+
+- **Folded in:** what a design's Terraform makes around its components: VPC, subnets, internet gateway, route tables, security groups, volumes, target groups, listeners and their rules (a fixed-response rule too, which a design doesn't make: tf-demo's `/status`), event source mappings, dead-letter queues, rules from a bus to a queue or function, the roles of instances and functions.
+- **Connections:** listener and target links (balancer → instance or function), triggers (queue → function), bus rules (bus → queue or function), security group rules (instance or function → database or cache), and each role's statements (instance or function → the queue it may send to, the table, bucket, bus, parameter or secret it may use). A parameter whose value is another component's address refers to it.
+- **Left out, with the reason:** what a design can't hold: other load balancer types, engines other than PostgreSQL and MySQL, parameters under `/aws` or `/ssm`, roles no instance or function uses, schedules and other kinds, terminated instances (EC2 lists them for a while), and anything past 30 components.
+- **Notes:** what had to change: an instance type, class or runtime the designer doesn't list, several listener ports, a rule pattern that matches on more than `source`, a SecureString whose value isn't read.
+- Components keep the resources' names; a parameter's comes from its `Name` tag, which a design's Terraform sets.
+
 ### The cost
 The **Cost** tab (`&view=cost`) estimates what the tagged resources would cost a month on AWS (`GET /api/v1/tags/cost?key=&value=`). What each resource is comes from the emulator; its price comes from **AWS's real Price List API**, never from the emulator's sample (below).
 

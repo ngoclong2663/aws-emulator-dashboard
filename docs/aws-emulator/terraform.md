@@ -118,6 +118,8 @@ Measured on 1.0.635 (2026-12-03) with three designs that use every option: 41, 7
 | Secrets | `recovery_window_in_days = 0` deletes at once, so the name can be used again on the next apply |
 | FIFO queue as a rule target | Needs `sqs_target { message_group_id }`; with a dead-letter queue (also FIFO) and `redrive_policy`, applies clean |
 
+**Back from the emulator:** Resources by tag's **Open as a design** reads an applied stack back as a design (see [tagging.md](tagging.md#open-as-a-design)). For the 3 templates and the 3 designs above, the regenerated Terraform equals the applied one block for block (measured 2026-12-03). A parameter is tagged `Name = <component name>`, since AWS keeps that name nowhere else. Terminated instances still show in the tagging API for a while after a destroy, so they are left out.
+
 ## Tips
 - **Run Terraform where `127.0.0.1:9297` is the emulator.** The make targets run it in Docker on the emulator container's network; on Linux you can also run it on the host.
 - **State is local** (`infra/terraform-example/terraform.tfstate`, git-ignored). The emulator forgets everything when it stops, so after a restart **delete the state file** and apply again. Applying over the old state fails while refreshing it (`InvalidGroupId.Malformed` for the security group, measured).
