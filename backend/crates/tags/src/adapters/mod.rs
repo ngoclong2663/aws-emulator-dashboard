@@ -11,7 +11,10 @@ macro_rules! all {
     };
 }
 
+mod aws_cost;
 mod aws_diagram;
 mod aws_tags;
+mod price_list;
 
 pub use aws_tags::AwsTagStore;
+pub use price_list::AwsPriceList;

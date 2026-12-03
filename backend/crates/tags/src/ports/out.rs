@@ -3,7 +3,10 @@ use std::collections::{BTreeSet, HashMap};
 use async_trait::async_trait;
 
 use crate::{
-    domain::{Extra, Found, TaggedResource, Wiring},
+    domain::{
+        CostProblem, Extra, Found, TaggedResource, Wiring,
+        cost::{CostFact, Price, PriceKey},
+    },
     error::TagsError,
 };
 
@@ -22,4 +25,18 @@ pub trait TagStore: Send + Sync + 'static {
     async fn extras(&self, kinds: &BTreeSet<String>) -> R<HashMap<String, Extra>>;
     /// Where these resources sit and how they link, as the services say: only their kinds are read.
     async fn wiring(&self, resources: &[TaggedResource]) -> R<Wiring>;
+    /// What each of these resources is, as far as its price goes, by ARN: only their kinds are read.
+    async fn cost_facts(&self, resources: &[TaggedResource]) -> R<HashMap<String, CostFact>>;
+}
+
+/// AWS's real Price List API, with the user's own AWS credentials: never the emulator.
+#[async_trait]
+pub trait PriceList: Send + Sync + 'static {
+    /// None when credentials are found. Nothing is sent to AWS.
+    async fn credentials_problem(&self) -> Option<CostProblem>;
+    /// AWS's price for each key, by its ID (None: AWS has no such product).
+    async fn prices(
+        &self,
+        keys: &[PriceKey],
+    ) -> Result<HashMap<String, Option<Price>>, CostProblem>;
 }

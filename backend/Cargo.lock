@@ -449,6 +449,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-pricing"
+version = "1.127.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3f0d720a434bc8c854d5990abf077cb10d1aeac04cb12d844bff6671fe63a70"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-rds"
 version = "1.166.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3643,14 +3666,20 @@ name = "tags"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "aws-config",
+ "aws-credential-types",
+ "aws-sdk-dynamodb",
  "aws-sdk-ec2",
  "aws-sdk-elasticache",
  "aws-sdk-elasticloadbalancingv2",
  "aws-sdk-eventbridge",
  "aws-sdk-iam",
  "aws-sdk-lambda",
+ "aws-sdk-pricing",
  "aws-sdk-rds",
  "aws-sdk-resourcegroupstagging",
+ "aws-sdk-s3",
+ "aws-sdk-ssm",
  "axum",
  "futures",
  "serde",

@@ -85,7 +85,7 @@ def aws(service, method, path, body, target=None):
         key = sign(key, part)
     signature = sign(key, f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{digest(canonical.encode())}").hex()
     headers = {
-        "Content-Type": "application/x-www-form-urlencoded" if query else "application/x-amz-json-1.1" if target else "application/json",
+        "Content-Type": "application/x-www-form-urlencoded" if query else f"application/x-amz-json-{'1.0' if service == 'dynamodb' else '1.1'}" if target else "application/json",
         **({"X-Amz-Target": target} if target else {}),
         "X-Amz-Date": stamp,
         "Authorization": f"AWS4-HMAC-SHA256 Credential={keys['aws_access_key_id']}/{scope}, SignedHeaders=host;x-amz-date, Signature={signature}",
@@ -1589,6 +1589,52 @@ def scenario(base, sfx, with_lambda=True):
     # tf-demo has every kind of link: listener, target, trigger, rule, security group rules.
     _, held = step("tags diagram held", "GET", "/tags/diagram?key=Project&value=tf-demo")
     steps.append(("tags diagram held values", 200, held, True, 200))
+
+    # The cost: a secret (a monthly charge), a provisioned table (capacity hours), a FIFO queue (per use),
+    # with the queue, bus, rule, role and parameter above. Prices only when the APIs find AWS credentials.
+    sm = lambda action, **f: aws("secretsmanager", "POST", "/", f, f"secretsmanager.{action}")
+    ddb = lambda action, **f: aws("dynamodb", "POST", "/", f, f"DynamoDB_20120810.{action}")
+    tsecret, ttable, tfifo = f"{n}-tsecret", f"{n}_ttable", f"{n}-tfifo.fifo"
+    must("cost secret made", sm("CreateSecret", Name=tsecret, SecretString="x", ClientRequestToken=uuid.uuid4().hex, Tags=[{"Key": tk, "Value": sfx}])[0] == 200)
+    capacity = {"ReadCapacityUnits": 5, "WriteCapacityUnits": 5}
+    must("cost table made", ddb("CreateTable", TableName=ttable, AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}], KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}], ProvisionedThroughput=capacity, Tags=[{"Key": tk, "Value": sfx}])[0] == 200)
+    must("cost fifo made", sq("CreateQueue", QueueName=tfifo, Attributes={"FifoQueue": "true"}, tags={tk: sfx})[0] == 200)
+    # A new table joins the tagging API a few seconds after CreateTable (measured): wait for all eight, so both APIs see them.
+    for _ in range(40):
+        if len(call(base, "GET", f"/tags/resources?key={tk}&value={sfx}")[1].get("resources", [])) == 8:
+            break
+        time.sleep(0.5)
+    _, cost = step("tags cost", "GET", f"/tags/cost?key={tk}&value={sfx}")
+    # A secret's ARN ends with six random characters.
+    steps.append(("tags cost values", 200, re.sub(r"-tsecret-\w{6}", "-tsecret-RANDOM", clean(cost)), True, 200))
+    cost = cost or {}
+    items = cost.get("items", [])
+    kind = lambda i: f"{i['service']}:{i['type']}"
+    charges = sorted((kind(i), i["charge"]) for i in items)
+    must("cost charges", charges == [("dynamodb:table", "fixed"), ("events:event-bus", "use"), ("events:rule", "free"), ("iam:role", "free"), ("secretsmanager:secret", "fixed"), ("sqs:queue", "use"), ("sqs:queue", "use"), ("ssm:parameter", "free")])
+    table = next((i for i in items if kind(i) == "dynamodb:table"), {})
+    must("cost table lines", [(l["label"], l["quantity"], l["unit"]) for l in table.get("lines", [])] == [("Storage", "0", "GB-months"), ("5 read capacity units", "3650", "RCU-hours"), ("5 write capacity units", "3650", "WCU-hours")])
+    secret = next((i for i in items if kind(i) == "secretsmanager:secret"), {})
+    must("cost secret line", [(l["label"], l["quantity"], l["unit"]) for l in secret.get("lines", [])] == [("Secret", "1", "secret-months")])
+    rates = {i["name"]: [r["label"] for r in i["perUse"]] for i in items if i["charge"] == "use"}
+    must("cost per use", rates.get(tfifo) == ["Requests"] and rates.get(tbus) == ["Custom events"])
+    if cost.get("source") == "aws":
+        price = {i["name"]: i["perUse"][0]["unitPrice"] for i in items if kind(i) == "sqs:queue"}
+        must("cost aws prices", (secret.get("monthly"), price.get(tfifo), cost.get("total")) == ("0.40", "0.0000005", "0.40"))
+    else:
+        must("cost without prices", cost.get("total") is None and (cost.get("problem") or {}).get("code") in ("NO_CREDENTIALS", "ACCESS_DENIED", "PRICE_LIST_FAILED") and all(l["unitPrice"] is None for i in items for l in i["lines"]))
+    same("cost unknown value", f"/tags/cost?key={tk}&value=nope-{sfx}")
+    step("tags cost no key", "GET", "/tags/cost", exact=True, expect=400)
+    step("tags cost value too long", "GET", f"/tags/cost?key={tk}&value={'v' * 257}", exact=True, expect=400)
+    _, held = step("tags cost held", "GET", "/tags/cost?key=Project&value=tf-demo")
+    steps.append(("tags cost held values", 200, held, True, 200))
+    sm("DeleteSecret", SecretId=tsecret, ForceDeleteWithoutRecovery=True)
+    for _ in range(20):  # a table can't be deleted while it is still being created
+        if ddb("DeleteTable", TableName=ttable)[0] == 200:
+            break
+        time.sleep(0.5)
+    sq("DeleteQueue", QueueUrl=qurl(tfifo))
+
     eb("RemoveTargets", Rule=trule, EventBusName=tbus, Ids=["q"])
     eb("DeleteRule", Name=trule, EventBusName=tbus)
     eb("DeleteEventBus", Name=tbus)

@@ -1,0 +1,1042 @@
+//! Pure rules of the cost estimate, as in the Next.js API (`cost-rules.ts`): what each resource is
+//! charged for, which AWS price that is, and the money. Every filter was checked against AWS's own
+//! price files (us-east-1, 2026-11-25): each finds exactly one product. Amounts are integers, so
+//! both APIs give the same cents.
+
+use std::collections::{HashMap, HashSet};
+
+use serde_json::Value;
+
+use super::model::{CostItem, CostLine, CostProblem, CostRate, TagCost, TaggedResource};
+
+/// AWS's calculator counts a month as 730 hours.
+pub const HOURS_PER_MONTH: i64 = 730;
+
+/// What a resource is, as far as its price goes: read from the emulator.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CostFact {
+    Instance {
+        instance_type: String,
+        platform: String,
+        tenancy: String,
+        running: bool,
+        public_ip: bool,
+    },
+    Volume {
+        size_gb: i64,
+        volume_type: String,
+    },
+    Balancer {
+        balancer_type: String,
+        public_zones: i64,
+    },
+    Nat,
+    Address,
+    Database {
+        instance_class: String,
+        engine: String,
+        multi_az: bool,
+        storage_gb: i64,
+        storage_type: String,
+    },
+    Cache {
+        node_type: String,
+        engine: String,
+        nodes: i64,
+    },
+    ServerlessCache,
+    Bucket {
+        bytes: i64,
+    },
+    Table {
+        bytes: i64,
+        on_demand: bool,
+        read: i64,
+        write: i64,
+    },
+    Function {
+        arm: bool,
+        memory_mb: i64,
+    },
+    Queue {
+        fifo: bool,
+    },
+    Bus,
+    Secret,
+    Parameter {
+        advanced: bool,
+    },
+}
+
+/// A GetProducts query: TERM_MATCH filters, then the product whose usage type (without its region
+/// prefix) starts with `usage`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriceKey {
+    pub service: String,
+    pub filters: Vec<(String, String)>,
+    pub usage: Option<String>,
+}
+
+impl PriceKey {
+    pub fn id(&self) -> String {
+        let mut parts = vec![self.service.clone()];
+        parts.extend(self.filters.iter().map(|(f, v)| format!("{f}={v}")));
+        parts.push(self.usage.clone().unwrap_or_default());
+        parts.join("|")
+    }
+}
+
+/// One price tier: from `begin` up to `end` (None: no end) units, in dollars per unit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tier {
+    pub begin: String,
+    pub end: Option<String>,
+    pub price: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Price {
+    pub tiers: Vec<Tier>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct PlannedLine {
+    label: String,
+    quantity: i128,
+    unit: String,
+    key: PriceKey,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct PlannedRate {
+    label: String,
+    unit: String,
+    key: PriceKey,
+}
+
+/// A resource's monthly charges and per-use prices, before prices.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plan {
+    charge: &'static str,
+    lines: Vec<PlannedLine>,
+    per_use: Vec<PlannedRate>,
+    note: Option<&'static str>,
+}
+
+// --- Problems: the same words in both APIs. ---
+
+pub fn problem(code: &str) -> CostProblem {
+    let message = match code {
+        "NO_CREDENTIALS" => {
+            "No AWS credentials were found. Prices come from AWS's Price List API with your own credentials: set AWS_PROFILE (or run aws sso login), then restart the console's API."
+        }
+        "ACCESS_DENIED" => {
+            "AWS refused your credentials for the Price List API. They need pricing:GetProducts."
+        }
+        _ => "AWS's Price List API couldn't be reached.",
+    };
+    let code = match code {
+        "NO_CREDENTIALS" | "ACCESS_DENIED" => code,
+        _ => "PRICE_LIST_FAILED",
+    };
+    CostProblem {
+        code: code.to_owned(),
+        message: message.to_owned(),
+    }
+}
+
+/// AWS error codes that mean "these credentials may not call the Price List API".
+pub const REFUSED: [&str; 6] = [
+    "AccessDeniedException",
+    "UnrecognizedClientException",
+    "InvalidSignatureException",
+    "ExpiredTokenException",
+    "InvalidClientTokenId",
+    "SignatureDoesNotMatch",
+];
+
+// --- Money: quantities in millionths, prices in 10^-10 dollars, amounts in 10^-16 dollars. ---
+
+const MICRO: i128 = 1_000_000;
+const CENT: i128 = 100_000_000_000_000;
+const GB: i128 = 1 << 30;
+
+/// "0.0104" → 104000000 at 10 digits. Digits past `digits` are dropped.
+fn to_scaled(decimal: &str, digits: usize) -> i128 {
+    let (whole, fraction) = decimal
+        .trim()
+        .split_once('.')
+        .unwrap_or((decimal.trim(), ""));
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let mut fraction: String = fraction.chars().take(digits).collect();
+    while fraction.len() < digits {
+        fraction.push('0');
+    }
+    format!("{whole}{fraction}").parse().unwrap_or(0)
+}
+
+/// 7300000 at 6 digits → "7.3": no trailing zeros.
+fn from_scaled(value: i128, digits: usize) -> String {
+    let text = format!("{value:0>width$}", width = digits + 1);
+    let (whole, fraction) = text.split_at(text.len() - digits);
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.is_empty() {
+        whole.to_owned()
+    } else {
+        format!("{whole}.{fraction}")
+    }
+}
+
+fn micro(n: i64) -> i128 {
+    i128::from(n) * MICRO
+}
+
+/// Bytes as GB (2^30 bytes), to the millionth, rounded half up.
+fn gb_of(bytes: i64) -> i128 {
+    (i128::from(bytes) * MICRO + GB / 2) / GB
+}
+
+pub fn format_cents(cents: i128) -> String {
+    format!("{}.{:02}", cents / 100, cents % 100)
+}
+
+/// AWS's price as it reads, without trailing zeros: "0.0104000000" → "0.0104".
+pub fn plain_price(price: &str) -> String {
+    from_scaled(to_scaled(price, 10), 10)
+}
+
+fn tier_begin(t: &Tier) -> i128 {
+    to_scaled(&t.begin, 6)
+}
+
+fn tier_end(t: &Tier) -> Option<i128> {
+    t.end.as_deref().map(|e| to_scaled(e, 6))
+}
+
+/// The tiered cost of `quantity` (millionths), in cents rounded half up.
+pub fn cents_of(quantity: i128, price: &Price) -> i128 {
+    let mut total = 0;
+    for tier in &price.tiers {
+        let begin = tier_begin(tier);
+        let top = match tier_end(tier) {
+            Some(end) if quantity >= end => end,
+            _ => quantity,
+        };
+        if top > begin {
+            total += (top - begin) * to_scaled(&tier.price, 10);
+        }
+    }
+    (total + CENT / 2) / CENT
+}
+
+/// The price of the tier `quantity` reaches (the first when it is 0).
+pub fn marginal_price(quantity: i128, price: &Price) -> Option<String> {
+    price
+        .tiers
+        .iter()
+        .rfind(|t| tier_begin(t) < quantity)
+        .or_else(|| price.tiers.first())
+        .map(|t| plain_price(&t.price))
+}
+
+// --- Choosing AWS's product. ---
+
+/// "USE1-PublicIPv4:InUseAddress" → "PublicIPv4:InUseAddress". Only region prefixes: "TS-" or
+/// "Outposts-" stay.
+pub fn without_region(usage_type: &str) -> &str {
+    if let Some(rest) = usage_type.strip_prefix("EU-") {
+        return rest;
+    }
+    if let Some((prefix, rest)) = usage_type.split_once('-') {
+        let bytes = prefix.as_bytes();
+        let letters = bytes.len().saturating_sub(1);
+        if (2..=4).contains(&letters)
+            && bytes[..letters].iter().all(u8::is_ascii_uppercase)
+            && bytes[letters].is_ascii_digit()
+        {
+            return rest;
+        }
+    }
+    usage_type
+}
+
+fn text<'a>(v: &'a Value, path: &[&str]) -> Option<&'a str> {
+    path.iter().try_fold(v, |v, k| v.get(k))?.as_str()
+}
+
+/// From GetProducts' answer (one JSON text per product): the on-demand tiers of the first product
+/// (by SKU) with this usage.
+pub fn choose_price(price_list: &[String], usage: Option<&str>) -> Option<Price> {
+    let mut products: Vec<Value> = price_list
+        .iter()
+        .filter_map(|t| serde_json::from_str::<Value>(t).ok())
+        .filter(|p| {
+            usage.is_none_or(|u| {
+                without_region(text(p, &["product", "attributes", "usagetype"]).unwrap_or(""))
+                    .starts_with(u)
+            })
+        })
+        .collect();
+    products.sort_by(|a, b| {
+        let sku = |p: &Value| text(p, &["product", "sku"]).unwrap_or("").to_owned();
+        sku(a).cmp(&sku(b))
+    });
+    for p in &products {
+        let Some(terms) = p.pointer("/terms/OnDemand").and_then(Value::as_object) else {
+            continue;
+        };
+        let Some(term) = terms.keys().min() else {
+            continue;
+        };
+        let dimensions = terms[term]
+            .get("priceDimensions")
+            .and_then(Value::as_object);
+        let mut tiers: Vec<Tier> = dimensions
+            .into_iter()
+            .flat_map(|d| d.values())
+            .filter_map(|d| {
+                let price = text(d, &["pricePerUnit", "USD"])?;
+                let end = text(d, &["endRange"]).filter(|e| !e.is_empty() && *e != "Inf");
+                Some(Tier {
+                    begin: text(d, &["beginRange"]).unwrap_or("0").to_owned(),
+                    end: end.map(str::to_owned),
+                    price: price.to_owned(),
+                })
+            })
+            .collect();
+        tiers.sort_by_key(tier_begin);
+        if !tiers.is_empty() {
+            return Some(Price { tiers });
+        }
+    }
+    None
+}
+
+// --- What each resource is charged for. ---
+
+/// Kinds with no charge of their own. IAM is free too.
+const FREE: [&str; 17] = [
+    "ec2:vpc",
+    "ec2:subnet",
+    "ec2:security-group",
+    "ec2:security-group-rule",
+    "ec2:route-table",
+    "ec2:internet-gateway",
+    "ec2:network-acl",
+    "ec2:network-interface",
+    "ec2:dhcp-options",
+    "ec2:key-pair",
+    "elasticloadbalancing:listener",
+    "elasticloadbalancing:listener-rule",
+    "elasticloadbalancing:targetgroup",
+    "lambda:event-source-mapping",
+    "events:rule",
+    "rds:subgrp",
+    "elasticache:subnetgroup",
+];
+
+pub const NOTE_STOPPED: &str = "Stopped: no instance hours. Its volumes and addresses still count.";
+pub const NOTE_HOST: &str = "Instances on a dedicated host aren't priced.";
+pub const NOTE_ENGINE: &str = "Only PostgreSQL, MySQL and MariaDB instances are priced.";
+pub const NOTE_CLUSTER: &str = "Aurora clusters aren't priced yet.";
+pub const NOTE_SERVERLESS: &str =
+    "Serverless caches are paid per use (ECPUs, GB-hours) and aren't priced yet.";
+pub const NOTE_BUCKET: &str = "Every object counted as S3 Standard.";
+pub const NOTE_ADVANCED: &str = "Advanced parameters cost extra and aren't priced.";
+pub const NOTE_UNKNOWN: &str = "The console doesn't price this kind of resource.";
+
+fn engine_name(engine: &str) -> Option<&'static str> {
+    match engine {
+        "postgres" => Some("PostgreSQL"),
+        "mysql" => Some("MySQL"),
+        "mariadb" => Some("MariaDB"),
+        _ => None,
+    }
+}
+
+fn cache_engine_name(engine: &str) -> String {
+    match engine {
+        "valkey" => "Valkey",
+        "redis" => "Redis",
+        "memcached" => "Memcached",
+        other => other,
+    }
+    .to_owned()
+}
+
+fn rds_storage(kind: &str) -> String {
+    match kind {
+        "gp2" => "General Purpose",
+        "gp3" => "General Purpose-GP3",
+        "io1" => "Provisioned IOPS",
+        "io2" => "Provisioned IOPS-IO2",
+        "standard" => "Magnetic",
+        other => other,
+    }
+    .to_owned()
+}
+
+fn balancer(kind: &str) -> (&'static str, &'static str) {
+    match kind {
+        "network" => ("Load Balancer-Network", "Network load balancer"),
+        "gateway" => ("Load Balancer-Gateway", "Gateway load balancer"),
+        _ => ("Load Balancer-Application", "Application load balancer"),
+    }
+}
+
+fn hours(n: i64) -> i128 {
+    micro(n * HOURS_PER_MONTH)
+}
+
+fn plan(lines: Vec<PlannedLine>, per_use: Vec<PlannedRate>, note: Option<&'static str>) -> Plan {
+    let charge = if !lines.is_empty() {
+        "fixed"
+    } else if !per_use.is_empty() {
+        "use"
+    } else {
+        "free"
+    };
+    Plan {
+        charge,
+        lines,
+        per_use,
+        note,
+    }
+}
+
+fn free() -> Plan {
+    plan(Vec::new(), Vec::new(), None)
+}
+
+fn unpriced(note: &'static str) -> Plan {
+    Plan {
+        charge: "unpriced",
+        lines: Vec::new(),
+        per_use: Vec::new(),
+        note: Some(note),
+    }
+}
+
+/// Builds price keys and lines for one region.
+struct At<'a> {
+    region: &'a str,
+}
+
+impl At<'_> {
+    fn key(&self, service: &str, filters: &[(&str, &str)], usage: Option<&str>) -> PriceKey {
+        let mut all = vec![
+            ("regionCode".to_owned(), self.region.to_owned()),
+            ("locationType".to_owned(), "AWS Region".to_owned()),
+        ];
+        all.extend(
+            filters
+                .iter()
+                .map(|(f, v)| ((*f).to_owned(), (*v).to_owned())),
+        );
+        PriceKey {
+            service: service.to_owned(),
+            filters: all,
+            usage: usage.map(str::to_owned),
+        }
+    }
+
+    fn line(&self, label: String, quantity: i128, unit: &str, key: PriceKey) -> PlannedLine {
+        PlannedLine {
+            label,
+            quantity,
+            unit: unit.to_owned(),
+            key,
+        }
+    }
+
+    fn rate(&self, label: &str, unit: &str, key: PriceKey) -> PlannedRate {
+        PlannedRate {
+            label: label.to_owned(),
+            unit: unit.to_owned(),
+            key,
+        }
+    }
+
+    fn ipv4(&self, label: String, count: i64) -> PlannedLine {
+        let key = self.key(
+            "AmazonVPC",
+            &[("group", "VPCPublicIPv4Address")],
+            Some("PublicIPv4:InUseAddress"),
+        );
+        self.line(label, hours(count), "hours", key)
+    }
+}
+
+/// The monthly charges and per-use prices of one resource, before prices.
+pub fn plan_of(service: &str, kind: &str, fact: Option<&CostFact>, region: &str) -> Plan {
+    let at = At { region };
+    if service == "iam" {
+        return free();
+    }
+    let Some(fact) = fact else {
+        if FREE.contains(&format!("{service}:{kind}").as_str()) {
+            return free();
+        }
+        if service == "rds" && kind == "cluster" {
+            return unpriced(NOTE_CLUSTER);
+        }
+        return unpriced(NOTE_UNKNOWN);
+    };
+    match fact {
+        CostFact::Instance {
+            instance_type,
+            platform,
+            tenancy,
+            running,
+            public_ip,
+        } => {
+            if tenancy == "Host" {
+                return unpriced(NOTE_HOST);
+            }
+            let address: Vec<PlannedLine> = if *public_ip {
+                vec![at.ipv4("Public IPv4 address".to_owned(), 1)]
+            } else {
+                Vec::new()
+            };
+            if !running {
+                return plan(address, Vec::new(), Some(NOTE_STOPPED));
+            }
+            let usage = if tenancy == "Dedicated" {
+                "DedicatedUsage:"
+            } else {
+                "BoxUsage:"
+            };
+            let key = at.key(
+                "AmazonEC2",
+                &[
+                    ("instanceType", instance_type),
+                    ("operatingSystem", platform),
+                    ("tenancy", tenancy),
+                    ("preInstalledSw", "NA"),
+                    ("capacitystatus", "Used"),
+                    ("licenseModel", "No License required"),
+                ],
+                Some(usage),
+            );
+            let mut lines = vec![at.line(
+                format!("{instance_type}, {platform}"),
+                hours(1),
+                "hours",
+                key,
+            )];
+            lines.extend(address);
+            plan(lines, Vec::new(), None)
+        }
+        CostFact::Volume {
+            size_gb,
+            volume_type,
+        } => {
+            let key = at.key(
+                "AmazonEC2",
+                &[("productFamily", "Storage"), ("volumeApiName", volume_type)],
+                Some("EBS:VolumeUsage"),
+            );
+            plan(
+                vec![at.line(
+                    format!("{size_gb} GB {volume_type}"),
+                    micro(*size_gb),
+                    "GB-months",
+                    key,
+                )],
+                Vec::new(),
+                None,
+            )
+        }
+        CostFact::Balancer {
+            balancer_type,
+            public_zones,
+        } => {
+            let (family, label) = balancer(balancer_type);
+            let mut lines = vec![at.line(
+                label.to_owned(),
+                hours(1),
+                "hours",
+                at.key(
+                    "AWSELB",
+                    &[("productFamily", family)],
+                    Some("LoadBalancerUsage"),
+                ),
+            )];
+            if *public_zones > 0 {
+                lines.push(at.ipv4(
+                    format!("Public IPv4 addresses ({public_zones})"),
+                    *public_zones,
+                ));
+            }
+            let lcu = at.key("AWSELB", &[("productFamily", family)], Some("LCUUsage"));
+            plan(
+                lines,
+                vec![at.rate("Load balancer capacity units", "LCU-hours", lcu)],
+                None,
+            )
+        }
+        CostFact::Nat => {
+            let family = [("productFamily", "NAT Gateway")];
+            plan(
+                vec![at.line(
+                    "NAT gateway".to_owned(),
+                    hours(1),
+                    "hours",
+                    at.key("AmazonEC2", &family, Some("NatGateway-Hours")),
+                )],
+                vec![at.rate(
+                    "Data processed",
+                    "GB",
+                    at.key("AmazonEC2", &family, Some("NatGateway-Bytes")),
+                )],
+                None,
+            )
+        }
+        CostFact::Address => plan(
+            vec![at.ipv4("Public IPv4 address".to_owned(), 1)],
+            Vec::new(),
+            None,
+        ),
+        CostFact::Database {
+            instance_class,
+            engine,
+            multi_az,
+            storage_gb,
+            storage_type,
+        } => {
+            let Some(engine) = engine_name(engine) else {
+                return unpriced(NOTE_ENGINE);
+            };
+            let deployment = if *multi_az { "Multi-AZ" } else { "Single-AZ" };
+            let usage = if *multi_az {
+                "Multi-AZUsage:"
+            } else {
+                "InstanceUsage:"
+            };
+            let volume = rds_storage(storage_type);
+            plan(
+                vec![
+                    at.line(
+                        format!("{instance_class}, {engine}, {deployment}"),
+                        hours(1),
+                        "hours",
+                        at.key(
+                            "AmazonRDS",
+                            &[
+                                ("productFamily", "Database Instance"),
+                                ("instanceType", instance_class),
+                                ("databaseEngine", engine),
+                                ("deploymentOption", deployment),
+                            ],
+                            Some(usage),
+                        ),
+                    ),
+                    at.line(
+                        format!("{storage_gb} GB {storage_type}"),
+                        micro(*storage_gb),
+                        "GB-months",
+                        at.key(
+                            "AmazonRDS",
+                            &[
+                                ("productFamily", "Database Storage"),
+                                ("databaseEngine", engine),
+                                ("deploymentOption", deployment),
+                                ("volumeType", &volume),
+                            ],
+                            None,
+                        ),
+                    ),
+                ],
+                Vec::new(),
+                None,
+            )
+        }
+        CostFact::Cache {
+            node_type,
+            engine,
+            nodes,
+        } => {
+            let engine = cache_engine_name(engine);
+            let key = at.key(
+                "AmazonElastiCache",
+                &[
+                    ("productFamily", "Cache Instance"),
+                    ("instanceType", node_type),
+                    ("cacheEngine", &engine),
+                ],
+                Some("NodeUsage:"),
+            );
+            plan(
+                vec![at.line(
+                    format!("{nodes} × {node_type}, {engine}"),
+                    hours(*nodes),
+                    "node-hours",
+                    key,
+                )],
+                Vec::new(),
+                None,
+            )
+        }
+        CostFact::ServerlessCache => unpriced(NOTE_SERVERLESS),
+        CostFact::Bucket { bytes } => {
+            let key = at.key(
+                "AmazonS3",
+                &[
+                    ("productFamily", "Storage"),
+                    ("storageClass", "General Purpose"),
+                    ("volumeType", "Standard"),
+                ],
+                Some("TimedStorage-ByteHrs"),
+            );
+            plan(
+                vec![at.line("Storage".to_owned(), gb_of(*bytes), "GB-months", key)],
+                Vec::new(),
+                Some(NOTE_BUCKET),
+            )
+        }
+        CostFact::Table {
+            bytes,
+            on_demand,
+            read,
+            write,
+        } => {
+            let storage = at.key(
+                "AmazonDynamoDB",
+                &[
+                    ("productFamily", "Database Storage"),
+                    ("volumeType", "Amazon DynamoDB - Indexed DataStore"),
+                ],
+                Some("TimedStorage-ByteHrs"),
+            );
+            let mut lines =
+                vec![at.line("Storage".to_owned(), gb_of(*bytes), "GB-months", storage)];
+            if *on_demand {
+                let requests = |group: &str, usage: &str| {
+                    at.key(
+                        "AmazonDynamoDB",
+                        &[
+                            ("productFamily", "Amazon DynamoDB PayPerRequest Throughput"),
+                            ("group", group),
+                        ],
+                        Some(usage),
+                    )
+                };
+                return plan(
+                    lines,
+                    vec![
+                        at.rate(
+                            "Read request units",
+                            "read request units",
+                            requests("DDB-ReadUnits", "ReadRequestUnits"),
+                        ),
+                        at.rate(
+                            "Write request units",
+                            "write request units",
+                            requests("DDB-WriteUnits", "WriteRequestUnits"),
+                        ),
+                    ],
+                    None,
+                );
+            }
+            let capacity = |group: &str, usage: &str| {
+                at.key(
+                    "AmazonDynamoDB",
+                    &[("productFamily", "Provisioned IOPS"), ("group", group)],
+                    Some(usage),
+                )
+            };
+            lines.push(at.line(
+                format!("{read} read capacity units"),
+                hours(*read),
+                "RCU-hours",
+                capacity("DDB-ReadUnits", "ReadCapacityUnit-Hrs"),
+            ));
+            lines.push(at.line(
+                format!("{write} write capacity units"),
+                hours(*write),
+                "WCU-hours",
+                capacity("DDB-WriteUnits", "WriteCapacityUnit-Hrs"),
+            ));
+            plan(lines, Vec::new(), None)
+        }
+        CostFact::Function { arm, memory_mb } => {
+            let arm = if *arm { "-ARM" } else { "" };
+            let requests = at.key(
+                "AWSLambda",
+                &[("group", &format!("AWS-Lambda-Requests{arm}"))],
+                Some(&format!("Request{arm}")),
+            );
+            let duration = at.key(
+                "AWSLambda",
+                &[("group", &format!("AWS-Lambda-Duration{arm}"))],
+                Some(&format!("Lambda-GB-Second{arm}")),
+            );
+            plan(
+                Vec::new(),
+                vec![
+                    at.rate("Requests", "requests", requests),
+                    at.rate(
+                        &format!("Duration ({memory_mb} MB)"),
+                        "GB-seconds",
+                        duration,
+                    ),
+                ],
+                None,
+            )
+        }
+        CostFact::Queue { fifo } => {
+            let queue_type = if *fifo {
+                "FIFO (first-in, first-out)"
+            } else {
+                "Standard"
+            };
+            let key = at.key(
+                "AWSQueueService",
+                &[("group", "SQS-APIRequest-Tier1"), ("queueType", queue_type)],
+                None,
+            );
+            plan(Vec::new(), vec![at.rate("Requests", "requests", key)], None)
+        }
+        CostFact::Bus => {
+            let key = at.key(
+                "AWSEvents",
+                &[("eventType", "Custom Event"), ("operation", "PutEvents")],
+                None,
+            );
+            plan(
+                Vec::new(),
+                vec![at.rate("Custom events", "events (64 KB)", key)],
+                None,
+            )
+        }
+        CostFact::Secret => plan(
+            vec![at.line(
+                "Secret".to_owned(),
+                MICRO,
+                "secret-months",
+                at.key("AWSSecretsManager", &[("productFamily", "Secret")], None),
+            )],
+            vec![at.rate(
+                "API calls",
+                "API calls",
+                at.key(
+                    "AWSSecretsManager",
+                    &[("productFamily", "API Request")],
+                    None,
+                ),
+            )],
+            None,
+        ),
+        CostFact::Parameter { advanced } => {
+            if *advanced {
+                unpriced(NOTE_ADVANCED)
+            } else {
+                free()
+            }
+        }
+    }
+}
+
+/// Every price the plans need, once each, in the order first needed.
+pub fn keys_of(plans: &[Plan]) -> Vec<PriceKey> {
+    let mut seen = HashSet::new();
+    let mut keys = Vec::new();
+    for p in plans {
+        let all = p
+            .lines
+            .iter()
+            .map(|l| &l.key)
+            .chain(p.per_use.iter().map(|r| &r.key));
+        for key in all {
+            if seen.insert(key.id()) {
+                keys.push(key.clone());
+            }
+        }
+    }
+    keys
+}
+
+/// The estimate: each resource's charges with AWS's prices (`prices` None: none to be had; empty
+/// when nothing needed one, so nothing was asked of AWS).
+pub fn estimate(
+    resources: Vec<TaggedResource>,
+    plans: &[Plan],
+    prices: Option<&HashMap<String, Option<Price>>>,
+    region: &str,
+    problem: Option<CostProblem>,
+) -> TagCost {
+    let mut total = 0;
+    let mut unpriced = 0;
+    let price_of = |key: &PriceKey| prices.and_then(|p| p.get(&key.id()).cloned().flatten());
+    let items = resources
+        .into_iter()
+        .zip(plans)
+        .map(|(r, plan)| {
+            let mut sum: Option<i128> = None;
+            let lines = plan
+                .lines
+                .iter()
+                .map(|l| {
+                    let price = price_of(&l.key);
+                    if prices.is_some() && price.is_none() {
+                        unpriced += 1;
+                    }
+                    let cents = price.as_ref().map(|p| cents_of(l.quantity, p));
+                    if let Some(c) = cents {
+                        sum = Some(sum.unwrap_or(0) + c);
+                    }
+                    CostLine {
+                        label: l.label.clone(),
+                        quantity: from_scaled(l.quantity, 6),
+                        unit: l.unit.clone(),
+                        unit_price: price.as_ref().and_then(|p| marginal_price(l.quantity, p)),
+                        monthly: cents.map(format_cents),
+                    }
+                })
+                .collect();
+            let per_use = plan
+                .per_use
+                .iter()
+                .map(|rate| CostRate {
+                    label: rate.label.clone(),
+                    unit: rate.unit.clone(),
+                    unit_price: price_of(&rate.key)
+                        .and_then(|p| p.tiers.first().map(|t| plain_price(&t.price))),
+                })
+                .collect();
+            if let Some(s) = sum {
+                total += s;
+            }
+            CostItem {
+                arn: r.arn,
+                service: r.service,
+                kind: r.kind,
+                id: r.id,
+                name: r.name,
+                vpc_id: r.vpc_id,
+                charge: plan.charge.to_owned(),
+                lines,
+                per_use,
+                monthly: sum.map(format_cents),
+                note: plan.note.map(str::to_owned),
+            }
+        })
+        .collect();
+    TagCost {
+        region: region.to_owned(),
+        currency: "USD".to_owned(),
+        hours_per_month: HOURS_PER_MONTH,
+        source: prices.filter(|p| !p.is_empty()).map(|_| "aws".to_owned()),
+        problem,
+        items,
+        total: prices.map(|_| format_cents(total)),
+        unpriced,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn price(tiers: &[(&str, Option<&str>, &str)]) -> Price {
+        Price {
+            tiers: tiers
+                .iter()
+                .map(|(b, e, p)| Tier {
+                    begin: (*b).into(),
+                    end: e.map(Into::into),
+                    price: (*p).into(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn money() {
+        let t3 = price(&[("0", None, "0.0104000000")]);
+        assert_eq!(cents_of(hours(1), &t3), 759);
+        assert_eq!(format_cents(759), "7.59");
+        // 730 × 0.0225 = 16.425: half up.
+        assert_eq!(cents_of(hours(1), &price(&[("0", None, "0.0225")])), 1643);
+        assert_eq!(plain_price("0.0104000000"), "0.0104");
+        assert_eq!(plain_price("0.0000000000"), "0");
+        assert_eq!(plain_price("0.4000000000"), "0.4");
+        assert_eq!(from_scaled(gb_of(1 << 30), 6), "1");
+        assert_eq!(from_scaled(gb_of(1234), 6), "0.000001");
+        assert_eq!(format_cents(5), "0.05");
+        // DynamoDB storage: the first 25 GB are free.
+        let ddb = price(&[("0", Some("25"), "0"), ("25", None, "0.25")]);
+        assert_eq!(cents_of(micro(30), &ddb), 125);
+        assert_eq!(marginal_price(micro(10), &ddb).as_deref(), Some("0"));
+        assert_eq!(marginal_price(micro(25), &ddb).as_deref(), Some("0"));
+        assert_eq!(marginal_price(micro(26), &ddb).as_deref(), Some("0.25"));
+        assert_eq!(marginal_price(0, &ddb).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn region_prefixes() {
+        assert_eq!(
+            without_region("USE1-PublicIPv4:InUseAddress"),
+            "PublicIPv4:InUseAddress"
+        );
+        assert_eq!(without_region("EU-BoxUsage:t3.micro"), "BoxUsage:t3.micro");
+        assert_eq!(without_region("BoxUsage:t3.micro"), "BoxUsage:t3.micro");
+        assert_eq!(
+            without_region("TS-LoadBalancerUsage"),
+            "TS-LoadBalancerUsage"
+        );
+        assert_eq!(without_region("Outposts-LCUUsage"), "Outposts-LCUUsage");
+        assert_eq!(
+            without_region("Multi-AZUsage:db.t3.micro"),
+            "Multi-AZUsage:db.t3.micro"
+        );
+    }
+
+    #[test]
+    fn chooses_the_product_with_the_usage() {
+        let product = |sku: &str, usage: &str, price: &str| {
+            format!(
+                r#"{{"product":{{"sku":"{sku}","attributes":{{"usagetype":"{usage}"}}}},"terms":{{"OnDemand":{{"{sku}.T":{{"priceDimensions":{{"{sku}.T.R":{{"beginRange":"0","endRange":"Inf","unit":"Hrs","pricePerUnit":{{"USD":"{price}"}}}}}}}}}}}}}}"#
+            )
+        };
+        let list = vec![
+            product("B", "TS-LoadBalancerUsage", "0.005"),
+            product("A", "LoadBalancerUsage", "0.0225"),
+        ];
+        let p = choose_price(&list, Some("LoadBalancerUsage")).expect("a price");
+        assert_eq!(p.tiers[0].price, "0.0225");
+        assert_eq!(p.tiers[0].end, None);
+        assert!(choose_price(&list, Some("Nope")).is_none());
+    }
+
+    #[test]
+    fn plans() {
+        let free = plan_of("ec2", "subnet", None, "us-east-1");
+        assert_eq!(free.charge, "free");
+        assert_eq!(plan_of("iam", "role", None, "us-east-1").charge, "free");
+        assert_eq!(
+            plan_of("kinesis", "stream", None, "us-east-1").note,
+            Some(NOTE_UNKNOWN)
+        );
+        let web = CostFact::Instance {
+            instance_type: "t3.micro".into(),
+            platform: "Linux".into(),
+            tenancy: "Shared".into(),
+            running: true,
+            public_ip: true,
+        };
+        let p = plan_of("ec2", "instance", Some(&web), "us-east-1");
+        assert_eq!(p.charge, "fixed");
+        assert_eq!(p.lines.len(), 2);
+        assert_eq!(p.lines[0].label, "t3.micro, Linux");
+        assert_eq!(p.lines[0].key.usage.as_deref(), Some("BoxUsage:"));
+        let queue = plan_of(
+            "sqs",
+            "queue",
+            Some(&CostFact::Queue { fifo: false }),
+            "us-east-1",
+        );
+        assert_eq!(queue.charge, "use");
+        assert_eq!(keys_of(&[p.clone(), p, queue]).len(), 3);
+    }
+}

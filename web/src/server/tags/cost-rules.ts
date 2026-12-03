@@ -1,0 +1,392 @@
+/**
+ * Pure rules of the cost estimate: what each resource is charged for, which AWS price that is, and
+ * the money. Every filter here was checked against AWS's own price files (us-east-1, 2026-11-25):
+ * each finds exactly one product. Amounts are integers (bigint), so both APIs give the same cents.
+ */
+
+import type { TCostCharge, TCostItem, TCostLine, TCostProblem, TCostRate, TTaggedResource, TTagCost } from "@/features/tags/types";
+
+import { order } from "./rules";
+
+/** AWS's calculator counts a month as 730 hours. */
+export const HOURS_PER_MONTH = 730;
+
+/** What a resource is, as far as its price goes: read from the emulator. */
+export type TCostFact =
+  | { kind: "instance"; instanceType: string; platform: string; tenancy: string; running: boolean; publicIp: boolean }
+  | { kind: "volume"; sizeGb: number; volumeType: string }
+  | { kind: "balancer"; balancerType: string; publicZones: number }
+  | { kind: "nat" }
+  | { kind: "address" }
+  | { kind: "database"; instanceClass: string; engine: string; multiAz: boolean; storageGb: number; storageType: string }
+  | { kind: "cache"; nodeType: string; engine: string; nodes: number }
+  | { kind: "serverless-cache" }
+  | { kind: "bucket"; bytes: number }
+  | { kind: "table"; bytes: number; onDemand: boolean; read: number; write: number }
+  | { kind: "function"; arm: boolean; memoryMb: number }
+  | { kind: "queue"; fifo: boolean }
+  | { kind: "bus" }
+  | { kind: "secret" }
+  | { kind: "parameter"; advanced: boolean };
+
+/** A GetProducts query: TERM_MATCH filters, then the product whose usage type (without its region prefix) starts with `usage`. */
+export type TPriceKey = { service: string; filters: [string, string][]; usage: string | null };
+/** One price tier: from `begin` up to `end` (null: no end) units, in dollars per unit. */
+export type TTier = { begin: string; end: string | null; price: string };
+export type TPrice = { tiers: TTier[] };
+
+type TPlannedLine = { label: string; quantity: bigint; unit: string; key: TPriceKey };
+type TPlannedRate = { label: string; unit: string; key: TPriceKey };
+type TPlan = { charge: TCostCharge; lines: TPlannedLine[]; perUse: TPlannedRate[]; note: string | null };
+
+export const priceKeyId = (k: TPriceKey) => [k.service, ...k.filters.map(([f, v]) => `${f}=${v}`), k.usage ?? ""].join("|");
+
+// --- Money: quantities in millionths, prices in 10^-10 dollars, amounts in 10^-16 dollars. ---
+
+// BigInt(), not literals: the project compiles for ES2017.
+const ZERO = BigInt(0);
+const MICRO = BigInt(1_000_000);
+const CENT = BigInt(10) ** BigInt(14); // 10^-16 dollars in a cent
+const GB = BigInt(2) ** BigInt(30);
+
+/** "0.0104" → 104000000n at `scale` (10^digits). Throws away digits past the scale. */
+function toScaled(decimal: string, digits: number): bigint {
+  const [whole, fraction = ""] = decimal.trim().split(".");
+  return BigInt(`${whole || "0"}${fraction.padEnd(digits, "0").slice(0, digits)}`);
+}
+
+/** 7300000n at 6 digits → "7.3": no trailing zeros. */
+function fromScaled(value: bigint, digits: number): string {
+  const text = value.toString().padStart(digits + 1, "0");
+  const whole = text.slice(0, text.length - digits);
+  const fraction = text.slice(text.length - digits).replace(/0+$/u, "");
+  return fraction ? `${whole}.${fraction}` : whole;
+}
+
+const micro = (n: number) => toScaled(String(n), 6);
+/** Bytes as GB (2^30 bytes), to the millionth, rounded half up. */
+const gbOf = (bytes: number) => (BigInt(bytes) * MICRO + GB / BigInt(2)) / GB;
+
+export const formatCents = (cents: bigint) => `${cents / BigInt(100)}.${(cents % BigInt(100)).toString().padStart(2, "0")}`;
+
+/** AWS's price as it reads, without trailing zeros: "0.0104000000" → "0.0104". */
+export const plainPrice = (price: string) => fromScaled(toScaled(price, 10), 10);
+
+const tierBegin = (t: TTier) => toScaled(t.begin, 6);
+const tierEnd = (t: TTier) => (t.end === null ? null : toScaled(t.end, 6));
+
+/** The tiered cost of `quantity` (millionths), in cents rounded half up. */
+export function centsOf(quantity: bigint, price: TPrice): bigint {
+  let total = ZERO;
+  for (const tier of price.tiers) {
+    const begin = tierBegin(tier);
+    const end = tierEnd(tier);
+    const top = end === null || quantity < end ? quantity : end;
+    if (top > begin) total += (top - begin) * toScaled(tier.price, 10);
+  }
+  return (total + CENT / BigInt(2)) / CENT;
+}
+
+/** The price of the tier `quantity` reaches (the first when it is 0). */
+export function marginalPrice(quantity: bigint, price: TPrice): string | null {
+  const reached = price.tiers.filter((t) => tierBegin(t) < quantity);
+  const tier = reached.at(-1) ?? price.tiers[0];
+  return tier ? plainPrice(tier.price) : null;
+}
+
+// --- Choosing AWS's product. ---
+
+/** "USE1-PublicIPv4:InUseAddress" → "PublicIPv4:InUseAddress". Only region prefixes: "TS-" or "Outposts-" stay. */
+export const withoutRegion = (usageType: string) => usageType.replace(/^(?:[A-Z]{2,4}[0-9]|EU)-/u, "");
+
+type TProductJson = {
+  product?: { sku?: string; attributes?: Record<string, string> };
+  terms?: { OnDemand?: Record<string, { priceDimensions?: Record<string, { beginRange?: string; endRange?: string; pricePerUnit?: Record<string, string> }> }> };
+};
+
+/** From GetProducts' answer (one JSON text per product): the on-demand tiers of the first product (by SKU) with this usage. */
+export function choosePrice(priceList: string[], usage: string | null): TPrice | null {
+  const products = priceList
+    .map((text) => JSON.parse(text) as TProductJson)
+    .filter((p) => usage === null || withoutRegion(p.product?.attributes?.usagetype ?? "").startsWith(usage))
+    .sort((a, b) => order(a.product?.sku ?? "", b.product?.sku ?? ""));
+  for (const p of products) {
+    const terms = p.terms?.OnDemand ?? {};
+    const term = Object.keys(terms).sort(order)[0];
+    if (term === undefined) continue;
+    const dimensions = Object.values(terms[term].priceDimensions ?? {});
+    const tiers = dimensions
+      .filter((d) => d.pricePerUnit?.USD !== undefined)
+      .map((d) => ({ begin: d.beginRange ?? "0", end: !d.endRange || d.endRange === "Inf" ? null : d.endRange, price: d.pricePerUnit?.USD ?? "0" }))
+      .sort((a, b) => (tierBegin(a) < tierBegin(b) ? -1 : tierBegin(a) > tierBegin(b) ? 1 : 0));
+    if (tiers.length) return { tiers };
+  }
+  return null;
+}
+
+// --- What each resource is charged for. ---
+
+/** Kinds with no charge of their own. IAM is free too. */
+const FREE = new Set([
+  "ec2:vpc",
+  "ec2:subnet",
+  "ec2:security-group",
+  "ec2:security-group-rule",
+  "ec2:route-table",
+  "ec2:internet-gateway",
+  "ec2:network-acl",
+  "ec2:network-interface",
+  "ec2:dhcp-options",
+  "ec2:key-pair",
+  "elasticloadbalancing:listener",
+  "elasticloadbalancing:listener-rule",
+  "elasticloadbalancing:targetgroup",
+  "lambda:event-source-mapping",
+  "events:rule",
+  "rds:subgrp",
+  "elasticache:subnetgroup",
+]);
+
+const ENGINES: Record<string, string> = { postgres: "PostgreSQL", mysql: "MySQL", mariadb: "MariaDB" };
+const CACHE_ENGINES: Record<string, string> = { valkey: "Valkey", redis: "Redis", memcached: "Memcached" };
+const RDS_STORAGE: Record<string, string> = { gp2: "General Purpose", gp3: "General Purpose-GP3", io1: "Provisioned IOPS", io2: "Provisioned IOPS-IO2", standard: "Magnetic" };
+const BALANCERS: Record<string, [string, string]> = {
+  application: ["Load Balancer-Application", "Application load balancer"],
+  network: ["Load Balancer-Network", "Network load balancer"],
+  gateway: ["Load Balancer-Gateway", "Gateway load balancer"],
+};
+
+export const NOTES = {
+  stopped: "Stopped: no instance hours. Its volumes and addresses still count.",
+  host: "Instances on a dedicated host aren't priced.",
+  engine: "Only PostgreSQL, MySQL and MariaDB instances are priced.",
+  cluster: "Aurora clusters aren't priced yet.",
+  serverless: "Serverless caches are paid per use (ECPUs, GB-hours) and aren't priced yet.",
+  bucket: "Every object counted as S3 Standard.",
+  advanced: "Advanced parameters cost extra and aren't priced.",
+  unknown: "The console doesn't price this kind of resource.",
+} as const;
+
+const hours = (n: number) => BigInt(n * HOURS_PER_MONTH) * MICRO;
+
+/** The monthly charges and per-use prices of one resource, before prices. */
+export function planOf(resource: Pick<TTaggedResource, "service" | "type">, fact: TCostFact | undefined, region: string): TPlan {
+  const at = (service: string, filters: [string, string][], usage: string | null = null): TPriceKey => ({
+    service,
+    filters: [["regionCode", region], ["locationType", "AWS Region"], ...filters],
+    usage,
+  });
+  const plan = (lines: TPlannedLine[], perUse: TPlannedRate[] = [], note: string | null = null): TPlan => ({
+    charge: lines.length ? "fixed" : perUse.length ? "use" : "free",
+    lines,
+    perUse,
+    note,
+  });
+  const free = (note: string | null = null): TPlan => ({ charge: "free", lines: [], perUse: [], note });
+  const unpriced = (note: string): TPlan => ({ charge: "unpriced", lines: [], perUse: [], note });
+  const ipv4 = (label: string, count: number): TPlannedLine => ({
+    label,
+    quantity: hours(count),
+    unit: "hours",
+    key: at("AmazonVPC", [["group", "VPCPublicIPv4Address"]], "PublicIPv4:InUseAddress"),
+  });
+
+  if (resource.service === "iam") return free();
+  if (!fact) {
+    if (FREE.has(`${resource.service}:${resource.type}`)) return free();
+    if (resource.service === "rds" && resource.type === "cluster") return unpriced(NOTES.cluster);
+    return unpriced(NOTES.unknown);
+  }
+  switch (fact.kind) {
+    case "instance": {
+      if (fact.tenancy === "Host") return unpriced(NOTES.host);
+      const address = fact.publicIp ? [ipv4("Public IPv4 address", 1)] : [];
+      if (!fact.running) return plan(address, [], NOTES.stopped);
+      const usage = fact.tenancy === "Dedicated" ? "DedicatedUsage:" : "BoxUsage:";
+      const filters: [string, string][] = [
+        ["instanceType", fact.instanceType],
+        ["operatingSystem", fact.platform],
+        ["tenancy", fact.tenancy],
+        ["preInstalledSw", "NA"],
+        ["capacitystatus", "Used"],
+        ["licenseModel", "No License required"],
+      ];
+      return plan([{ label: `${fact.instanceType}, ${fact.platform}`, quantity: hours(1), unit: "hours", key: at("AmazonEC2", filters, usage) }, ...address]);
+    }
+    case "volume":
+      return plan([
+        {
+          label: `${fact.sizeGb} GB ${fact.volumeType}`,
+          quantity: micro(fact.sizeGb),
+          unit: "GB-months",
+          key: at("AmazonEC2", [["productFamily", "Storage"], ["volumeApiName", fact.volumeType]], "EBS:VolumeUsage"),
+        },
+      ]);
+    case "balancer": {
+      const [family, label] = BALANCERS[fact.balancerType] ?? BALANCERS.application;
+      const lines = [{ label, quantity: hours(1), unit: "hours", key: at("AWSELB", [["productFamily", family]], "LoadBalancerUsage") }];
+      if (fact.publicZones > 0) lines.push(ipv4(`Public IPv4 addresses (${fact.publicZones})`, fact.publicZones));
+      return plan(lines, [{ label: "Load balancer capacity units", unit: "LCU-hours", key: at("AWSELB", [["productFamily", family]], "LCUUsage") }]);
+    }
+    case "nat":
+      return plan(
+        [{ label: "NAT gateway", quantity: hours(1), unit: "hours", key: at("AmazonEC2", [["productFamily", "NAT Gateway"]], "NatGateway-Hours") }],
+        [{ label: "Data processed", unit: "GB", key: at("AmazonEC2", [["productFamily", "NAT Gateway"]], "NatGateway-Bytes") }],
+      );
+    case "address":
+      return plan([ipv4("Public IPv4 address", 1)]);
+    case "database": {
+      const engine = ENGINES[fact.engine];
+      if (!engine) return unpriced(NOTES.engine);
+      const deployment = fact.multiAz ? "Multi-AZ" : "Single-AZ";
+      const common: [string, string][] = [
+        ["databaseEngine", engine],
+        ["deploymentOption", deployment],
+      ];
+      return plan([
+        {
+          label: `${fact.instanceClass}, ${engine}, ${deployment}`,
+          quantity: hours(1),
+          unit: "hours",
+          key: at("AmazonRDS", [["productFamily", "Database Instance"], ["instanceType", fact.instanceClass], ...common], fact.multiAz ? "Multi-AZUsage:" : "InstanceUsage:"),
+        },
+        {
+          label: `${fact.storageGb} GB ${fact.storageType}`,
+          quantity: micro(fact.storageGb),
+          unit: "GB-months",
+          key: at("AmazonRDS", [["productFamily", "Database Storage"], ...common, ["volumeType", RDS_STORAGE[fact.storageType] ?? fact.storageType]]),
+        },
+      ]);
+    }
+    case "cache": {
+      const engine = CACHE_ENGINES[fact.engine] ?? fact.engine;
+      return plan([
+        {
+          label: `${fact.nodes} × ${fact.nodeType}, ${engine}`,
+          quantity: hours(fact.nodes),
+          unit: "node-hours",
+          key: at("AmazonElastiCache", [["productFamily", "Cache Instance"], ["instanceType", fact.nodeType], ["cacheEngine", engine]], "NodeUsage:"),
+        },
+      ]);
+    }
+    case "serverless-cache":
+      return unpriced(NOTES.serverless);
+    case "bucket":
+      return plan(
+        [
+          {
+            label: "Storage",
+            quantity: gbOf(fact.bytes),
+            unit: "GB-months",
+            key: at("AmazonS3", [["productFamily", "Storage"], ["storageClass", "General Purpose"], ["volumeType", "Standard"]], "TimedStorage-ByteHrs"),
+          },
+        ],
+        [],
+        NOTES.bucket,
+      );
+    case "table": {
+      const lines: TPlannedLine[] = [
+        {
+          label: "Storage",
+          quantity: gbOf(fact.bytes),
+          unit: "GB-months",
+          key: at("AmazonDynamoDB", [["productFamily", "Database Storage"], ["volumeType", "Amazon DynamoDB - Indexed DataStore"]], "TimedStorage-ByteHrs"),
+        },
+      ];
+      if (fact.onDemand) {
+        const requests = (group: string, usage: string) => at("AmazonDynamoDB", [["productFamily", "Amazon DynamoDB PayPerRequest Throughput"], ["group", group]], usage);
+        return plan(lines, [
+          { label: "Read request units", unit: "read request units", key: requests("DDB-ReadUnits", "ReadRequestUnits") },
+          { label: "Write request units", unit: "write request units", key: requests("DDB-WriteUnits", "WriteRequestUnits") },
+        ]);
+      }
+      const capacity = (group: string, usage: string) => at("AmazonDynamoDB", [["productFamily", "Provisioned IOPS"], ["group", group]], usage);
+      lines.push(
+        { label: `${fact.read} read capacity units`, quantity: hours(fact.read), unit: "RCU-hours", key: capacity("DDB-ReadUnits", "ReadCapacityUnit-Hrs") },
+        { label: `${fact.write} write capacity units`, quantity: hours(fact.write), unit: "WCU-hours", key: capacity("DDB-WriteUnits", "WriteCapacityUnit-Hrs") },
+      );
+      return plan(lines);
+    }
+    case "function": {
+      const arm = fact.arm ? "-ARM" : "";
+      return plan(
+        [],
+        [
+          { label: "Requests", unit: "requests", key: at("AWSLambda", [["group", `AWS-Lambda-Requests${arm}`]], `Request${arm}`) },
+          { label: `Duration (${fact.memoryMb} MB)`, unit: "GB-seconds", key: at("AWSLambda", [["group", `AWS-Lambda-Duration${arm}`]], `Lambda-GB-Second${arm}`) },
+        ],
+      );
+    }
+    case "queue":
+      return plan(
+        [],
+        [{ label: "Requests", unit: "requests", key: at("AWSQueueService", [["group", "SQS-APIRequest-Tier1"], ["queueType", fact.fifo ? "FIFO (first-in, first-out)" : "Standard"]]) }],
+      );
+    case "bus":
+      return plan([], [{ label: "Custom events", unit: "events (64 KB)", key: at("AWSEvents", [["eventType", "Custom Event"], ["operation", "PutEvents"]]) }]);
+    case "secret":
+      return plan(
+        [{ label: "Secret", quantity: MICRO, unit: "secret-months", key: at("AWSSecretsManager", [["productFamily", "Secret"]]) }],
+        [{ label: "API calls", unit: "API calls", key: at("AWSSecretsManager", [["productFamily", "API Request"]]) }],
+      );
+    case "parameter":
+      return fact.advanced ? unpriced(NOTES.advanced) : free();
+  }
+}
+
+/** Every price the plans need, once each. */
+export function keysOf(plans: TPlan[]): TPriceKey[] {
+  const keys = new Map<string, TPriceKey>();
+  for (const p of plans) for (const x of [...p.lines, ...p.perUse]) keys.set(priceKeyId(x.key), x.key);
+  return [...keys.values()];
+}
+
+type TResource = Omit<TTaggedResource, "tags">;
+
+/**
+ * The estimate: each resource's charges with AWS's prices (`prices` null: none to be had; empty when
+ * nothing needed one, so nothing was asked of AWS).
+ */
+export function estimate(
+  resources: TResource[],
+  plans: TPlan[],
+  prices: Map<string, TPrice | null> | null,
+  region: string,
+  problem: TCostProblem | null,
+): TTagCost {
+  let total = ZERO;
+  let unpriced = 0;
+  const items: TCostItem[] = resources.map((resource, i) => {
+    const plan = plans[i];
+    let sum: bigint | null = null;
+    const lines: TCostLine[] = plan.lines.map((l) => {
+      const price = prices?.get(priceKeyId(l.key)) ?? null;
+      if (prices && !price) unpriced += 1;
+      const cents = price ? centsOf(l.quantity, price) : null;
+      if (cents !== null) sum = (sum ?? ZERO) + cents;
+      return {
+        label: l.label,
+        quantity: fromScaled(l.quantity, 6),
+        unit: l.unit,
+        unitPrice: price ? marginalPrice(l.quantity, price) : null,
+        monthly: cents === null ? null : formatCents(cents),
+      };
+    });
+    const perUse: TCostRate[] = plan.perUse.map((r) => {
+      const price = prices?.get(priceKeyId(r.key)) ?? null;
+      return { label: r.label, unit: r.unit, unitPrice: price?.tiers[0] ? plainPrice(price.tiers[0].price) : null };
+    });
+    if (sum !== null) total += sum;
+    return { ...resource, charge: plan.charge, lines, perUse, monthly: sum === null ? null : formatCents(sum), note: plan.note };
+  });
+  return {
+    region,
+    currency: "USD",
+    hoursPerMonth: HOURS_PER_MONTH,
+    source: prices && prices.size > 0 ? "aws" : null,
+    problem,
+    items,
+    total: prices ? formatCents(total) : null,
+    unpriced,
+  };
+}

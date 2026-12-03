@@ -121,3 +121,65 @@ pub struct Wiring {
     pub links: Vec<DiagramLink>,
     pub group_rules: Vec<GroupRule>,
 }
+
+/// A monthly charge of a resource. Decimals are strings, so both APIs give the same digits.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CostLine {
+    pub label: String,
+    /// "730" hours, "20" GB, "0.000012" GB.
+    pub quantity: String,
+    pub unit: String,
+    /// AWS's price of one unit: the tier the quantity reaches. None without a price.
+    pub unit_price: Option<String>,
+    /// In dollars, rounded to cents ("7.59"). None without a price.
+    pub monthly: Option<String>,
+}
+
+/// A price paid per use, not added to the total.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CostRate {
+    pub label: String,
+    pub unit: String,
+    pub unit_price: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CostItem {
+    pub arn: String,
+    pub service: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    pub vpc_id: Option<String>,
+    /// `fixed`, `use`, `free` or `unpriced`.
+    pub charge: String,
+    pub lines: Vec<CostLine>,
+    pub per_use: Vec<CostRate>,
+    pub monthly: Option<String>,
+    pub note: Option<String>,
+}
+
+/// `NO_CREDENTIALS`, `ACCESS_DENIED` or `PRICE_LIST_FAILED`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct CostProblem {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TagCost {
+    pub region: String,
+    pub currency: String,
+    pub hours_per_month: i64,
+    /// `aws`, or None without prices.
+    pub source: Option<String>,
+    pub problem: Option<CostProblem>,
+    pub items: Vec<CostItem>,
+    pub total: Option<String>,
+    pub unpriced: usize,
+}

@@ -29,3 +29,11 @@ pub async fn tag_diagram(
     let diagram = s.use_cases.tag_diagram(&q.key, q.value.as_deref()).await?;
     Ok(Json(json!(diagram)))
 }
+
+pub async fn tag_cost(
+    State(s): State<TagsState>,
+    ValidatedQuery(q): ValidatedQuery<TaggedQuery>,
+) -> ApiResult<Json<Value>> {
+    let cost = s.use_cases.tag_cost(&q.key, q.value.as_deref()).await?;
+    Ok(Json(json!(cost)))
+}

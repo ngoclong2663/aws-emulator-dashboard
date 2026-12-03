@@ -21,4 +21,5 @@ where
         .route("/", get(handlers::list_tags))
         .route("/resources", get(handlers::list_tagged_resources))
         .route("/diagram", get(handlers::tag_diagram))
+        .route("/cost", get(handlers::tag_cost))
 }

@@ -5,7 +5,7 @@ use futures::future::try_join_all;
 use shared::aws::{AwsClients, Clients, aws_failure};
 
 use crate::{
-    domain::{Extra, Found, TaggedResource, Tags, Wiring, rules},
+    domain::{Extra, Found, TaggedResource, Tags, Wiring, cost::CostFact, rules},
     error::TagsError,
     ports::out::TagStore,
 };
@@ -193,5 +193,9 @@ impl TagStore for AwsTagStore {
 
     async fn wiring(&self, resources: &[TaggedResource]) -> R<Wiring> {
         self.read_wiring(resources).await
+    }
+
+    async fn cost_facts(&self, resources: &[TaggedResource]) -> R<HashMap<String, CostFact>> {
+        self.read_cost_facts(resources).await
     }
 }

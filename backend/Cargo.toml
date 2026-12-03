@@ -59,6 +59,7 @@ aws-sdk-eventbridge = "1"
 aws-sdk-lambda = "1"
 aws-sdk-cloudwatchlogs = "1"
 aws-sdk-resourcegroupstagging = "1"
+aws-sdk-pricing = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Workspace crates

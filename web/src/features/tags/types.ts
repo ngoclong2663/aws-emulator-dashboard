@@ -31,3 +31,48 @@ export type TDiagramNode = Omit<TTaggedResource, "tags"> & {
 export type TDiagramLinkKind = "listener" | "target" | "trigger" | "rule" | "network";
 export type TDiagramLink = { from: string; to: string; kind: TDiagramLinkKind; label: string };
 export type TTagDiagram = { nodes: TDiagramNode[]; links: TDiagramLink[] };
+
+/** A monthly charge of a resource. Decimals are strings, so both APIs give the same digits. */
+export type TCostLine = {
+  label: string;
+  /** "730" hours, "20" GB, "0.000012" GB. */
+  quantity: string;
+  unit: string;
+  /** AWS's price of one unit, as its price list gives it ("0.0104"): the tier the quantity reaches. Null without a price. */
+  unitPrice: string | null;
+  /** In dollars, rounded to cents ("7.59"). Null without a price. */
+  monthly: string | null;
+};
+
+/** A price paid per use, not added to the total: "Requests" at "0.0000004" per request. */
+export type TCostRate = { label: string; unit: string; unitPrice: string | null };
+
+/** fixed: a monthly charge. use: only paid per use. free: no charge. unpriced: the console doesn't price it. */
+export type TCostCharge = "fixed" | "use" | "free" | "unpriced";
+
+export type TCostItem = Omit<TTaggedResource, "tags"> & {
+  charge: TCostCharge;
+  lines: TCostLine[];
+  perUse: TCostRate[];
+  /** The lines that have a price, added up. Null when none has. */
+  monthly: string | null;
+  note: string | null;
+};
+
+export type TCostProblemCode = "NO_CREDENTIALS" | "ACCESS_DENIED" | "PRICE_LIST_FAILED";
+export type TCostProblem = { code: TCostProblemCode; message: string };
+
+export type TTagCost = {
+  /** The stack's region: prices are this region's. */
+  region: string;
+  currency: "USD";
+  hoursPerMonth: number;
+  /** "aws": prices from AWS's Price List API. Null: no prices (see `problem`), or nothing needed one. */
+  source: "aws" | null;
+  problem: TCostProblem | null;
+  items: TCostItem[];
+  /** Every priced monthly line added up. Null without prices. */
+  total: string | null;
+  /** Monthly lines AWS's price list had no price for. */
+  unpriced: number;
+};
