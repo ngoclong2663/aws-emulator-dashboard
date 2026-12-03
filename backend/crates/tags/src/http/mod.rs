@@ -1,0 +1,23 @@
+//! `/api/v1/tags/...`: the same routes and JSON as the Next.js Route Handlers.
+
+use axum::{Router, extract::FromRef, routing::get};
+
+use crate::TagsUseCases;
+
+mod dto;
+mod handlers;
+
+#[derive(Clone)]
+pub struct TagsState {
+    pub use_cases: TagsUseCases,
+}
+
+pub fn router<S>() -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+    TagsState: FromRef<S>,
+{
+    Router::new()
+        .route("/", get(handlers::list_tags))
+        .route("/resources", get(handlers::list_tagged_resources))
+}

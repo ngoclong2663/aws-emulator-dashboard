@@ -15,6 +15,7 @@ use secrets::{SecretsState, SecretsUseCases, adapters::AwsSecretStore};
 use shared::aws::AwsClients;
 use sqs::{SqsState, SqsUseCases, adapters::AwsQueueStore};
 use ssm::{SsmState, SsmUseCases, adapters::AwsParameterStore};
+use tags::{TagsState, TagsUseCases, adapters::AwsTagStore};
 use vpc::{VpcState, VpcUseCases, adapters::AwsNetworkStore};
 
 use crate::{config::AppConfig, state::AppState};
@@ -75,6 +76,9 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         lambda: LambdaState {
             use_cases: LambdaUseCases::new(Arc::new(AwsFunctionStore::new(aws.clone()))),
+        },
+        tags: TagsState {
+            use_cases: TagsUseCases::new(Arc::new(AwsTagStore::new(aws.clone()))),
         },
         aws,
     }

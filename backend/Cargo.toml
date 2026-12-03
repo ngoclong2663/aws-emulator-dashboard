@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam", "crates/sqs", "crates/ssm", "crates/secrets", "crates/vpc", "crates/ec2"]
+members = ["crates/api", "crates/shared", "crates/s3", "crates/dynamodb", "crates/iam", "crates/sqs", "crates/ssm", "crates/secrets", "crates/vpc", "crates/ec2", "crates/tags"]
 
 [workspace.package]
 edition = "2024"
@@ -58,6 +58,7 @@ aws-sdk-scheduler = "1"
 aws-sdk-eventbridge = "1"
 aws-sdk-lambda = "1"
 aws-sdk-cloudwatchlogs = "1"
+aws-sdk-resourcegroupstagging = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Workspace crates
@@ -75,6 +76,7 @@ rds = { path = "crates/rds" }
 elasticache = { path = "crates/elasticache" }
 events = { path = "crates/events" }
 lambda = { path = "crates/lambda" }
+tags = { path = "crates/tags" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.
@@ -102,5 +104,9 @@ opt-level = 0
 debug = false
 
 [profile.dev.package.aws-sdk-cloudwatchlogs]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-resourcegroupstagging]
 opt-level = 0
 debug = false

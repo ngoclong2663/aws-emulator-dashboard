@@ -15,6 +15,7 @@ import { IAMClient } from "@aws-sdk/client-iam";
 import { LambdaClient } from "@aws-sdk/client-lambda";
 import { RDSClient } from "@aws-sdk/client-rds";
 import { S3Client } from "@aws-sdk/client-s3";
+import { ResourceGroupsTaggingAPIClient } from "@aws-sdk/client-resource-groups-tagging-api";
 import { SchedulerClient } from "@aws-sdk/client-scheduler";
 import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { SQSClient } from "@aws-sdk/client-sqs";
@@ -46,11 +47,12 @@ type TClients = {
   cloudwatch: CloudWatchClient;
   lambda: LambdaClient;
   logs: CloudWatchLogsClient;
+  tagging: ResourceGroupsTaggingAPIClient;
   ca: Buffer;
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 9;
+const CLIENTS_VERSION = 10;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -117,7 +119,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -141,6 +143,7 @@ export async function getClients(): Promise<TClients> {
     cloudwatch: new CloudWatchClient(base),
     lambda: new LambdaClient(base),
     logs: new CloudWatchLogsClient(base),
+    tagging: new ResourceGroupsTaggingAPIClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

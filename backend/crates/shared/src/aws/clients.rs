@@ -33,6 +33,7 @@ pub struct Clients {
     pub cloudwatch: aws_sdk_cloudwatch::Client,
     pub lambda: aws_sdk_lambda::Client,
     pub logs: aws_sdk_cloudwatchlogs::Client,
+    pub tagging: aws_sdk_resourcegroupstagging::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -155,6 +156,7 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         cloudwatch: aws_sdk_cloudwatch::Client::new(&config),
         lambda: aws_sdk_lambda::Client::new(&config),
         logs: aws_sdk_cloudwatchlogs::Client::new(&config),
+        tagging: aws_sdk_resourcegroupstagging::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

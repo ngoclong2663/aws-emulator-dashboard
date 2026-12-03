@@ -1540,6 +1540,39 @@ def scenario(base, sfx, with_lambda=True):
         sq("DeleteQueue", QueueUrl=qurl(q))
     iam_("DeleteRole", RoleName=n)
 
+    # --- Resources by tag: one tag across services. IAM isn't in the emulator's tagging API: both APIs read it
+    # from IAM itself, so the role being found is the check.
+    tk, tagged = "parity-tag", f"{n}-tagged"
+    ssm_ = lambda action, **f: aws("ssm", "POST", "/", f, f"AmazonSSM.{action}")
+    must("tags queue made", sq("CreateQueue", QueueName=tagged, tags={tk: sfx, "Name": f"{n}-q"})[0] == 200)
+    must("tags role made", iam_("CreateRole", RoleName=tagged, AssumeRolePolicyDocument=json.dumps(trust), **{"Tags.member.1.Key": tk, "Tags.member.1.Value": sfx})[0] == 200)
+    must("tags parameter made", ssm_("PutParameter", Name=f"/{tagged}/p", Value="v", Type="String", Tags=[{"Key": tk, "Value": sfx}])[0] == 200)
+
+    def same(label, path, expect=200):
+        _, got = step(f"tags {label}", "GET", path, expect=expect)
+        steps.append((f"tags {label} values", 200, clean(got), True, 200))
+        return got or {}
+
+    found = (same("by key and value", f"/tags/resources?key={tk}&value={sfx}").get("resources") or [])
+    must("tags finds all three", sorted(r["type"] for r in found) == ["parameter", "queue", "role"])
+    must("tags role from iam", any(r["service"] == "iam" and r["name"] == tagged for r in found))
+    must("tags name tag is the name", any(r["type"] == "queue" and r["name"] == f"{n}-q" for r in found))
+    must("tags parameter path", any(r["type"] == "parameter" and r["id"] == f"/{tagged}/p" for r in found))
+    same("by key", f"/tags/resources?key={tk}")
+    same("unknown value", f"/tags/resources?key={tk}&value=nope-{sfx}")
+    _, listing = step("tags list", "GET", "/tags")
+    must("tags list counts", any(t["key"] == tk and {"value": sfx, "count": 3} in t["values"] for t in (listing or {}).get("tags", [])))
+    must("tags list hides aws keys", not any(t["key"].startswith("aws:") for t in (listing or {}).get("tags", [])))
+    step("tags no key", "GET", "/tags/resources", exact=True, expect=400)
+    step("tags key too long", "GET", f"/tags/resources?key={'k' * 129}", exact=True, expect=400)
+    step("tags value too long", "GET", f"/tags/resources?key={tk}&value={'v' * 257}", exact=True, expect=400)
+    # What the emulator holds, compared exactly: tf-demo, when it was applied with its tags.
+    _, held = step("tags held", "GET", "/tags/resources?key=Project&value=tf-demo")
+    steps.append(("tags held values", 200, held, True, 200))
+    sq("DeleteQueue", QueueUrl=qurl(tagged))
+    iam_("DeleteRole", RoleName=tagged)
+    ssm_("DeleteParameter", Name=f"/{tagged}/p")
+
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
         return steps

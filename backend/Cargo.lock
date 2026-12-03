@@ -50,6 +50,7 @@ dependencies = [
  "shared",
  "sqs",
  "ssm",
+ "tags",
  "tokio",
  "tower",
  "tower-http 0.7.1",
@@ -473,6 +474,31 @@ dependencies = [
  "regex-lite",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "aws-sdk-resourcegroupstagging"
+version = "1.124.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fdc4db131dee27003a850d883a1fdcaa48a132d3ad1c0bb34e61a5de858e5cc3"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-cbor",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "http 1.5.0",
+ "regex-lite",
+ "tracing",
 ]
 
 [[package]]
@@ -3398,6 +3424,7 @@ dependencies = [
  "aws-sdk-iam",
  "aws-sdk-lambda",
  "aws-sdk-rds",
+ "aws-sdk-resourcegroupstagging",
  "aws-sdk-s3",
  "aws-sdk-scheduler",
  "aws-sdk-secretsmanager",
@@ -3609,6 +3636,28 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tags"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-ec2",
+ "aws-sdk-elasticache",
+ "aws-sdk-elasticloadbalancingv2",
+ "aws-sdk-iam",
+ "aws-sdk-rds",
+ "aws-sdk-resourcegroupstagging",
+ "axum",
+ "futures",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "validator",
 ]
 
 [[package]]

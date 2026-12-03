@@ -12,6 +12,7 @@ use secrets::SecretsState;
 use shared::aws::AwsClients;
 use sqs::SqsState;
 use ssm::SsmState;
+use tags::TagsState;
 use vpc::VpcState;
 
 #[derive(Clone)]
@@ -30,6 +31,7 @@ pub struct AppState {
     pub elasticache: ElastiCacheState,
     pub events: EventsState,
     pub lambda: LambdaState,
+    pub tags: TagsState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -107,5 +109,11 @@ impl FromRef<AppState> for EventsState {
 impl FromRef<AppState> for LambdaState {
     fn from_ref(app: &AppState) -> Self {
         app.lambda.clone()
+    }
+}
+
+impl FromRef<AppState> for TagsState {
+    fn from_ref(app: &AppState) -> Self {
+        app.tags.clone()
     }
 }

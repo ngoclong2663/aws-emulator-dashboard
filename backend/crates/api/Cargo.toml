@@ -33,3 +33,4 @@ rds = { workspace = true }
 elasticache = { workspace = true }
 events = { workspace = true }
 lambda = { workspace = true }
+tags = { workspace = true }
