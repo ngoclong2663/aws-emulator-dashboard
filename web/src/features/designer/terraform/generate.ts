@@ -169,7 +169,8 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
           attr("from_port", String(i.port)),
           attr("to_port", String(i.port)),
           attr("protocol", str("tcp")),
-          "groups" in i ? attr("security_groups", list(i.groups)) : attr("cidr_blocks", list(i.cidrs)),
+          // Sorted: AWS keeps them as a set, so the text doesn't follow the order of the connections.
+          "groups" in i ? attr("security_groups", list([...i.groups].sort())) : attr("cidr_blocks", list(i.cidrs)),
         ]),
       ),
       ...(closed ? [] : [block("egress", [], ALL_OUT)]),
@@ -184,9 +185,13 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
     const items: THclItem[] = [comment(`--- ${n}: ${KIND_INFO[c.kind].label}`)];
     switch (c.kind) {
       case "instance": {
-        // Each balancer that forwards here may reach the instance on its target port.
+        // Each balancer that forwards here may reach the instance on its target port; each instance or function that connects to it, on its app port.
         const ports = new Map<number, string[]>();
-        for (const lb of into(c)) if (lb.kind === "balancer") ports.set(lb.options.targetPort, [...(ports.get(lb.options.targetPort) ?? []), groupOf(lb)]);
+        const allow = (port: number, from: TComponent) => ports.set(port, [...(ports.get(port) ?? []), groupOf(from)]);
+        for (const t of into(c)) {
+          if (t.kind === "balancer") allow(t.options.targetPort, t);
+          else if ((t.kind === "instance" || t.kind === "function") && hasGroup(t)) allow(c.options.appPort, t);
+        }
         items.push(securityGroup(c, [...ports].map(([port, groups]) => ({ port, groups }))));
         const r = role.get(c.id);
         let profile: TRef | null = null;
@@ -212,9 +217,13 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
       }
       case "balancer": {
         const internal = c.options.scheme === "internal";
+        // What connects to it: an internal balancer lets only them in; an internet-facing one names them too, which changes nothing but keeps the connection readable.
+        const callers = into(c).filter((t) => (t.kind === "instance" || t.kind === "function") && hasGroup(t)).map(groupOf);
+        const ingress: TIngress[] = internal && callers.length ? [] : [{ port: c.options.port, cidrs: [internal ? `${net.vpc.ref}.cidr_block` : str("0.0.0.0/0")] }];
+        if (callers.length) ingress.push({ port: c.options.port, groups: callers });
         items.push(
-          comment(internal ? "Reached from inside the VPC only." : "Reached from the internet."),
-          securityGroup(c, [{ port: c.options.port, cidrs: [internal ? `${net.vpc.ref}.cidr_block` : str("0.0.0.0/0")] }]),
+          comment(internal ? (callers.length ? "Reached only from what connects to it." : "Reached from inside the VPC only.") : "Reached from the internet."),
+          securityGroup(c, ingress),
           comment("A load balancer takes about a minute: the provider waits for it."),
           resource(self, [
             attr("name", str(n)),

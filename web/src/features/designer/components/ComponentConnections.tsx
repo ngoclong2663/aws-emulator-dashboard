@@ -3,7 +3,7 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { useDesignerStore } from "@/store/designer-store";
 
-import { COMPONENT_KINDS, connectionRule, enginePort, KIND_INFO, type TComponent, type TDesign } from "../model/design";
+import { COMPONENT_KINDS, connectionRule, networkPort, KIND_INFO, type TComponent, type TDesign } from "../model/design";
 
 type ComponentConnectionsProps = { design: TDesign; component: TComponent };
 
@@ -16,8 +16,9 @@ export function ComponentConnections({ design, component }: ComponentConnections
   const incoming = design.connections.flatMap((k) => {
     const from = design.components.find((c) => c.id === k.from);
     if (k.to !== component.id || !from) return [];
-    const port = enginePort(component);
-    return [`${from.name} (${port === null ? connectionRule(from.kind, component.kind)?.label : `TCP ${port}`})`];
+    // "forwards", "sends"… or, for a security group rule, the port.
+    const label = connectionRule(from.kind, component.kind)?.label || `TCP ${networkPort(component) ?? ""}`;
+    return [`${from.name} (${label})`];
   });
   const id = (to: string) => `${component.id}-to-${to}`;
 

@@ -32,6 +32,8 @@ export const optionSchemas = {
     volumeGb: z.number({ error: "A number" }).int("A whole number").min(8, "At least 8 GB").max(1024, "At most 1,024 GB"),
     volumeType: z.enum(VOLUME_TYPES),
     public: z.boolean(),
+    /** Where instances and functions that connect to it reach it. Designs saved before it existed get 8080. */
+    appPort: port.default(8080),
   }),
   balancer: z.object({ scheme: z.enum(["internet-facing", "internal"]), port, targetPort: port }),
   database: z.object({
@@ -112,7 +114,7 @@ export const KIND_INFO: Record<TComponentKind, { label: string; service: string;
 
 export function defaultOptions<K extends TComponentKind>(kind: K, designName: string): TOptions<K> {
   const all: { [P in TComponentKind]: TOptions<P> } = {
-    instance: { instanceType: "t3.micro", volumeGb: 8, volumeType: "gp3", public: true },
+    instance: { instanceType: "t3.micro", volumeGb: 8, volumeType: "gp3", public: true, appPort: 8080 },
     balancer: { scheme: "internet-facing", port: 80, targetPort: 80 },
     database: { engine: "postgres", instanceClass: "db.t3.micro", storageGb: 20, multiAz: false },
     cache: { engine: "valkey", nodeType: "cache.t3.micro", nodes: 1 },
@@ -139,6 +141,8 @@ const USES = {
   secret: { label: "reads", makes: "An IAM policy: read the secret" },
   database: { label: "", makes: "A security group rule on the engine's port" },
   cache: { label: "", makes: "A security group rule on port 6379" },
+  instance: { label: "", makes: "A security group rule on its app port" },
+  balancer: { label: "", makes: "A security group rule on its listener port" },
 } as const;
 
 export const CONNECTIONS: Partial<Record<TComponentKind, Partial<Record<TComponentKind, TConnectionRule>>>> = {
@@ -157,10 +161,12 @@ export const CONNECTIONS: Partial<Record<TComponentKind, Partial<Record<TCompone
 
 export const connectionRule = (from: TComponentKind, to: TComponentKind): TConnectionRule | null => CONNECTIONS[from]?.[to] ?? null;
 
-/** The port a database or cache is reached on. */
-export function enginePort(c: TComponent): number | null {
+/** The port an instance or function that connects to it reaches it on: a database's or cache's engine, an instance's app port, a balancer's listener. Null for the rest. */
+export function networkPort(c: TComponent): number | null {
   if (c.kind === "database") return c.options.engine === "mysql" ? 3306 : 5432;
   if (c.kind === "cache") return 6379;
+  if (c.kind === "instance") return c.options.appPort;
+  if (c.kind === "balancer") return c.options.port;
   return null;
 }
 

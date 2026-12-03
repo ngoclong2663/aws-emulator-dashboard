@@ -28,6 +28,7 @@ export const FIELDS: Record<TComponentKind, TFieldSpec[]> = {
     { key: "volumeGb", label: "Volume size", type: "number", unit: "GB" },
     { key: "volumeType", label: "Volume type", type: "select", options: list(VOLUME_TYPES) },
     { key: "public", label: "Public subnet, with a public IPv4 address", type: "check" },
+    { key: "appPort", label: "App port", type: "number", hint: "Where instances and functions that connect to it reach it (TCP)." },
   ],
   balancer: [
     {
@@ -143,7 +144,7 @@ export function placementOf(c: TComponent): string {
 export function settingsOf(c: TComponent, nameOf: (id: string) => string): string {
   switch (c.kind) {
     case "instance":
-      return [c.options.instanceType, `${c.options.volumeGb} GB ${c.options.volumeType}`, c.options.public ? "public IPv4" : "private"].join(", ");
+      return [c.options.instanceType, `${c.options.volumeGb} GB ${c.options.volumeType}`, c.options.public ? "public IPv4" : "private", `app port ${c.options.appPort}`].join(", ");
     case "balancer":
       return `${c.options.scheme === "internal" ? "Internal" : "Internet-facing"}, :${c.options.port} to :${c.options.targetPort}`;
     case "database":

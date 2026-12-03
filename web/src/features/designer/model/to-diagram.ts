@@ -7,7 +7,7 @@
 import type { TLayoutInput, TLayoutLink } from "@/features/tags/diagram/layout";
 import type { TCostFact, TDiagramNode } from "@/features/tags/types";
 
-import { connectionRule, enginePort, type TComponent, type TDesign } from "./design";
+import { connectionRule, networkPort, type TComponent, type TDesign } from "./design";
 
 const ACCOUNT = "000000000000";
 
@@ -179,7 +179,7 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
         links.push({ from, to: ruleArn, kind: "rule", label: "" });
         links.push({ from: ruleArn, to, kind: "target", label: "" });
       } else {
-        const port = enginePort(t);
+        const port = networkPort(t);
         links.push(port === null ? { from, to, kind: "uses", label: rule.label } : { from, to, kind: "network", label: `TCP ${port}` });
       }
     }

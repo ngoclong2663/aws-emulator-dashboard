@@ -22,7 +22,7 @@ export type TTemplate = { id: string; label: string; description: string; build:
 const tfDemo = (n: string): TBuilt => ({
   components: [
     { id: "lb", kind: "balancer", name: fitName(n, "web", 32), options: { scheme: "internet-facing", port: 80, targetPort: 80 } },
-    { id: "web", kind: "instance", name: fitName(n, "web-1"), options: { instanceType: "t3.micro", volumeGb: 8, volumeType: "gp3", public: true } },
+    { id: "web", kind: "instance", name: fitName(n, "web-1"), options: { instanceType: "t3.micro", volumeGb: 8, volumeType: "gp3", public: true, appPort: 8080 } },
     { id: "db", kind: "database", name: fitName(n, "db"), options: { engine: "postgres", instanceClass: "db.t3.micro", storageGb: 20, multiAz: false } },
     { id: "cache", kind: "cache", name: fitName(n, "cache", 40), options: { engine: "valkey", nodeType: "cache.t3.micro", nodes: 2 } },
     { id: "assets", kind: "bucket", name: fitName(n, "assets"), options: { versioning: false } },
@@ -51,7 +51,7 @@ const webApp = (n: string): TBuilt => {
   return {
     components: [
       { id: "lb", kind: "balancer", name: fitName(n, "lb", 32), options: { scheme: "internet-facing", port: 80, targetPort: 8080 } },
-      ...web.map((id): TComponent => ({ id, kind: "instance", name: fitName(n, id), options: { instanceType: "t3.small", volumeGb: 20, volumeType: "gp3", public: true } })),
+      ...web.map((id): TComponent => ({ id, kind: "instance", name: fitName(n, id), options: { instanceType: "t3.small", volumeGb: 20, volumeType: "gp3", public: true, appPort: 8080 } })),
       { id: "db", kind: "database", name: fitName(n, "db"), options: { engine: "postgres", instanceClass: "db.t3.micro", storageGb: 20, multiAz: false } },
       { id: "cache", kind: "cache", name: fitName(n, "cache", 40), options: { engine: "valkey", nodeType: "cache.t3.micro", nodes: 1 } },
       { id: "db-host", kind: "parameter", name: fitName(n, "db-host"), options: { path: `/${n}/db/host`, refersTo: "db", value: "" } },

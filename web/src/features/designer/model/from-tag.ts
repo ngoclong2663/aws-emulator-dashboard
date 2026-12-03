@@ -42,6 +42,9 @@ const MADE_AROUND = new Set([
   "lambda|event-source-mapping",
 ]);
 
+/** What may connect to an instance: other instances and functions (not the balancer in front of it). */
+const CALLERS = new Set(["instance", "function"]);
+
 const KIND_ORDER: TComponentKind[] = ["balancer", "instance", "database", "cache", "bucket", "table", "queue", "function", "bus", "parameter", "secret"];
 
 /** A valid component name from any AWS name: lowercase letters, digits and dashes, 3 to 48, starting with a letter. */
@@ -130,12 +133,15 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
     switch (f?.kind) {
       case "instance": {
         const known = (INSTANCE_TYPES as readonly string[]).includes(f.instanceType);
+        const inbound = stack.links.filter((l) => l.to === n.arn && l.kind === "network");
         if (!known) notes.push(`${n.name}: ${f.instanceType} isn't in the designer's list of instance types, so t3.micro is used.`);
         add(n, "instance", n.name, {
           instanceType: known ? (f.instanceType as (typeof INSTANCE_TYPES)[number]) : "t3.micro",
           volumeGb: clamp(f.volumeGb ?? 8, 8, 1024),
           volumeType: (VOLUME_TYPES as readonly string[]).includes(f.volumeType ?? "") ? (f.volumeType as (typeof VOLUME_TYPES)[number]) : "gp3",
           public: f.publicIp,
+          // The port an instance or function that connects to it is let in on (TCP 8080), else the one a balancer forwards to, else 8080.
+          appPort: Number(/^TCP (\d+)$/u.exec((inbound.find((l) => CALLERS.has(byArn.get(l.from)?.type ?? "")) ?? inbound[0])?.label ?? "")?.[1] ?? 8080),
         });
         break;
       }
@@ -255,7 +261,7 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
       if (others.length) notes.push(`${c.name}: its rules match the sources ${[first, ...others].join(", ")}; the design keeps ${first}.`);
     }
     if (c.kind === "instance" || c.kind === "function")
-      for (const to of out(node.arn, "network")) if (["database", "cache"].includes(componentOf.get(idOf.get(to) ?? "")?.kind ?? "")) connect(node.arn, to);
+      for (const to of out(node.arn, "network")) if (["database", "cache", "instance", "balancer"].includes(componentOf.get(idOf.get(to) ?? "")?.kind ?? "")) connect(node.arn, to);
   }
 
   // Access: the statements of each instance's or function's role, matched to the components' ARNs.
