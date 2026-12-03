@@ -48,7 +48,7 @@ fn instance_arn(id: &str) -> String {
 }
 
 /// The target groups an action forwards to.
-fn forwards_to(actions: &[Action]) -> Vec<String> {
+pub(super) fn forwards_to(actions: &[Action]) -> Vec<String> {
     actions
         .iter()
         .filter(|a| a.r#type().map(|t| t.as_str()) == Some("forward"))

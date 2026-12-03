@@ -27,6 +27,7 @@ where
         .route("/resources", get(handlers::list_tagged_resources))
         .route("/diagram", get(handlers::tag_diagram))
         .route("/cost", get(handlers::tag_cost))
+        .route("/design", get(handlers::tag_design))
 }
 
 /// `/api/v1/cost/...`: prices for resources the caller describes (a design).

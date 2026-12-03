@@ -1628,6 +1628,25 @@ def scenario(base, sfx, with_lambda=True):
     step("tags cost value too long", "GET", f"/tags/cost?key={tk}&value={'v' * 257}", exact=True, expect=400)
     _, held = step("tags cost held", "GET", "/tags/cost?key=Project&value=tf-demo")
     steps.append(("tags cost held values", 200, held, True, 200))
+    # The design (epic 17): the diagram with what each resource is, for "Open as a design".
+    _, tdesign = step("tags design", "GET", f"/tags/design?key={tk}&value={sfx}")
+    steps.append(("tags design values", 200, re.sub(r"-tsecret-\w{6}", "-tsecret-RANDOM", clean(tdesign)), True, 200))
+    tdesign = tdesign or {}
+    fact_of = {f"{x['type']}:{x['id'].split('/')[-1] if x['type'] in ('rule', 'secret') else x['id']}": x.get("fact") for x in tdesign.get("nodes", [])}
+    must("design table fact", fact_of.get(f"table:{ttable}") == {"kind": "table", "partitionKey": "pk", "sortKey": None, "onDemand": False, "read": 5, "write": 5})
+    must("design fifo fact", (fact_of.get(f"queue:{tfifo}") or {}).get("fifo") is True and (fact_of.get(f"queue:{tagged}") or {}).get("fifo") is False)
+    must("design secret fact", [f for k, f in fact_of.items() if k.startswith("secret:")] == [{"kind": "secret", "name": tsecret}])
+    must("design rule fact", json.loads((fact_of.get(f"rule:{trule}") or {}).get("pattern") or "{}") == {"source": ["parity"]})
+    must("design parameter fact", fact_of.get(f"parameter:/{tagged}/p") == {"kind": "parameter", "path": f"/{tagged}/p", "type": "String", "value": "v"})
+    must("design role fact", fact_of.get(f"role:{tagged}") == {"kind": "role", "statements": []})
+    must("design bus has no fact", fact_of.get(f"event-bus:{tbus}") is None)
+    must("design region", tdesign.get("region") == "us-east-1")
+    same("design unknown value", f"/tags/design?key={tk}&value=nope-{sfx}")
+    step("tags design no key", "GET", "/tags/design", exact=True, expect=400)
+    step("tags design key too long", "GET", f"/tags/design?key={'k' * 129}", exact=True, expect=400)
+    # tf-demo has an instance, a balancer, a database, a cache, a function, a role with statements.
+    _, held = step("tags design held", "GET", "/tags/design?key=Project&value=tf-demo")
+    steps.append(("tags design held values", 200, held, True, 200))
     # --- POST /cost/estimate: resources a design describes, priced before they exist (epic 17).
     def est(i, name, service, type_, fact=None):
         return {"id": i, "name": name, "service": service, "type": type_, "fact": fact}

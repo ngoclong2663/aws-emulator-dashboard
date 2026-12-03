@@ -6,6 +6,7 @@ use crate::{
     domain::{
         CostProblem, Extra, Found, TaggedResource, Wiring,
         cost::{CostFact, Price, PriceKey},
+        design::DesignFact,
     },
     error::TagsError,
 };
@@ -27,6 +28,8 @@ pub trait TagStore: Send + Sync + 'static {
     async fn wiring(&self, resources: &[TaggedResource]) -> R<Wiring>;
     /// What each of these resources is, as far as its price goes, by ARN: only their kinds are read.
     async fn cost_facts(&self, resources: &[TaggedResource]) -> R<HashMap<String, CostFact>>;
+    /// What each of these resources is for the architecture designer, by ARN: only their kinds are read.
+    async fn design_facts(&self, resources: &[TaggedResource]) -> R<HashMap<String, DesignFact>>;
 }
 
 /// AWS's real Price List API, with the user's own AWS credentials: never the emulator.

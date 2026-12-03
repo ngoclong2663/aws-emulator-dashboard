@@ -1,6 +1,6 @@
 use super::TagsUseCases;
 use crate::{
-    domain::{TagDiagram, diagram},
+    domain::{TagDiagram, TaggedResource, diagram},
     error::TagsError,
 };
 
@@ -13,6 +13,14 @@ impl TagsUseCases {
         value: Option<&str>,
     ) -> Result<TagDiagram, TagsError> {
         let resources = self.list_tagged_resources(key, value).await?;
+        self.tag_diagram_of(resources).await
+    }
+
+    /// The diagram of these resources.
+    pub(super) async fn tag_diagram_of(
+        &self,
+        resources: Vec<TaggedResource>,
+    ) -> Result<TagDiagram, TagsError> {
         let wiring = if resources.is_empty() {
             Default::default()
         } else {

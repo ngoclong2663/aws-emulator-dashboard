@@ -9,6 +9,7 @@ use crate::{
 };
 
 mod cost;
+mod design;
 mod diagram;
 mod list_tagged_resources;
 mod list_tags;

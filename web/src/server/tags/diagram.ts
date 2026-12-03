@@ -30,7 +30,7 @@ export function permissionLabel(p: IpPermission): string {
 }
 
 /** The target groups an action forwards to. */
-const forwardsTo = (actions: Action[] | undefined) =>
+export const forwardsTo = (actions: Action[] | undefined) =>
   (actions ?? []).flatMap((a) => (a.Type === "forward" ? [a.TargetGroupArn, ...(a.ForwardConfig?.TargetGroups ?? []).map((t) => t.TargetGroupArn)] : []));
 
 /** The tagged resources with where they sit and how they link: subnets, listeners, targets, triggers, rules, security group rules. */

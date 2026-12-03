@@ -1,6 +1,6 @@
 /** Pure rules of "Resources by tag": what an ARN names, which tags count, and the order. */
 
-import type { TTagSummary } from "@/features/tags/types";
+import type { TAllowStatement, TTagSummary } from "@/features/tags/types";
 
 export type TTags = Record<string, string>;
 
@@ -78,4 +78,31 @@ export function summarize(all: { tags: TTags }[]): TTagSummary[] {
       key,
       values: [...values.entries()].sort(([a], [b]) => order(a, b)).map(([value, count]) => ({ value, count })),
     }));
+}
+
+/**
+ * The Allow statements of an IAM policy document (URL-encoded, as IAM returns it, or not), in order.
+ * Action and Resource may be a string or a list; statements with neither, or that deny, are left out.
+ */
+export function allowStatements(raw: string): TAllowStatement[] {
+  let text = raw;
+  try {
+    text = decodeURIComponent(raw);
+  } catch {
+    // Not encoded.
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const statement = (doc as { Statement?: unknown } | null)?.Statement;
+  const list = Array.isArray(statement) ? statement : statement ? [statement] : [];
+  const strings = (v: unknown) => (typeof v === "string" ? [v] : Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  return list.flatMap((s: { Effect?: unknown; Action?: unknown; Resource?: unknown }) => {
+    const actions = strings(s?.Action);
+    const resources = strings(s?.Resource);
+    return s?.Effect === "Allow" && actions.length && resources.length ? [{ actions, resources }] : [];
+  });
 }

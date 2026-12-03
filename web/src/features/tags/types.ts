@@ -32,6 +32,32 @@ export type TDiagramLinkKind = "listener" | "target" | "trigger" | "rule" | "net
 export type TDiagramLink = { from: string; to: string; kind: TDiagramLinkKind; label: string };
 export type TTagDiagram = { nodes: TDiagramNode[]; links: TDiagramLink[] };
 
+/** An IAM policy statement that allows: its actions and resources, as written. */
+export type TAllowStatement = { actions: string[]; resources: string[] };
+
+/**
+ * What the architecture designer needs to know of a tagged resource to make it a component
+ * (GET /tags/design). Roles: the statements of their inline policies, for what a component may use.
+ */
+export type TDesignFact =
+  | { kind: "instance"; instanceType: string; state: string; publicIp: boolean; volumeGb: number | null; volumeType: string | null; role: string | null }
+  | { kind: "balancer"; balancerType: string; scheme: string; dnsName: string; ports: number[] }
+  /** priority: the lowest of the listener rules that forward to it; null when only a default action does (or nothing). */
+  | { kind: "targetgroup"; targetType: string; port: number | null; priority: number | null }
+  | { kind: "database"; engine: string; instanceClass: string; storageGb: number; multiAz: boolean; address: string | null }
+  | { kind: "cache"; engine: string; nodeType: string; nodes: number; address: string | null }
+  | { kind: "bucket"; versioning: boolean }
+  | { kind: "table"; partitionKey: string; sortKey: string | null; onDemand: boolean; read: number; write: number }
+  | { kind: "queue"; fifo: boolean; url: string; deadLetterArn: string | null }
+  | { kind: "function"; runtime: string | null; memoryMb: number; inVpc: boolean; role: string | null }
+  | { kind: "rule"; pattern: string | null }
+  | { kind: "parameter"; path: string; type: string; value: string | null }
+  | { kind: "secret"; name: string }
+  | { kind: "role"; statements: TAllowStatement[] };
+
+/** The tagged stack as the designer reads it: the diagram, with what each resource is. `region`: the stack's. */
+export type TTagDesign = { region: string; nodes: (TDiagramNode & { fact: TDesignFact | null })[]; links: TDiagramLink[] };
+
 /** A monthly charge of a resource. Decimals are strings, so both APIs give the same digits. */
 export type TCostLine = {
   label: string;

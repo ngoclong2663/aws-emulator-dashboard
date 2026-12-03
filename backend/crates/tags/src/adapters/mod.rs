@@ -12,6 +12,7 @@ macro_rules! all {
 }
 
 mod aws_cost;
+mod aws_design;
 mod aws_diagram;
 mod aws_tags;
 mod price_list;

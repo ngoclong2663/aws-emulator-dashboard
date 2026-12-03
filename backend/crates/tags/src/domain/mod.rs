@@ -1,4 +1,5 @@
 pub mod cost;
+pub mod design;
 pub mod diagram;
 mod model;
 pub mod rules;

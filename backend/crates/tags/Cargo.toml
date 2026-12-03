@@ -26,6 +26,9 @@ aws-sdk-eventbridge = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 aws-sdk-dynamodb = { workspace = true }
 aws-sdk-ssm = { workspace = true }
+aws-sdk-sqs = { workspace = true }
+aws-sdk-secretsmanager = { workspace = true }
+percent-encoding = { workspace = true }
 aws-sdk-pricing = { workspace = true }
 aws-config = { workspace = true }
 aws-credential-types = { workspace = true }
