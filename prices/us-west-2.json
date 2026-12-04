@@ -12,12 +12,15 @@
     "AmazonApiGateway": "2026-11-23T17:45:59Z",
     "AmazonDynamoDB": "2026-11-25T15:02:09Z",
     "AmazonEC2": "2026-12-03T19:01:39Z",
+    "AmazonEFS": "2026-11-25T15:01:51Z",
     "AmazonElastiCache": "2026-11-25T15:02:26Z",
+    "AmazonKinesis": "2026-11-25T15:02:23Z",
     "AmazonRDS": "2026-12-02T14:22:57Z",
     "AmazonRoute53": "2026-11-18T19:15:48Z",
     "AmazonS3": "2026-11-29T21:33:00Z",
     "AmazonSNS": "2026-11-25T15:02:42Z",
-    "AmazonVPC": "2026-11-30T18:27:28Z"
+    "AmazonVPC": "2026-11-30T18:27:28Z",
+    "awskms": "2026-11-25T15:02:14Z"
   },
   "implied": {
     "regionCode": "us-west-2",
@@ -4624,6 +4627,12 @@
       {"sku":"ZZQVXJ7CWNHMDM25","usage":"USW2-DedicatedUsage:m8gd.8xlarge","attrs":{"capacitystatus":"Used","instanceType":"m8gd.8xlarge","licenseModel":"No License required","operatingSystem":"Linux","preInstalledSw":"NA","productFamily":"Compute Instance","tenancy":"Dedicated"},"tiers":[{"begin":"0","end":null,"price":"2.0296300000"}]},
       {"sku":"ZZZ9Q85BBPTQEGM6","usage":"USW2-BoxUsage:r8idb.12xlarge","attrs":{"capacitystatus":"Used","instanceType":"r8idb.12xlarge","licenseModel":"No License required","operatingSystem":"Linux","preInstalledSw":"NA","productFamily":"Compute Instance","tenancy":"Shared"},"tiers":[{"begin":"0","end":null,"price":"5.6272800000"}]}
     ],
+    "AmazonEFS": [
+      {"sku":"4KVKKTM5HW4NVWCE","usage":"USW2-IATimedStorage-ByteHrs","attrs":{"productFamily":"Storage","storageClass":"Infrequent Access"},"tiers":[{"begin":"0","end":null,"price":"0.0250000000"}]},
+      {"sku":"9YFXPH8X79JBENB3","usage":"USW2-ETDataAccess-Bytes","attrs":{"operation":"Read","productFamily":"Storage","storageClass":"EFS Storage"},"tiers":[{"begin":"0","end":null,"price":"0.0300000000"}]},
+      {"sku":"GQN8D8ZABJSBVTUG","usage":"USW2-TimedStorage-ByteHrs","attrs":{"productFamily":"Storage","storageClass":"General Purpose"},"tiers":[{"begin":"0","end":null,"price":"0.3000000000"}]},
+      {"sku":"JEKCKKT3HNWRF4DZ","usage":"USW2-ETDataAccess-Bytes","attrs":{"operation":"Write","productFamily":"Storage","storageClass":"EFS Storage"},"tiers":[{"begin":"0","end":null,"price":"0.0600000000"}]}
+    ],
     "AmazonElastiCache": [
       {"sku":"24AZQ49W5QFTMD9M","usage":"USW2-NodeUsage:cache.r8g.4xlarge","attrs":{"cacheEngine":"Memcached","instanceType":"cache.r8g.4xlarge","productFamily":"Cache Instance"},"tiers":[{"begin":"0","end":null,"price":"1.7555000000"}]},
       {"sku":"2895CF7ARHE7U896","usage":"USW2-NodeUsage:cache.c8gn.8xlarge","attrs":{"cacheEngine":"Memcached","instanceType":"cache.c8gn.8xlarge","productFamily":"Cache Instance"},"tiers":[{"begin":"0","end":null,"price":"3.6736000000"}]},
@@ -4881,6 +4890,16 @@
       {"sku":"ZKUBJESKPRCXFFZX","usage":"USW2-NodeUsage:cache.r8g.8xlarge","attrs":{"cacheEngine":"Memcached","instanceType":"cache.r8g.8xlarge","productFamily":"Cache Instance"},"tiers":[{"begin":"0","end":null,"price":"3.5110000000"}]},
       {"sku":"ZMFZJUAFZW9JN5ZE","usage":"USW2-NodeUsage:cache.r6gd.16xlarge","attrs":{"cacheEngine":"Valkey","instanceType":"cache.r6gd.16xlarge","productFamily":"Cache Instance"},"tiers":[{"begin":"0","end":null,"price":"9.9816000000"}]},
       {"sku":"ZXZBJAUBNFBJRVJ5","usage":"USW2-NodeUsage:cache.m6g.4xlarge","attrs":{"cacheEngine":"Memcached","instanceType":"cache.m6g.4xlarge","productFamily":"Cache Instance"},"tiers":[{"begin":"0","end":null,"price":"1.1860000000"}]}
+    ],
+    "AmazonKinesis": [
+      {"sku":"3VFSBUK9HZSXF3B5","usage":"USW2-OnDemand-StreamHour","attrs":{"group":"OnDemand","productFamily":"Kinesis Streams"},"tiers":[{"begin":"0","end":null,"price":"0.0400000000"}]},
+      {"sku":"9BE2XWAUP82YNSJ9","usage":"USW2-OnDemand-BilledIncomingBytes","attrs":{"group":"OnDemand","productFamily":"Kinesis Streams"},"tiers":[{"begin":"0","end":null,"price":"0.0800000000"}]},
+      {"sku":"AG8HSTK6EUBCESPV","usage":"USW2-LongTermRetention-ByteHrs","attrs":{"group":"Long-term Data Retention GB-month","productFamily":"Kinesis Streams"},"tiers":[{"begin":"0","end":null,"price":"0.0230000000"}]},
+      {"sku":"DBFEW78SK4ARSFX9","usage":"USW2-OnDemand-ExtendedRetention-ByteHrs","attrs":{"group":"OnDemand","productFamily":"Kinesis Streams"},"tiers":[{"begin":"0","end":null,"price":"0.1000000000"}]},
+      {"sku":"JUFXG8CNZY2E9M2P","usage":"USW2-Extended-ShardHour","attrs":{"group":"Addon shard hour","productFamily":"Kinesis Streams"},"tiers":[{"begin":"0","end":null,"price":"0.0200000000"}]},
+      {"sku":"SYGUU9GNCHC7664X","usage":"USW2-OnDemand-LongTermRetention-ByteHrs","attrs":{"group":"OnDemand","productFamily":"Kinesis Streams"},"tiers":[{"begin":"0","end":null,"price":"0.0230000000"}]},
+      {"sku":"V3J4NFMNDWTHBWCG","usage":"USW2-PutRequestPayloadUnits","attrs":{"group":"Payload Units","productFamily":"Kinesis Streams"},"tiers":[{"begin":"0","end":null,"price":"0.0000000140"}]},
+      {"sku":"VBBEX4WMFWFVP3KZ","usage":"USW2-Storage-ShardHour","attrs":{"group":"Provisioned shard hour","productFamily":"Kinesis Streams"},"tiers":[{"begin":"0","end":null,"price":"0.0150000000"}]}
     ],
     "AmazonRDS": [
       {"sku":"22TN4M8NSC3XAUZA","usage":"USW2-Multi-AZUsage:db.r8gd.8xl","attrs":{"databaseEngine":"PostgreSQL","deploymentOption":"Multi-AZ","instanceType":"db.r8gd.8xlarge","productFamily":"Database Instance"},"tiers":[{"begin":"0","end":null,"price":"8.7360000000"}]},
@@ -6739,6 +6758,10 @@
     ],
     "AmazonVPC": [
       {"sku":"NBHXEKTE88TJDDQF","usage":"USW2-PublicIPv4:InUseAddress","attrs":{"group":"VPCPublicIPv4Address"},"tiers":[{"begin":"0","end":null,"price":"0.0050000000"}]}
+    ],
+    "awskms": [
+      {"sku":"S8HBXBVJKWKDP9AS","usage":"us-west-2-KMS-Keys","attrs":{"productFamily":"Encryption Key"},"tiers":[{"begin":"0","end":null,"price":"1.0000000000"}]},
+      {"sku":"SE9KXT6M6JTP7E4W","usage":"us-west-2-KMS-Requests","attrs":{"group":"awskms-APIRequest-All","productFamily":"API Request"},"tiers":[{"begin":"0","end":null,"price":"0.0000030000"}]}
     ]
   }
 }

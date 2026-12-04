@@ -139,6 +139,22 @@ KEEP = {
     "AmazonSNS": [{"productFamily": any_of("API Request"), "group": any_of("SNS-Requests-Tier1"), "usage": starts("Requests-Tier1")}],
     "AmazonApiGateway": [{"productFamily": any_of("API Calls"), "operation": any_of("ApiGatewayHttpApi"), "usage": starts("ApiGatewayHttpRequest")}],
     "AmazonRoute53": [{"productFamily": any_of("DNS Query"), "usage": starts("DNS-Queries")}],
+    "AmazonEFS": [
+        {"productFamily": any_of("Storage"), "storageClass": any_of("General Purpose", "Infrequent Access"), "usage": starts("TimedStorage-ByteHrs", "IATimedStorage-ByteHrs")},
+        {"productFamily": any_of("Storage"), "storageClass": any_of("EFS Storage"), "operation": any_of("Read", "Write"), "usage": starts("ETDataAccess-Bytes")},
+    ],
+    "AmazonKinesis": [
+        {
+            "productFamily": any_of("Kinesis Streams"),
+            "group": any_of("Provisioned shard hour", "Addon shard hour", "Payload Units", "Long-term Data Retention GB-month", "OnDemand"),
+            "usage": starts(
+                "Storage-ShardHour", "Extended-ShardHour", "PutRequestPayloadUnits", "LongTermRetention-ByteHrs",
+                "OnDemand-StreamHour", "OnDemand-BilledIncomingBytes", "OnDemand-ExtendedRetention-ByteHrs", "OnDemand-LongTermRetention-ByteHrs",
+            ),
+        }
+    ],
+    # KMS usage types carry the whole region name ("us-east-1-KMS-Keys"), which the usage test doesn't strip: filter by family.
+    "awskms": [{"productFamily": any_of("Encryption Key")}, {"productFamily": any_of("API Request"), "group": any_of("awskms-APIRequest-All")}],
 }
 
 # The fields each service's price keys filter on (besides the implied ones): only these are stored.
@@ -157,6 +173,9 @@ FIELDS = {
     "AmazonSNS": ["group", "productFamily"],
     "AmazonApiGateway": ["operation", "productFamily"],
     "AmazonRoute53": ["productFamily"],
+    "AmazonEFS": ["operation", "productFamily", "storageClass"],
+    "AmazonKinesis": ["group", "productFamily"],
+    "awskms": ["group", "productFamily"],
 }
 
 # Implied by the file itself: not stored, but a key's filter on them must equal these.
