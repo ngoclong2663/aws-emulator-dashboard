@@ -2,6 +2,9 @@ import type { TTaggedResource } from "../types";
 
 /** The console's name for the service an ARN names. */
 const SERVICE_LABELS: Record<string, string> = {
+  apigateway: "API Gateway",
+  autoscaling: "EC2 Auto Scaling",
+  cloudfront: "CloudFront",
   dynamodb: "DynamoDB",
   ec2: "EC2",
   elasticache: "ElastiCache",
@@ -10,14 +13,16 @@ const SERVICE_LABELS: Record<string, string> = {
   iam: "IAM",
   lambda: "Lambda",
   rds: "RDS",
+  route53: "Route 53",
   s3: "S3",
   secretsmanager: "Secrets Manager",
+  sns: "SNS",
   sqs: "SQS",
   ssm: "Parameter Store",
 };
 
 /** In EC2's ARNs, but shown under VPC in the console. */
-const VPC_TYPES = new Set(["vpc", "subnet", "security-group", "route-table", "internet-gateway", "network-acl", "nat-gateway", "vpc-endpoint"]);
+const VPC_TYPES = new Set(["vpc", "subnet", "security-group", "route-table", "internet-gateway", "network-acl", "nat-gateway", "natgateway", "vpc-endpoint"]);
 
 export function serviceLabel(r: Pick<TTaggedResource, "service" | "type">): string {
   if (r.service === "ec2" && VPC_TYPES.has(r.type)) return "VPC";
@@ -33,6 +38,11 @@ const TYPE_LABELS: Record<string, string> = {
   targetgroup: "Target group",
   "listener-rule": "Listener rule",
   vpc: "VPC",
+  natgateway: "NAT gateway",
+  "elastic-ip": "Elastic IP",
+  "auto-scaling-group": "Auto Scaling group",
+  hostedzone: "Hosted zone",
+  api: "HTTP API",
 };
 
 /** "security-group" → "Security group". */

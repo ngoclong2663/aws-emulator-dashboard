@@ -14,7 +14,27 @@ import { hrefOf, serviceLabel, typeLabel } from "../lib/labels";
 import type { TDiagramLink, TDiagramLinkKind, TDiagramNode } from "../types";
 
 export type TCategory = "compute" | "database" | "networking" | "storage" | "integration" | "management" | "security" | "general";
-export type TIconKey = "server" | "balancer" | "database" | "cache" | "function" | "queue" | "bus" | "rule" | "bucket" | "table" | "parameter" | "secret" | "role" | "gateway" | "generic";
+export type TIconKey =
+  | "server"
+  | "group"
+  | "balancer"
+  | "database"
+  | "cache"
+  | "function"
+  | "queue"
+  | "topic"
+  | "bus"
+  | "rule"
+  | "bucket"
+  | "table"
+  | "parameter"
+  | "secret"
+  | "role"
+  | "gateway"
+  | "cdn"
+  | "dns"
+  | "api"
+  | "generic";
 
 /** How a resource is drawn: its category, its AWS icon in draw.io, its icon on the page. */
 export type TLook = { category: TCategory; aws: string; awsResource?: boolean; icon: TIconKey };
@@ -84,6 +104,11 @@ const LOOKS: Record<string, TLook> = {
   "iam:role": { category: "security", aws: "identity_and_access_management", icon: "role" },
   "ec2:internet-gateway": { category: "networking", aws: "internet_gateway", awsResource: true, icon: "gateway" },
   "ec2:natgateway": { category: "networking", aws: "nat_gateway", awsResource: true, icon: "gateway" },
+  "autoscaling:auto-scaling-group": { category: "compute", aws: "auto_scaling2", icon: "group" },
+  "sns:topic": { category: "integration", aws: "sns", icon: "topic" },
+  "cloudfront:distribution": { category: "networking", aws: "cloudfront", icon: "cdn" },
+  "route53:hostedzone": { category: "networking", aws: "route_53", icon: "dns" },
+  "apigateway:api": { category: "integration", aws: "api_gateway", icon: "api" },
 };
 const GENERIC: TLook = { category: "general", aws: "general", icon: "generic" };
 
@@ -100,6 +125,8 @@ const NOT_TILES = new Set([
   "elasticloadbalancing:listener-rule",
   "elasticloadbalancing:targetgroup",
   "lambda:event-source-mapping",
+  "ec2:launch-template",
+  "ec2:elastic-ip",
 ]);
 
 /** Resources of one type with no line are one tile when there are more than this many. */
@@ -125,6 +152,11 @@ function linesOf(links: TLayoutLink[], drawn: Set<string>) {
     if (l.kind === "trigger") add(l.from, l.to, "triggers");
     if (l.kind === "rule") add(l.from, l.to, "");
     if (l.kind === "target") add(l.from, l.to, "");
+    if (l.kind === "subscription") add(l.from, l.to, "subscribes");
+    if (l.kind === "origin") add(l.from, l.to, l.label === "default" ? "origin" : `origin ${l.label}`);
+    if (l.kind === "alias") add(l.from, l.to, l.label ? `alias, ${l.label}` : "alias");
+    if (l.kind === "integration") add(l.from, l.to, l.label === "$default" ? "invokes" : `invokes ${l.label.replace(/^ANY /u, "").replace(/\/\{proxy\+\}$/u, "")}`);
+    if (l.kind === "member") add(l.from, l.to, "launches");
   }
   // A security group rule (or a design's IAM use) draws a line only where nothing else does.
   for (const l of links.filter((l) => l.kind === "network" || l.kind === "uses")) add(l.from, l.to, l.label);

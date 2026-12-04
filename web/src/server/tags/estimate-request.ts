@@ -28,6 +28,10 @@ export const FACT_FIELDS: Record<TCostFact["kind"], TField[]> = {
   bus: [],
   secret: [],
   parameter: [["advanced", "bool"]],
+  topic: [["fifo", "bool"]],
+  cdn: [["priceClass", "text"]],
+  dns: [],
+  api: [],
 };
 
 const REGION = /^[a-z]{2}(-[a-z]+)+-[0-9]{1,2}$/u;

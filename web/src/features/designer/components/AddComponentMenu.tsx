@@ -5,7 +5,10 @@ import { ChevronDownIcon } from "lucide-react";
 import { ConsoleButton } from "@/components/console/ConsoleButton";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-import { COMPONENT_KINDS, KIND_INFO, MAX_COMPONENTS, type TComponentKind } from "../model/design";
+import { KIND_INFO, MAX_COMPONENTS, type TComponentKind } from "../model/design";
+
+/** From the edge in to the data, then messaging, the network and settings. */
+const MENU_ORDER: TComponentKind[] = ["dns", "cdn", "api", "balancer", "instance", "group", "function", "database", "cache", "table", "bucket", "queue", "topic", "bus", "nat", "parameter", "secret"];
 
 type AddComponentMenuProps = { count: number; onAdd: (kind: TComponentKind) => void; variant?: "primary" | "normal" };
 
@@ -18,8 +21,8 @@ export function AddComponentMenu({ count, onAdd, variant = "normal" }: AddCompon
         Add component
         <ChevronDownIcon className="size-4" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        {COMPONENT_KINDS.map((kind) => (
+      <DropdownMenuContent align="end" className="max-h-[min(var(--available-height),40rem)] w-72 overflow-y-auto">
+        {MENU_ORDER.map((kind) => (
           <DropdownMenuItem key={kind} onClick={() => onAdd(kind)} className="flex-col items-start gap-0 py-1.5">
             <span className="font-bold">{KIND_INFO[kind].label}</span>
             <span className="text-xs text-counter">{KIND_INFO[kind].hint}</span>

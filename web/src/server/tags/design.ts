@@ -1,7 +1,10 @@
 import "server-only";
 
+import { GetApiCommand, GetStageCommand } from "@aws-sdk/client-apigatewayv2";
+import { DescribePoliciesCommand, paginateDescribeAutoScalingGroups } from "@aws-sdk/client-auto-scaling";
+import { paginateListDistributions } from "@aws-sdk/client-cloudfront";
 import { DescribeTableCommand } from "@aws-sdk/client-dynamodb";
-import { paginateDescribeInstances, paginateDescribeVolumes } from "@aws-sdk/client-ec2";
+import { DescribeLaunchTemplateVersionsCommand, paginateDescribeInstances, paginateDescribeVolumes } from "@aws-sdk/client-ec2";
 import { paginateDescribeListeners, paginateDescribeLoadBalancers, paginateDescribeRules, paginateDescribeTargetGroups } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { DescribeRuleCommand } from "@aws-sdk/client-eventbridge";
 import { GetInstanceProfileCommand, GetRolePolicyCommand, type IAMClient, ListRolePoliciesCommand } from "@aws-sdk/client-iam";
@@ -10,6 +13,8 @@ import { paginateDescribeDBInstances } from "@aws-sdk/client-rds";
 import { GetBucketVersioningCommand } from "@aws-sdk/client-s3";
 import { paginateListSecrets } from "@aws-sdk/client-secrets-manager";
 import { GetQueueAttributesCommand, GetQueueUrlCommand } from "@aws-sdk/client-sqs";
+import { GetHostedZoneCommand } from "@aws-sdk/client-route-53";
+import { GetTopicAttributesCommand } from "@aws-sdk/client-sns";
 import { GetParametersCommand } from "@aws-sdk/client-ssm";
 
 import type { TDesignFact, TTagDesign, TTaggedResource } from "@/features/tags/types";
@@ -19,7 +24,7 @@ import { replicationGroups } from "@/server/elasticache/shared";
 import { collect as collectIam } from "@/server/iam/paginate";
 import { collect } from "@/server/vpc/shared";
 
-import { forwardsTo, tagDiagram } from "./diagram";
+import { forwardsTo, plainDns, recordsOf, tagDiagram } from "./diagram";
 import { allowStatements, order } from "./rules";
 
 const lastPart = (arn: string | undefined) => (arn ? (arn.split("/").pop() ?? null) : null);
@@ -40,7 +45,7 @@ async function roleOfProfile(iam: IAMClient, name: string): Promise<string | nul
 export async function designFacts(resources: TTaggedResource[]): Promise<Map<string, TDesignFact>> {
   const facts = new Map<string, TDesignFact>();
   const ofType = (service: string, type: string) => resources.filter((r) => r.service === service && r.type === type);
-  const { ec2, elb, rds, s3, dynamodb, lambda, ssm, sqs, iam, eventbridge, secrets } = await getClients();
+  const { ec2, elb, rds, s3, dynamodb, lambda, ssm, sqs, iam, eventbridge, secrets, autoscaling, sns, cloudfront, route53, apigateway } = await getClients();
   const work: Promise<unknown>[] = [];
 
   const instances = ofType("ec2", "instance");
@@ -68,6 +73,7 @@ export async function designFacts(resources: TTaggedResource[]): Promise<Map<str
               volumeGb: volume?.Size ?? null,
               volumeType: volume?.VolumeType ?? null,
               role,
+              group: i.Tags?.find((t) => t.Key === "aws:autoscaling:groupName")?.Value ?? null,
             });
           }),
         );
@@ -247,6 +253,84 @@ export async function designFacts(resources: TTaggedResource[]): Promise<Map<str
         const documents = await Promise.all(names.map(async (name) => (await iam.send(new GetRolePolicyCommand({ RoleName: r.id, PolicyName: name }))).PolicyDocument ?? ""));
         facts.set(r.arn, { kind: "role", statements: documents.flatMap(allowStatements) });
       })(),
+    );
+
+  if (ofType("autoscaling", "auto-scaling-group").length)
+    work.push(
+      collect(paginateDescribeAutoScalingGroups({ client: autoscaling }, {}), (p) => p.AutoScalingGroups).then((all) =>
+        Promise.all(
+          ofType("autoscaling", "auto-scaling-group").map(async (r) => {
+            const g = all.find((x) => x.AutoScalingGroupName === r.id);
+            if (!g) return;
+            const spec = g.LaunchTemplate ?? g.MixedInstancesPolicy?.LaunchTemplate?.LaunchTemplateSpecification;
+            const [versions, policies] = await Promise.all([
+              spec?.LaunchTemplateId
+                ? ec2.send(new DescribeLaunchTemplateVersionsCommand({ LaunchTemplateId: spec.LaunchTemplateId, Versions: [spec.Version ?? "$Default"] })).then((o) => o.LaunchTemplateVersions ?? [])
+                : Promise.resolve([]),
+              autoscaling.send(new DescribePoliciesCommand({ AutoScalingGroupName: g.AutoScalingGroupName })).then((o) => o.ScalingPolicies ?? []),
+            ]);
+            const data = versions[0]?.LaunchTemplateData;
+            const ebs = data?.BlockDeviceMappings?.[0]?.Ebs;
+            const profile = data?.IamInstanceProfile?.Name ?? lastPart(data?.IamInstanceProfile?.Arn);
+            const cpu = policies.find((p) => p.PolicyType === "TargetTrackingScaling" && p.TargetTrackingConfiguration?.PredefinedMetricSpecification?.PredefinedMetricType === "ASGAverageCPUUtilization");
+            facts.set(r.arn, {
+              kind: "group",
+              instanceType: data?.InstanceType ?? "",
+              volumeGb: ebs?.VolumeSize ?? null,
+              volumeType: ebs?.VolumeType ?? null,
+              min: g.MinSize ?? 0,
+              max: g.MaxSize ?? 0,
+              desired: g.DesiredCapacity ?? 0,
+              cpuTarget: cpu?.TargetTrackingConfiguration?.TargetValue ?? null,
+              role: profile ? await roleOfProfile(iam, profile) : null,
+            });
+          }),
+        ),
+      ),
+    );
+
+  for (const r of ofType("sns", "topic"))
+    work.push(sns.send(new GetTopicAttributesCommand({ TopicArn: r.arn })).then((o) => facts.set(r.arn, { kind: "topic", fifo: o.Attributes?.FifoTopic === "true" })));
+
+  for (const r of ofType("ec2", "natgateway")) facts.set(r.arn, { kind: "nat" });
+
+  if (ofType("cloudfront", "distribution").length)
+    work.push(
+      collect(paginateListDistributions({ client: cloudfront }, {}), (p) => p.DistributionList?.Items).then((all) => {
+        for (const r of ofType("cloudfront", "distribution")) {
+          const d = all.find((x) => x.Id === r.id);
+          if (d) facts.set(r.arn, { kind: "cdn", priceClass: d.PriceClass ?? "PriceClass_All", domainName: d.DomainName ?? "" });
+        }
+      }),
+    );
+
+  for (const r of ofType("route53", "hostedzone"))
+    work.push(
+      Promise.all([route53.send(new GetHostedZoneCommand({ Id: r.id })), recordsOf(route53, r.id)]).then(([zone, records]) =>
+        facts.set(r.arn, {
+          kind: "dns",
+          domain: plainDns(zone.HostedZone?.Name),
+          records: records
+            .filter((x) => x.Type === "A" && x.AliasTarget)
+            .map((x) => ({ name: plainDns(x.Name), failover: x.Failover ?? null, weight: x.Weight ?? null })),
+        }),
+      ),
+    );
+
+  for (const r of ofType("apigateway", "api"))
+    work.push(
+      Promise.all([
+        apigateway.send(new GetApiCommand({ ApiId: r.id })),
+        // No $default stage: no throttling to read.
+        apigateway.send(new GetStageCommand({ ApiId: r.id, StageName: "$default" })).catch(() => null),
+      ]).then(([api, stage]) =>
+        facts.set(r.arn, {
+          kind: "api",
+          endpoint: api.ApiEndpoint ?? "",
+          throttleRate: stage?.DefaultRouteSettings?.ThrottlingRateLimit ?? null,
+          throttleBurst: stage?.DefaultRouteSettings?.ThrottlingBurstLimit ?? null,
+        }),
+      ),
     );
 
   await Promise.all(work);

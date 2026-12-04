@@ -27,8 +27,10 @@ export type TDiagramNode = Omit<TTaggedResource, "tags"> & {
 /**
  * listener: load balancer → target group (label "HTTP :80"). target: target group → its targets, rule → its targets.
  * trigger: queue or stream → function (event source mapping). rule: event bus → rule. network: a security group rule lets one reach the other ("TCP 5432").
+ * subscription: topic → queue or function. origin: distribution → bucket or load balancer (the default behaviour's first).
+ * alias: hosted zone → what its alias records point to. integration: HTTP API → function ($default's first). member: Auto Scaling group → its instances.
  */
-export type TDiagramLinkKind = "listener" | "target" | "trigger" | "rule" | "network";
+export type TDiagramLinkKind = "listener" | "target" | "trigger" | "rule" | "network" | "subscription" | "origin" | "alias" | "integration" | "member";
 export type TDiagramLink = { from: string; to: string; kind: TDiagramLinkKind; label: string };
 export type TTagDiagram = { nodes: TDiagramNode[]; links: TDiagramLink[] };
 
@@ -40,7 +42,8 @@ export type TAllowStatement = { actions: string[]; resources: string[] };
  * (GET /tags/design). Roles: the statements of their inline policies, for what a component may use.
  */
 export type TDesignFact =
-  | { kind: "instance"; instanceType: string; state: string; publicIp: boolean; volumeGb: number | null; volumeType: string | null; role: string | null }
+  /** group: the Auto Scaling group that launched it (its aws:autoscaling:groupName tag). */
+  | { kind: "instance"; instanceType: string; state: string; publicIp: boolean; volumeGb: number | null; volumeType: string | null; role: string | null; group: string | null }
   | { kind: "balancer"; balancerType: string; scheme: string; dnsName: string; ports: number[] }
   /** priority: the lowest of the listener rules that forward to it; null when only a default action does (or nothing). */
   | { kind: "targetgroup"; targetType: string; port: number | null; priority: number | null }
@@ -53,7 +56,16 @@ export type TDesignFact =
   | { kind: "rule"; pattern: string | null }
   | { kind: "parameter"; path: string; type: string; value: string | null }
   | { kind: "secret"; name: string }
-  | { kind: "role"; statements: TAllowStatement[] };
+  | { kind: "role"; statements: TAllowStatement[] }
+  /** From its launch template: type, root volume, the role of its instance profile. cpuTarget: a target tracking policy on average CPU. */
+  | { kind: "group"; instanceType: string; volumeGb: number | null; volumeType: string | null; min: number; max: number; desired: number; cpuTarget: number | null; role: string | null }
+  | { kind: "topic"; fifo: boolean }
+  | { kind: "nat" }
+  | { kind: "cdn"; priceClass: string; domainName: string }
+  /** Its alias A records, in Route 53's order: name without the final dot, failover role, weight. */
+  | { kind: "dns"; domain: string; records: { name: string; failover: string | null; weight: number | null }[] }
+  /** The $default stage's throttling. */
+  | { kind: "api"; endpoint: string; throttleRate: number | null; throttleBurst: number | null };
 
 /** The tagged stack as the designer reads it: the diagram, with what each resource is. `region`: the stack's. */
 export type TTagDesign = { region: string; nodes: (TDiagramNode & { fact: TDesignFact | null })[]; links: TDiagramLink[] };
@@ -135,7 +147,11 @@ export type TCostFact =
   | { kind: "queue"; fifo: boolean }
   | { kind: "bus" }
   | { kind: "secret" }
-  | { kind: "parameter"; advanced: boolean };
+  | { kind: "parameter"; advanced: boolean }
+  | { kind: "topic"; fifo: boolean }
+  | { kind: "cdn"; priceClass: string }
+  | { kind: "dns" }
+  | { kind: "api" };
 
 /** The body of POST /cost/estimate. */
 export type TEstimateRequestItem = { id: string; name: string; service: string; type: string; fact: TCostFact | null };

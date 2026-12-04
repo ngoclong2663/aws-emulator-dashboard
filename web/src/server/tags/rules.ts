@@ -16,6 +16,12 @@ export function parseArn(arn: string): TArnParts {
   const resource = parts.slice(5).join(":");
   if (service === "s3") return { service, type: "bucket", id: resource };
   if (service === "sqs") return { service, type: "queue", id: resource };
+  // A topic's ARN ends with its name; a subscription's adds its ID.
+  if (service === "sns") return { service, type: "topic", id: resource.split(":")[0] ?? resource };
+  // autoScalingGroup:<uuid>:autoScalingGroupName/<name>: known by its name. Lowercase, as the estimate API takes types.
+  if (service === "autoscaling" && resource.startsWith("autoScalingGroup:")) return { service, type: "auto-scaling-group", id: resource.split("autoScalingGroupName/")[1] ?? resource };
+  // An HTTP API: arn:aws:apigateway:<region>::/apis/<id>.
+  if (service === "apigateway" && resource.startsWith("/apis/")) return { service, type: "api", id: resource.slice("/apis/".length).split("/")[0] ?? "" };
   const cut = resource.search(/[/:]/u);
   if (cut < 0) return { service, type: resource, id: resource };
   const type = resource.slice(0, cut);

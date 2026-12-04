@@ -3,6 +3,9 @@ import "server-only";
 import { readFile, stat } from "node:fs/promises";
 import { Agent } from "node:https";
 
+import { ApiGatewayV2Client } from "@aws-sdk/client-apigatewayv2";
+import { AutoScalingClient } from "@aws-sdk/client-auto-scaling";
+import { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
 import { CloudWatchLogsClient } from "@aws-sdk/client-cloudwatch-logs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
@@ -14,10 +17,12 @@ import { EventBridgeClient } from "@aws-sdk/client-eventbridge";
 import { IAMClient } from "@aws-sdk/client-iam";
 import { LambdaClient } from "@aws-sdk/client-lambda";
 import { RDSClient } from "@aws-sdk/client-rds";
+import { Route53Client } from "@aws-sdk/client-route-53";
 import { S3Client } from "@aws-sdk/client-s3";
 import { ResourceGroupsTaggingAPIClient } from "@aws-sdk/client-resource-groups-tagging-api";
 import { SchedulerClient } from "@aws-sdk/client-scheduler";
 import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import { SNSClient } from "@aws-sdk/client-sns";
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { SSMClient } from "@aws-sdk/client-ssm";
 import { STSClient } from "@aws-sdk/client-sts";
@@ -41,6 +46,11 @@ type TClients = {
   elb: ElasticLoadBalancingV2Client;
   rds: RDSClient;
   efs: EFSClient;
+  autoscaling: AutoScalingClient;
+  sns: SNSClient;
+  cloudfront: CloudFrontClient;
+  route53: Route53Client;
+  apigateway: ApiGatewayV2Client;
   elasticache: ElastiCacheClient;
   eventbridge: EventBridgeClient;
   scheduler: SchedulerClient;
@@ -119,7 +129,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -144,6 +154,12 @@ export async function getClients(): Promise<TClients> {
     lambda: new LambdaClient(base),
     logs: new CloudWatchLogsClient(base),
     tagging: new ResourceGroupsTaggingAPIClient(base),
+    autoscaling: new AutoScalingClient(base),
+    sns: new SNSClient(base),
+    // Global services: their API lives in us-east-1 whatever the emulator's region.
+    cloudfront: new CloudFrontClient({ ...base, region: "us-east-1" }),
+    route53: new Route53Client({ ...base, region: "us-east-1" }),
+    apigateway: new ApiGatewayV2Client(base),
   };
   store.__emulatorClients = clients;
   return clients;

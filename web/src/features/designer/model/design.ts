@@ -20,6 +20,13 @@ export const CACHE_ENGINES = ["valkey", "redis"] as const;
 export const CACHE_NODE_TYPES = ["cache.t3.micro", "cache.t3.small", "cache.t3.medium", "cache.t4g.micro", "cache.t4g.small", "cache.t4g.medium", "cache.m7g.large"] as const;
 export const RUNTIMES = ["nodejs22.x", "python3.13"] as const;
 export const MEMORY_SIZES = [128, 256, 512, 1024, 2048] as const;
+export const PRICE_CLASSES = ["PriceClass_100", "PriceClass_200", "PriceClass_All"] as const;
+export const ROUTING_POLICIES = ["simple", "failover", "weighted"] as const;
+
+/** A domain such as shop.example: two or more lowercase labels. */
+const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/u;
+/** One DNS label, or empty for the domain itself. */
+const LABEL = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)?$/u;
 
 /** Lowercase letters, digits and dashes, starting with a letter and not ending with a dash: valid for every service in the list, S3 buckets included. */
 const NAME = /^[a-z](?:[a-z0-9-]*[a-z0-9])?$/u;
@@ -27,6 +34,7 @@ export const designNameSchema = z.string().min(3, "At least 3 characters").max(3
 export const componentNameSchema = z.string().min(3, "At least 3 characters").max(48, "At most 48 characters").regex(NAME, "Lowercase letters, digits and dashes; start with a letter");
 
 const port = z.number({ error: "A number" }).int("A whole number").min(1, "From 1").max(65535, "Up to 65535");
+const whole = (min: number, max: number) => z.number({ error: "A number" }).int("A whole number").min(min, `At least ${min}`).max(max, `At most ${max.toLocaleString("en-US")}`);
 
 export const optionSchemas = {
   instance: z.object({
@@ -65,6 +73,30 @@ export const optionSchemas = {
     value: z.string().max(4096, "At most 4 KB"),
   }),
   secret: z.object({}),
+  /** Instances in both private subnets, launched from a template: as many as `desired`, kept between min and max. */
+  group: z.object({
+    instanceType: z.enum(INSTANCE_TYPES),
+    volumeGb: whole(8, 1024),
+    volumeType: z.enum(VOLUME_TYPES),
+    min: whole(0, 10),
+    desired: whole(0, 10),
+    max: whole(1, 20),
+    /** A target tracking policy on average CPU. */
+    scaleOnCpu: z.boolean(),
+    cpuTarget: whole(10, 90),
+  }),
+  topic: z.object({ fifo: z.boolean() }),
+  /** One NAT gateway in the first public subnet, or one in each zone. */
+  nat: z.object({ perZone: z.boolean() }),
+  cdn: z.object({ priceClass: z.enum(PRICE_CLASSES) }),
+  /** A public hosted zone for `domain`, and one record name in it for the components it connects to. */
+  dns: z.object({
+    domain: z.string().min(3, "A domain such as shop.example").max(253).regex(DOMAIN, "A domain such as shop.example"),
+    record: z.string().max(63, "At most 63 characters").regex(LABEL, "One label such as www, or empty for the domain itself"),
+    routing: z.enum(ROUTING_POLICIES),
+  }),
+  /** An HTTP API with one stage, $default, deployed on every change. */
+  api: z.object({ throttleRate: whole(1, 10000), throttleBurst: whole(0, 5000) }),
 } as const;
 
 export type TComponentKind = keyof typeof optionSchemas;
@@ -90,6 +122,12 @@ const componentSchema = z.discriminatedUnion("kind", [
   componentOf("bus"),
   componentOf("parameter"),
   componentOf("secret"),
+  componentOf("group"),
+  componentOf("topic"),
+  componentOf("nat"),
+  componentOf("cdn"),
+  componentOf("dns"),
+  componentOf("api"),
 ]);
 
 /** A design file, as opened from disk: its shape here, what it means in checks.ts. */
@@ -114,6 +152,12 @@ export const KIND_INFO: Record<TComponentKind, { label: string; service: string;
   bus: { label: "EventBridge event bus", service: "EventBridge", hint: "Events routed by rules" },
   parameter: { label: "SSM parameter", service: "Parameter Store", hint: "A setting your app reads" },
   secret: { label: "Secrets Manager secret", service: "Secrets Manager", hint: "A password or key, set after apply" },
+  group: { label: "Auto Scaling group", service: "EC2 Auto Scaling", hint: "Instances that replace and scale themselves" },
+  topic: { label: "SNS topic", service: "SNS", hint: "Messages fanned out to subscribers" },
+  nat: { label: "NAT gateway", service: "VPC", hint: "Internet access out of the private subnets" },
+  cdn: { label: "CloudFront distribution", service: "CloudFront", hint: "Caches a bucket or load balancer at the edge" },
+  dns: { label: "Route 53 hosted zone", service: "Route 53", hint: "Your domain's records" },
+  api: { label: "API Gateway HTTP API", service: "API Gateway", hint: "HTTPS routes to functions" },
 };
 
 export function defaultOptions<K extends TComponentKind>(kind: K, designName: string): TOptions<K> {
@@ -129,6 +173,12 @@ export function defaultOptions<K extends TComponentKind>(kind: K, designName: st
     bus: { source: `${designName}.app` },
     parameter: { path: `/${designName}/setting`, refersTo: null, value: "" },
     secret: {},
+    group: { instanceType: "t3.micro", volumeGb: 8, volumeType: "gp3", min: 2, desired: 2, max: 4, scaleOnCpu: true, cpuTarget: 50 },
+    topic: { fifo: false },
+    nat: { perZone: false },
+    cdn: { priceClass: "PriceClass_100" },
+    dns: { domain: `${designName}.example`, record: "www", routing: "simple" },
+    api: { throttleRate: 100, throttleBurst: 50 },
   };
   return all[kind] as TOptions<K>;
 }
@@ -147,15 +197,31 @@ const USES = {
   cache: { label: "", makes: "A security group rule on port 6379" },
   instance: { label: "", makes: "A security group rule on its app port" },
   balancer: { label: "", makes: "A security group rule on its listener port" },
+  topic: { label: "publishes", makes: "An IAM policy: publish messages" },
 } as const;
 
 export const CONNECTIONS: Partial<Record<TComponentKind, Partial<Record<TComponentKind, TConnectionRule>>>> = {
   balancer: {
     instance: { label: "forwards", makes: "A listener, a target group and its attachment; a security group rule" },
     function: { label: "forwards", makes: "A listener, a target group and a Lambda permission" },
+    group: { label: "forwards", makes: "A listener and a target group the group registers its instances in; a security group rule" },
   },
   instance: USES,
   function: USES,
+  group: USES,
+  topic: {
+    queue: { label: "subscribes", makes: "A subscription (raw messages) and a queue policy for the topic" },
+    function: { label: "subscribes", makes: "A subscription and a Lambda permission for the topic" },
+  },
+  cdn: {
+    bucket: { label: "origin", makes: "An origin with origin access control, and a bucket policy that lets only this distribution read" },
+    balancer: { label: "origin", makes: "An origin over HTTP on the listener port, not cached" },
+  },
+  dns: {
+    cdn: { label: "alias", makes: "An alias A record to the distribution" },
+    balancer: { label: "alias", makes: "An alias A record to the load balancer, with its health" },
+  },
+  api: { function: { label: "invokes", makes: "A Lambda integration, its routes and a Lambda permission" } },
   queue: { function: { label: "triggers", makes: "An event source mapping; the function's role may receive messages" } },
   bus: {
     queue: { label: "rule", makes: "A rule matching the bus's source, its target and a queue policy" },
@@ -176,7 +242,8 @@ export function networkPort(c: TComponent): number | null {
 
 /** A name not used yet in the design: "shop-queue", then "shop-queue-2". */
 export function freeName(design: TDesign, kind: TComponentKind): string {
-  const base = `${design.name}-${kind === "balancer" ? "lb" : kind === "database" ? "db" : kind === "instance" ? "web" : kind}`.slice(0, 44);
+  const short: Partial<Record<TComponentKind, string>> = { balancer: "lb", database: "db", instance: "web", group: "web-group" };
+  const base = `${design.name}-${short[kind] ?? kind}`.slice(0, 44);
   const taken = new Set(design.components.map((c) => c.name));
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;

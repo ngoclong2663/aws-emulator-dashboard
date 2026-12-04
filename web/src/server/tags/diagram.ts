@@ -1,9 +1,22 @@
 import "server-only";
 
-import { paginateDescribeInstances, paginateDescribeRouteTables, paginateDescribeSecurityGroups, paginateDescribeSubnets, type IpPermission } from "@aws-sdk/client-ec2";
+import { GetIntegrationsCommand, GetRoutesCommand } from "@aws-sdk/client-apigatewayv2";
+import { paginateDescribeAutoScalingGroups } from "@aws-sdk/client-auto-scaling";
+import { paginateListDistributions } from "@aws-sdk/client-cloudfront";
+import {
+  DescribeLaunchTemplateVersionsCommand,
+  paginateDescribeInstances,
+  paginateDescribeNatGateways,
+  paginateDescribeRouteTables,
+  paginateDescribeSecurityGroups,
+  paginateDescribeSubnets,
+  type IpPermission,
+} from "@aws-sdk/client-ec2";
 import { DescribeTargetHealthCommand, paginateDescribeListeners, paginateDescribeLoadBalancers, paginateDescribeRules, type Action } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { paginateListEventSourceMappings, paginateListFunctions } from "@aws-sdk/client-lambda";
 import { paginateDescribeDBClusters, paginateDescribeDBInstances, paginateDescribeDBSubnetGroups } from "@aws-sdk/client-rds";
+import { ListResourceRecordSetsCommand, type ResourceRecordSet, type Route53Client } from "@aws-sdk/client-route-53";
+import { paginateListSubscriptionsByTopic } from "@aws-sdk/client-sns";
 
 import type { TDiagramLink, TDiagramLinkKind, TDiagramNode, TTagDiagram } from "@/features/tags/types";
 import { getClients } from "@/server/emulator/clients";
@@ -27,6 +40,31 @@ export function permissionLabel(p: IpPermission): string {
   const name = protocol.toUpperCase();
   if (p.FromPort === undefined || p.FromPort === -1) return name;
   return p.FromPort === p.ToPort || p.ToPort === undefined ? `${name} ${p.FromPort}` : `${name} ${p.FromPort}-${p.ToPort}`;
+}
+
+/** A DNS name as an alias or origin names it: lowercase, without the final dot or the dualstack. prefix. */
+export const plainDns = (name: string | undefined) =>
+  (name ?? "")
+    .toLowerCase()
+    .replace(/\.$/u, "")
+    .replace(/^dualstack\./u, "");
+
+/** The bucket an S3 origin's domain names: <bucket>.s3.<region>.amazonaws.com or <bucket>.s3.amazonaws.com. */
+export const bucketOfDomain = (domain: string) => /^(.+)\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/u.exec(plainDns(domain))?.[1] ?? null;
+
+/** The function an integration calls: its invoke ARN (…:lambda:path/2015-03-31/functions/<arn>/invocations) or the function's ARN. */
+export const functionOfUri = (uri: string | undefined) => (uri ? (/functions\/(arn:[^/]+)\/invocations/u.exec(uri)?.[1] ?? uri) : undefined);
+
+/** Every record of a hosted zone, page by page (Route 53 pages by the next record's name, type and set). */
+export async function recordsOf(client: Route53Client, zoneId: string): Promise<ResourceRecordSet[]> {
+  const all: ResourceRecordSet[] = [];
+  let next: { StartRecordName?: string; StartRecordType?: ResourceRecordSet["Type"]; StartRecordIdentifier?: string } = {};
+  for (;;) {
+    const out = await client.send(new ListResourceRecordSetsCommand({ HostedZoneId: zoneId, ...next }));
+    all.push(...(out.ResourceRecordSets ?? []));
+    if (!out.IsTruncated) return all;
+    next = { StartRecordName: out.NextRecordName, StartRecordType: out.NextRecordType, StartRecordIdentifier: out.NextRecordIdentifier };
+  }
 }
 
 /** The target groups an action forwards to. */
@@ -56,7 +94,7 @@ export async function tagDiagram(key: string, value: string | undefined): Promis
     if (from && to && from !== to) links.push({ from, to, kind, label });
   };
 
-  const { ec2, elb, rds, lambda } = await getClients();
+  const { ec2, elb, rds, lambda, autoscaling, sns, cloudfront, route53, apigateway } = await getClients();
   const work: Promise<unknown>[] = [];
 
   if (has("ec2", "subnet"))
@@ -175,6 +213,109 @@ export async function tagDiagram(key: string, value: string | undefined): Promis
           const bus = cut === -1 ? "default" : rule.id.slice(0, cut);
           link(nodeOf("events", "event-bus", bus), rule.arn, "rule");
           for (const t of await targetsOf(bus, rule.id.slice(cut + 1))) link(rule.arn, nodeOfArn(t.Arn), "target");
+        }),
+      ),
+    );
+
+  if (has("ec2", "natgateway"))
+    work.push(
+      collect(paginateDescribeNatGateways({ client: ec2 }, {}), (p) => p.NatGateways).then((all) => all.forEach((g) => place(nodeOf("ec2", "natgateway", g.NatGatewayId), [g.SubnetId], []))),
+    );
+
+  if (has("autoscaling", "auto-scaling-group"))
+    work.push(
+      (async () => {
+        const all = await collect(paginateDescribeAutoScalingGroups({ client: autoscaling }, {}), (p) => p.AutoScalingGroups);
+        await Promise.all(
+          all.map(async (g) => {
+            const from = nodeOf("autoscaling", "auto-scaling-group", g.AutoScalingGroupName);
+            if (!from) return;
+            // Its instances' security groups are its launch template's.
+            const spec = g.LaunchTemplate ?? g.MixedInstancesPolicy?.LaunchTemplate?.LaunchTemplateSpecification;
+            const versions = spec?.LaunchTemplateId
+              ? ((await ec2.send(new DescribeLaunchTemplateVersionsCommand({ LaunchTemplateId: spec.LaunchTemplateId, Versions: [spec.Version ?? "$Default"] }))).LaunchTemplateVersions ?? [])
+              : [];
+            const data = versions[0]?.LaunchTemplateData;
+            const groups = [...(data?.SecurityGroupIds ?? []), ...(data?.NetworkInterfaces ?? []).flatMap((n) => n.Groups ?? [])];
+            place(from, (g.VPCZoneIdentifier ?? "").split(",").map((x) => x.trim()), groups);
+            for (const i of g.Instances ?? []) link(from, nodeOf("ec2", "instance", i.InstanceId), "member");
+            for (const tg of g.TargetGroupARNs ?? []) link(nodeOfArn(tg), from, "target");
+          }),
+        );
+      })(),
+    );
+
+  if (has("sns", "topic"))
+    work.push(
+      Promise.all(
+        ofType("sns", "topic").map(async (t) => {
+          for (const sub of await collect(paginateListSubscriptionsByTopic({ client: sns }, { TopicArn: t.arn }), (p) => p.Subscriptions)) link(t.arn, nodeOfArn(sub.Endpoint), "subscription");
+        }),
+      ),
+    );
+
+  // Distributions and alias records name what they point to by DNS name.
+  const needsDns = has("cloudfront", "distribution") || has("route53", "hostedzone");
+  const dnsNames = needsDns
+    ? Promise.all([
+        has("cloudfront", "distribution") || has("route53", "hostedzone") ? collect(paginateListDistributions({ client: cloudfront }, {}), (p) => p.DistributionList?.Items) : Promise.resolve([]),
+        has("elasticloadbalancing", "loadbalancer") ? collect(paginateDescribeLoadBalancers({ client: elb }, {}), (p) => p.LoadBalancers) : Promise.resolve([]),
+      ])
+    : Promise.resolve([[], []] as const);
+
+  if (has("cloudfront", "distribution"))
+    work.push(
+      dnsNames.then(([distributions, balancers]) => {
+        for (const d of distributions) {
+          const from = nodeOf("cloudfront", "distribution", d.Id);
+          if (!from) continue;
+          const origins = d.Origins?.Items ?? [];
+          // Labelled with the behaviour that uses the origin: "default", or its path pattern.
+          const behaviours: [string | undefined, string][] = [[d.DefaultCacheBehavior?.TargetOriginId, "default"], ...(d.CacheBehaviors?.Items ?? []).map((b): [string | undefined, string] => [b.TargetOriginId, b.PathPattern ?? ""])];
+          for (const [id, label] of behaviours) {
+            const origin = origins.find((o) => o.Id === id);
+            if (!origin) continue;
+            const bucket = bucketOfDomain(origin.DomainName ?? "");
+            const balancer = balancers.find((b) => plainDns(b.DNSName) === plainDns(origin.DomainName));
+            link(from, bucket ? nodeOf("s3", "bucket", bucket) : nodeOfArn(balancer?.LoadBalancerArn), "origin", label);
+          }
+        }
+      }),
+    );
+
+  if (has("route53", "hostedzone"))
+    work.push(
+      dnsNames.then(([distributions, balancers]) =>
+        Promise.all(
+          ofType("route53", "hostedzone").map(async (zone) => {
+            const records = await recordsOf(route53, zone.id);
+            for (const r of records) {
+              const name = plainDns(r.AliasTarget?.DNSName);
+              if (!name) continue;
+              const distribution = distributions.find((d) => plainDns(d.DomainName) === name);
+              const balancer = balancers.find((b) => plainDns(b.DNSName) === name);
+              // Labelled with the routing: "primary" or "secondary" (failover), "weighted", or nothing (simple).
+              const label = r.Failover ? r.Failover.toLowerCase() : r.Weight !== undefined ? "weighted" : "";
+              link(zone.arn, distribution ? nodeOf("cloudfront", "distribution", distribution.Id) : nodeOfArn(balancer?.LoadBalancerArn), "alias", label);
+            }
+          }),
+        ),
+      ),
+    );
+
+  if (has("apigateway", "api"))
+    work.push(
+      Promise.all(
+        ofType("apigateway", "api").map(async (api) => {
+          const [integrations, routes] = await Promise.all([
+            apigateway.send(new GetIntegrationsCommand({ ApiId: api.id })).then((o) => o.Items ?? []),
+            apigateway.send(new GetRoutesCommand({ ApiId: api.id })).then((o) => o.Items ?? []),
+          ]);
+          // Labelled with the route key ("$default", "ANY /orders").
+          for (const r of routes) {
+            const integration = integrations.find((i) => i.IntegrationId === (r.Target ?? "").replace(/^integrations\//u, ""));
+            link(api.arn, nodeOfArn(functionOfUri(integration?.IntegrationUri)), "integration", r.RouteKey ?? "");
+          }
         }),
       ),
     );

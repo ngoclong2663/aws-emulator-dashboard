@@ -1,10 +1,21 @@
 import "server-only";
 
-import { paginateDescribeInstances, paginateDescribeInternetGateways, paginateDescribeRouteTables, paginateDescribeSecurityGroups, paginateDescribeSubnets } from "@aws-sdk/client-ec2";
+import { GetApisCommand } from "@aws-sdk/client-apigatewayv2";
+import { paginateDescribeAutoScalingGroups } from "@aws-sdk/client-auto-scaling";
+import { ListTagsForResourceCommand as ListDistributionTags, paginateListDistributions } from "@aws-sdk/client-cloudfront";
+import {
+  paginateDescribeInstances,
+  paginateDescribeInternetGateways,
+  paginateDescribeNatGateways,
+  paginateDescribeRouteTables,
+  paginateDescribeSecurityGroups,
+  paginateDescribeSubnets,
+} from "@aws-sdk/client-ec2";
 import { paginateDescribeLoadBalancers, paginateDescribeTargetGroups } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { ListRolesCommand, ListRoleTagsCommand } from "@aws-sdk/client-iam";
 import { paginateDescribeDBClusters, paginateDescribeDBInstances } from "@aws-sdk/client-rds";
 import { paginateGetResources } from "@aws-sdk/client-resource-groups-tagging-api";
+import { ListTagsForResourcesCommand, paginateListHostedZones } from "@aws-sdk/client-route-53";
 
 import type { TTaggedResource, TTagSummary } from "@/features/tags/types";
 import { getClients } from "@/server/emulator/clients";
@@ -56,13 +67,62 @@ async function fromIam(): Promise<TFound[]> {
   );
 }
 
+/**
+ * The emulator's tagging API leaves out Auto Scaling groups, CloudFront distributions, Route 53
+ * hosted zones and HTTP APIs, which have tags (measured): read from each service too.
+ */
+async function fromAutoScaling(): Promise<TFound[]> {
+  const { autoscaling: client } = await getClients();
+  const groups = await collect(paginateDescribeAutoScalingGroups({ client }, {}), (p) => p.AutoScalingGroups);
+  return groups.map((g) => ({ arn: g.AutoScalingGroupARN ?? "", tags: toTags(g.Tags) }));
+}
+
+async function fromCloudFront(): Promise<TFound[]> {
+  const { cloudfront: client } = await getClients();
+  const all = await collect(paginateListDistributions({ client }, {}), (p) => p.DistributionList?.Items);
+  return Promise.all(all.map(async (d) => ({ arn: d.ARN ?? "", tags: toTags((await client.send(new ListDistributionTags({ Resource: d.ARN }))).Tags?.Items) })));
+}
+
+async function fromRoute53(): Promise<TFound[]> {
+  const { route53: client } = await getClients();
+  const zones = await collect(paginateListHostedZones({ client }, {}), (p) => p.HostedZones);
+  const ids = zones.map((z) => (z.Id ?? "").replace("/hostedzone/", ""));
+  const tags = new Map<string, TTags>();
+  // At most 10 a call.
+  for (let i = 0; i < ids.length; i += 10) {
+    const out = await client.send(new ListTagsForResourcesCommand({ ResourceType: "hostedzone", ResourceIds: ids.slice(i, i + 10) }));
+    for (const set of out.ResourceTagSets ?? []) tags.set(set.ResourceId ?? "", toTags(set.Tags));
+  }
+  return ids.map((id) => ({ arn: `arn:aws:route53:::hostedzone/${id}`, tags: tags.get(id) ?? {} }));
+}
+
+async function fromApiGateway(): Promise<TFound[]> {
+  const { apigateway: client, config } = await getClients();
+  const apis = [];
+  let NextToken: string | undefined;
+  do {
+    const out = await client.send(new GetApisCommand({ NextToken }));
+    apis.push(...(out.Items ?? []));
+    NextToken = out.NextToken;
+  } while (NextToken);
+  return apis.map((a) => ({ arn: `arn:aws:apigateway:${config.region}::/apis/${a.ApiId}`, tags: a.Tags ?? {} }));
+}
+
 /** Every tagged resource, once each. */
 async function everything(): Promise<TFound[]> {
-  const lists = await Promise.all([fromTaggingApi(), fromRds(), fromElastiCache(), fromIam()]);
+  const lists = await Promise.all([fromTaggingApi(), fromRds(), fromElastiCache(), fromIam(), fromAutoScaling(), fromCloudFront(), fromRoute53(), fromApiGateway()]);
   const byArn = new Map<string, TFound>();
   for (const found of lists.flat()) {
     if (!found.arn || Object.keys(found.tags).length === 0) continue;
     byArn.set(found.arn, { ...byArn.get(found.arn), ...found });
+  }
+  // EC2 lists a deleted NAT gateway, with its tags, for about an hour (measured): it is gone, and costs nothing.
+  const nats = [...byArn.keys()].filter((arn) => parseArn(arn).service === "ec2" && parseArn(arn).type === "natgateway");
+  if (nats.length) {
+    const { ec2 } = await getClients();
+    const all = await collect(paginateDescribeNatGateways({ client: ec2 }, {}), (p) => p.NatGateways);
+    const gone = new Set(all.filter((g) => g.State === "deleted" || g.State === "deleting").map((g) => g.NatGatewayId));
+    for (const arn of nats) if (gone.has(parseArn(arn).id)) byArn.delete(arn);
   }
   return [...byArn.values()];
 }

@@ -29,7 +29,9 @@ export const checkSchema = z.union([
   z.strictObject({ notConnected: pairSchema }),
   /** A parameter holds the address of such a component. */
   z.strictObject({ refersTo: pairSchema }),
-  /** Such components are spread over at least this many Availability Zones. */
+  /** Every such component (at least one) has a number option of at least this value. */
+  z.strictObject({ atLeast: selectorSchema.extend({ option: z.string().min(1), value: z.number() }) }),
+  /** Such components are spread over at least this many Availability Zones (an Auto Scaling group spans both). */
   z.strictObject({ zones: selectorSchema.extend({ min: z.number().int().min(1).max(2) }) }),
   /** The designer finds no error in the design. */
   z.strictObject({ noProblems: z.literal(true) }),
@@ -74,6 +76,7 @@ export function selectorsOf(check: TCheck): (TSelector & { is?: Record<string, u
   if ("has" in check) return [check.has];
   if ("count" in check) return [check.count];
   if ("option" in check) return [check.option];
+  if ("atLeast" in check) return [{ kind: check.atLeast.kind, where: check.atLeast.where, is: { [check.atLeast.option]: check.atLeast.value } }];
   if ("zones" in check) return [check.zones];
   if ("connected" in check) return [check.connected.from, check.connected.to];
   if ("notConnected" in check) return [check.notConnected.from, check.notConnected.to];
@@ -109,6 +112,12 @@ const KIND_WORDS: Record<TComponentKind, string> = {
   bus: "event bus",
   parameter: "parameter",
   secret: "secret",
+  group: "Auto Scaling group",
+  topic: "topic",
+  nat: "NAT gateway",
+  cdn: "distribution",
+  dns: "hosted zone",
+  api: "HTTP API",
 };
 const plural = (n: number, s: TSelector) => `${n} ${KIND_WORDS[s.kind]}${n === 1 ? "" : "s"}`;
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -132,9 +141,16 @@ export function runCheck(check: TCheck, design: TDesign, cost: TCostState): TChe
     const off = found.filter((c) => Object.entries(check.option.is).some(([k, v]) => (c.options as Record<string, unknown>)[k] !== v));
     return result(off.length === 0, `Not yet: ${off.map((c) => c.name).join(", ")}.`);
   }
+  if ("atLeast" in check) {
+    const { option, value } = check.atLeast;
+    const found = of(check.atLeast);
+    if (found.length === 0) return result(false, `No ${KIND_WORDS[check.atLeast.kind]} like this yet.`);
+    const off = found.filter((c) => !(Number((c.options as Record<string, unknown>)[option]) >= value));
+    return result(off.length === 0, `Not yet: ${off.map((c) => c.name).join(", ")}.`);
+  }
   if ("zones" in check) {
     const found = of(check.zones);
-    const zones = new Set(found.map((c) => (c.kind === "instance" ? c.options.zone : "a")));
+    const zones = new Set(found.flatMap((c) => (c.kind === "instance" ? [c.options.zone] : c.kind === "group" || (c.kind === "nat" && c.options.perZone) ? ["a", "b"] : ["a"])));
     return result(zones.size >= check.zones.min, `${plural(found.length, check.zones)} in ${zones.size} zone${zones.size === 1 ? "" : "s"}.`);
   }
   if ("connected" in check) {

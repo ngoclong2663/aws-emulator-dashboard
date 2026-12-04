@@ -18,6 +18,11 @@ import {
   Table2Icon,
   UsersIcon,
   WaypointsIcon,
+  CopyIcon,
+  MegaphoneIcon,
+  EarthIcon,
+  SignpostIcon,
+  WebhookIcon,
 } from "lucide-react";
 
 import { anchor, ICON, ICON_X, ICON_Y, type TBox, type TCategory, type TIconKey, type TLayout, type TLine, TILE, type TTile } from "../diagram/layout";
@@ -25,11 +30,13 @@ import { anchor, ICON, ICON_X, ICON_Y, type TBox, type TCategory, type TIconKey,
 /** The console's own icons, as in its navigation: no AWS icons in the UI. The download has AWS's. */
 const ICONS: Record<TIconKey, LucideIcon> = {
   server: ServerIcon,
+  group: CopyIcon,
   balancer: SplitIcon,
   database: DatabaseIcon,
   cache: MemoryStickIcon,
   function: SquareFunctionIcon,
   queue: BlocksIcon,
+  topic: MegaphoneIcon,
   bus: WaypointsIcon,
   rule: ListFilterIcon,
   bucket: CylinderIcon,
@@ -38,6 +45,9 @@ const ICONS: Record<TIconKey, LucideIcon> = {
   secret: KeyRoundIcon,
   role: UsersIcon,
   gateway: GlobeIcon,
+  cdn: EarthIcon,
+  dns: SignpostIcon,
+  api: WebhookIcon,
   generic: BoxIcon,
 };
 

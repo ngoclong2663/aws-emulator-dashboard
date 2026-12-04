@@ -12,7 +12,11 @@ import { connectionRule, networkPort, type TComponent, type TDesign } from "./de
 const ACCOUNT = "000000000000";
 
 /** Instances, load balancers, databases, caches, and functions placed in it, need the VPC. */
-export const needsVpc = (c: TComponent) => c.kind === "instance" || c.kind === "balancer" || c.kind === "database" || c.kind === "cache" || (c.kind === "function" && c.options.inVpc);
+export const needsVpc = (c: TComponent) =>
+  c.kind === "instance" || c.kind === "group" || c.kind === "nat" || c.kind === "balancer" || c.kind === "database" || c.kind === "cache" || (c.kind === "function" && c.options.inVpc);
+
+/** What has a security group of its own: what sits in the VPC, but a NAT gateway. */
+export const hasSecurityGroup = (c: TComponent) => needsVpc(c) && c.kind !== "nat";
 
 /** The rule a bus gets for each target: "shop-events-to-shop-jobs", at most 64 characters. */
 export const busRuleName = (bus: string, target: string) => `${bus}-to-${target}`.slice(0, 64);
@@ -150,9 +154,51 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
       case "secret":
         arnOf.set(c.id, priced(node("secretsmanager", "secret", n, n, `secret:${n}`), { kind: "secret" }));
         break;
+      case "group": {
+        // The group, its launch template, and the instances it runs now: each named after the group, spread over both zones.
+        const group = node("autoscaling", "auto-scaling-group", n, n, `autoScalingGroup:${d}:autoScalingGroupName/${n}`, inVpc(privateSubnets));
+        arnOf.set(c.id, group);
+        node("ec2", "launch-template", `lt-${n}`, n, `launch-template/lt-${n}`);
+        for (let i = 0; i < c.options.desired; i++) {
+          const id = `${n}-${i + 1}`;
+          const instance = priced(node("ec2", "instance", id, n, `instance/${id}`, inVpc([privateSubnets[i % 2] as string])), {
+            kind: "instance",
+            instanceType: c.options.instanceType,
+            platform: "Linux",
+            tenancy: "Shared",
+            running: true,
+            publicIp: false,
+          });
+          priced(node("ec2", "volume", `vol-${id}`, n, `volume/vol-${id}`), { kind: "volume", sizeGb: c.options.volumeGb, volumeType: c.options.volumeType });
+          links.push({ from: group, to: instance, kind: "member", label: "" });
+        }
+        securityGroup(c);
+        break;
+      }
+      case "topic": {
+        const topic = c.options.fifo ? `${n}.fifo` : n;
+        arnOf.set(c.id, priced(node("sns", "topic", topic, topic, topic), { kind: "topic", fifo: c.options.fifo }));
+        break;
+      }
+      case "nat":
+        for (const zone of c.options.perZone ? (["a", "b"] as const) : (["a"] as const)) {
+          priced(node("ec2", "natgateway", `nat-${n}-${zone}`, `${n}-${zone}`, `natgateway/nat-${n}-${zone}`, inVpc([subnet("public", zone)])), { kind: "nat" });
+          priced(node("ec2", "elastic-ip", `eipalloc-${n}-${zone}`, `${n}-${zone}`, `elastic-ip/eipalloc-${n}-${zone}`), { kind: "address" });
+          node("ec2", "route-table", `rtb-${d}-private-${zone}`, `${d}-private-${zone}`, `route-table/rtb-${d}-private-${zone}`, { vpcId });
+        }
+        break;
+      case "cdn":
+        arnOf.set(c.id, priced(node("cloudfront", "distribution", n, n, `distribution/${n}`), { kind: "cdn", priceClass: c.options.priceClass }));
+        break;
+      case "dns":
+        arnOf.set(c.id, priced(node("route53", "hostedzone", n, n, `hostedzone/${n}`), { kind: "dns" }));
+        break;
+      case "api":
+        arnOf.set(c.id, priced(node("apigateway", "api", n, n, `/apis/${n}`), { kind: "api" }));
+        break;
     }
-    // An instance that calls AWS services gets a role (its instance profile).
-    if (c.kind === "instance" && out(c).some((t) => connectionRule(c.kind, t.kind)?.label)) node("iam", "role", `${n}-role`, `${n}-role`, `role/${n}-role`);
+    // An instance or group that calls AWS services gets a role (its instance profile).
+    if ((c.kind === "instance" || c.kind === "group") && out(c).some((t) => connectionRule(c.kind, t.kind)?.label)) node("iam", "role", `${n}-role`, `${n}-role`, `role/${n}-role`);
   }
 
   for (const c of design.components) {
@@ -162,14 +208,30 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
       const to = arnOf.get(t.id);
       if (!rule || !to) continue;
       if (c.kind === "balancer") {
-        // Instances share one target group; a Lambda target group holds one function.
-        const group = t.kind === "instance" ? `${c.name}-tg` : `${c.name}-${t.name}`.slice(0, 32);
+        // Instances and groups share one target group; a Lambda target group holds one function.
+        const onInstances = t.kind === "instance" || t.kind === "group";
+        const group = onInstances ? `${c.name}-tg` : `${c.name}-${t.name}`.slice(0, 32);
         const groupArn = `arn:aws:elasticloadbalancing:${region}:${ACCOUNT}:targetgroup/${group}/${d}`;
         if (!nodes.some((x) => x.arn === groupArn)) {
-          nodes.push({ arn: groupArn, service: "elasticloadbalancing", type: "targetgroup", id: `${group}/${d}`, name: group, vpcId: t.kind === "instance" ? vpcId : null, subnetIds: [], zone: null, public: null });
+          nodes.push({ arn: groupArn, service: "elasticloadbalancing", type: "targetgroup", id: `${group}/${d}`, name: group, vpcId: onInstances ? vpcId : null, subnetIds: [], zone: null, public: null });
           links.push({ from, to: groupArn, kind: "listener", label: `HTTP :${c.options.port}` });
         }
         links.push({ from: groupArn, to, kind: "target", label: t.kind === "instance" ? `port ${c.options.targetPort}` : "" });
+        // The group registers its instances: the target group lists them too.
+        if (t.kind === "group") for (const m of links.filter((l) => l.kind === "member" && l.from === to)) links.push({ from: groupArn, to: m.to, kind: "target", label: `port ${c.options.targetPort}` });
+      } else if (c.kind === "topic") {
+        links.push({ from, to, kind: "subscription", label: "" });
+      } else if (c.kind === "cdn") {
+        // As the Terraform: the first origin answers by default, the others their path.
+        const first = out(c).find((x) => x.kind === "bucket" || x.kind === "balancer");
+        links.push({ from, to, kind: "origin", label: first?.id === t.id ? "default" : `/${t.name}/*` });
+      } else if (c.kind === "dns") {
+        const targets = out(c).filter((x) => x.kind === "cdn" || x.kind === "balancer");
+        const label = c.options.routing === "failover" ? (targets[0]?.id === t.id ? "primary" : "secondary") : c.options.routing === "weighted" ? "weighted" : "";
+        links.push({ from, to, kind: "alias", label });
+      } else if (c.kind === "api") {
+        const first = out(c).find((x) => x.kind === "function");
+        for (const key of first?.id === t.id ? ["$default"] : [`ANY /${t.name}`, `ANY /${t.name}/{proxy+}`]) links.push({ from, to, kind: "integration", label: key });
       } else if (c.kind === "queue") {
         node("lambda", "event-source-mapping", `${c.name}-${t.name}`, `${c.name} → ${t.name}`, `event-source-mapping:${c.name}-${t.name}`);
         links.push({ from, to, kind: "trigger", label: "triggers" });

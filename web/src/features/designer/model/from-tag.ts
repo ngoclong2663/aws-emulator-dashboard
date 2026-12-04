@@ -14,6 +14,7 @@ import {
   INSTANCE_TYPES,
   MAX_COMPONENTS,
   MEMORY_SIZES,
+  PRICE_CLASSES,
   REGIONS,
   type TComponent,
   type TComponentKind,
@@ -40,12 +41,17 @@ const MADE_AROUND = new Set([
   "elasticloadbalancing|listener",
   "elasticloadbalancing|listener-rule",
   "lambda|event-source-mapping",
+  "ec2|launch-template",
 ]);
 
 /** What may connect to an instance: other instances and functions (not the balancer in front of it). */
 const CALLERS = new Set(["instance", "function"]);
 
-const KIND_ORDER: TComponentKind[] = ["balancer", "instance", "database", "cache", "bucket", "table", "queue", "function", "bus", "parameter", "secret"];
+const KIND_ORDER: TComponentKind[] = ["dns", "cdn", "api", "balancer", "instance", "group", "database", "cache", "bucket", "table", "queue", "topic", "function", "bus", "nat", "parameter", "secret"];
+
+/** Labels that order a component's links as its Terraform would: the default origin, the primary record, the $default route first. */
+const FIRST_LABELS = new Set(["default", "primary", "$default"]);
+const byLabel = (a: { label: string }, b: { label: string }) => Number(FIRST_LABELS.has(b.label)) - Number(FIRST_LABELS.has(a.label)) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
 
 /** A valid component name from any AWS name: lowercase letters, digits and dashes, 3 to 48, starting with a letter. */
 export function componentName(raw: string, kind: string): string {
@@ -91,8 +97,12 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
 
   // Queues that are another tagged queue's dead-letter queue are made by that queue's option.
   const deadLetters = new Set(nodes.flatMap((n) => fact(n, "queue")?.deadLetterArn ?? []).filter((arn) => byArn.has(arn)));
-  // Roles of instances and functions give their access; others are left out below.
-  const computeRoles = new Set(nodes.flatMap((n) => fact(n, "instance")?.role ?? fact(n, "function")?.role ?? []));
+  // Roles of instances, groups and functions give their access; others are left out below.
+  const computeRoles = new Set(nodes.flatMap((n) => fact(n, "instance")?.role ?? fact(n, "function")?.role ?? fact(n, "group")?.role ?? []));
+  // Instances an Auto Scaling group of the stack launched are the group's.
+  const groupNames = new Set(nodes.filter((n) => n.service === "autoscaling" && n.type === "auto-scaling-group").map((n) => n.id));
+  // NAT gateways are one component (one in each zone or not); their Elastic IPs are theirs.
+  const nats = nodes.filter((n) => n.service === "ec2" && n.type === "natgateway");
   // Rules from a tagged bus to a tagged queue or function are the bus's connections.
   const busRules = new Set(
     nodes.filter((n) => n.service === "events" && n.type === "event-bus").flatMap((bus) => out(bus.arn, "rule").filter((rule) => out(rule, "target").some((t) => byArn.get(t)?.service === "sqs" || byArn.get(t)?.service === "lambda"))),
@@ -127,7 +137,9 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
     if (n.service === "sqs" && deadLetters.has(n.arn)) continue;
     if (n.service === "events" && n.type === "rule" && busRules.has(n.arn)) continue;
     if (n.service === "iam" && n.type === "role" && computeRoles.has(n.id)) continue;
+    if (n.service === "ec2" && n.type === "elastic-ip" && nats.length) continue;
     const f = n.fact;
+    if (f?.kind === "instance" && f.group !== null && groupNames.has(f.group)) continue;
     if (f?.kind === "instance" && (f.state === "terminated" || f.state === "shutting-down")) {
       skip(n, "Terminated: EC2 still lists it for a while, but it is no longer part of the stack.");
       continue;
@@ -221,6 +233,52 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
       case "secret":
         add(n, "secret", f.name, {});
         break;
+      case "group": {
+        const known = (INSTANCE_TYPES as readonly string[]).includes(f.instanceType);
+        if (!known) notes.push(`${n.name}: ${f.instanceType || "its launch template's type"} isn't in the designer's list of instance types, so t3.micro is used.`);
+        const min = clamp(f.min, 0, 10);
+        const max = clamp(f.max, 1, 20);
+        add(n, "group", n.name, {
+          instanceType: known ? (f.instanceType as (typeof INSTANCE_TYPES)[number]) : "t3.micro",
+          volumeGb: clamp(f.volumeGb ?? 8, 8, 1024),
+          volumeType: (VOLUME_TYPES as readonly string[]).includes(f.volumeType ?? "") ? (f.volumeType as (typeof VOLUME_TYPES)[number]) : "gp3",
+          min,
+          desired: clamp(f.desired, min, Math.min(max, 10)),
+          max,
+          scaleOnCpu: f.cpuTarget !== null,
+          cpuTarget: clamp(f.cpuTarget ?? 50, 10, 90),
+        });
+        break;
+      }
+      case "topic":
+        add(n, "topic", n.id.replace(/\.fifo$/u, ""), { fifo: f.fifo });
+        break;
+      case "nat": {
+        // One component for all of them: the first (by name) names it, without its -a or -b.
+        if (n !== [...nats].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))[0]) break;
+        if (nats.length > 2) notes.push(`${nats.length} NAT gateways: a design has one, or one in each of its two zones.`);
+        add(n, "nat", n.name.replace(/-[ab]$/u, ""), { perZone: nats.length >= 2 });
+        break;
+      }
+      case "cdn": {
+        const known = (PRICE_CLASSES as readonly string[]).includes(f.priceClass);
+        if (!known) notes.push(`${n.name}: price class ${f.priceClass} becomes PriceClass_All.`);
+        add(n, "cdn", n.name, { priceClass: known ? (f.priceClass as (typeof PRICE_CLASSES)[number]) : "PriceClass_All" });
+        break;
+      }
+      case "dns": {
+        const names = [...new Set(f.records.map((r) => r.name))];
+        if (names.length > 1) notes.push(`${n.name}: alias records for ${names.join(", ")}; a design has one record name, so it keeps ${names[0]}.`);
+        const first = names[0] ?? `www.${f.domain}`;
+        const record = first === f.domain ? "" : first.endsWith(`.${f.domain}`) ? first.slice(0, -f.domain.length - 1) : "www";
+        const routing = f.records.some((r) => r.failover) ? "failover" : f.records.some((r) => r.weight !== null) ? "weighted" : "simple";
+        add(n, "dns", n.name, { domain: f.domain, record: record.includes(".") ? record.replaceAll(".", "-") : record, routing });
+        break;
+      }
+      case "api":
+        if (f.throttleRate === null || f.throttleBurst === null) notes.push(`${n.name}: its $default stage sets no throttling; the design throttles at 100 requests a second.`);
+        add(n, "api", n.name, { throttleRate: clamp(f.throttleRate ?? 100, 1, 10000), throttleBurst: clamp(f.throttleBurst ?? 50, 0, 5000) });
+        break;
       default:
         if (n.service === "events" && n.type === "event-bus") add(n, "bus", n.id, { source: name });
         else skip(n, n.service === "iam" && n.type === "role" ? "No instance or function of the stack uses this role." : "Designs don't make this kind of resource.");
@@ -252,6 +310,12 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
       for (const group of groups) for (const target of out(group, "target")) connect(node.arn, target);
     }
     if (c.kind === "queue") for (const fn of out(node.arn, "trigger")) connect(node.arn, fn);
+    if (c.kind === "topic") for (const t of out(node.arn, "subscription")) connect(node.arn, t);
+    // In the order their labels give: the default origin, the primary record, the $default route first.
+    const ordered = (kind: string) => stack.links.filter((l) => l.from === node.arn && l.kind === kind).sort(byLabel);
+    if (c.kind === "cdn") for (const l of ordered("origin")) connect(node.arn, l.to);
+    if (c.kind === "dns") for (const l of ordered("alias")) connect(node.arn, l.to);
+    if (c.kind === "api") for (const l of ordered("integration")) connect(node.arn, l.to);
     if (c.kind === "bus") {
       const sources = new Set<string>();
       for (const rule of out(node.arn, "rule")) {
@@ -264,15 +328,15 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
       if (first) (c.options as { source: string }).source = first;
       if (others.length) notes.push(`${c.name}: its rules match the sources ${[first, ...others].join(", ")}; the design keeps ${first}.`);
     }
-    if (c.kind === "instance" || c.kind === "function")
+    if (c.kind === "instance" || c.kind === "function" || c.kind === "group")
       for (const to of out(node.arn, "network")) if (["database", "cache", "instance", "balancer"].includes(componentOf.get(idOf.get(to) ?? "")?.kind ?? "")) connect(node.arn, to);
   }
 
   // Access: the statements of each instance's or function's role, matched to the components' ARNs.
   const roleNodes = new Map(nodes.filter((n) => n.service === "iam" && n.type === "role").map((n) => [n.id, n]));
   for (const { component: c, node } of made) {
-    if (c.kind !== "instance" && c.kind !== "function") continue;
-    const roleName = fact(node, "instance")?.role ?? fact(node, "function")?.role ?? null;
+    if (c.kind !== "instance" && c.kind !== "function" && c.kind !== "group") continue;
+    const roleName = fact(node, "instance")?.role ?? fact(node, "function")?.role ?? fact(node, "group")?.role ?? null;
     if (!roleName) continue;
     const statements = fact(roleNodes.get(roleName), "role")?.statements;
     if (!statements) {
@@ -282,7 +346,7 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
     // In the order of the statements, so the design's Terraform writes the same policy back.
     const uses: { arn: string; at: number }[] = [];
     for (const { component: t, node: target } of made) {
-      if (!["queue", "table", "bucket", "bus", "parameter", "secret"].includes(t.kind)) continue;
+      if (!["queue", "table", "bucket", "bus", "parameter", "secret", "topic"].includes(t.kind)) continue;
       const covers = (resource: string) => resource === target.arn || resource === `${target.arn}/*` || resource === `${target.arn}/index/*`;
       const at = statements.findIndex((s) => s.resources.some(covers));
       if (at === -1) continue;
@@ -307,7 +371,12 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
       case "queue":
         return f.url;
       case "secret":
+      case "topic":
         return m.node.arn;
+      case "cdn":
+        return f.domainName;
+      case "api":
+        return f.endpoint;
       default:
         return ["bucket", "table", "bus", "function"].includes(m.component.kind) ? m.node.id : null;
     }

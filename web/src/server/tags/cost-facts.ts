@@ -1,5 +1,6 @@
 import "server-only";
 
+import { paginateListDistributions } from "@aws-sdk/client-cloudfront";
 import { DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import { DescribeAddressesCommand, paginateDescribeInstances, paginateDescribeVolumes } from "@aws-sdk/client-ec2";
 import { paginateDescribeLoadBalancers } from "@aws-sdk/client-elastic-load-balancing-v2";
@@ -29,7 +30,7 @@ export async function costFacts(resources: TTaggedResource[]): Promise<Map<strin
       if (item) facts.set(r.arn, factOf(item));
     }
   };
-  const { ec2, elb, rds, s3, dynamodb, lambda, ssm } = await getClients();
+  const { ec2, elb, rds, s3, dynamodb, lambda, ssm, cloudfront } = await getClients();
   const work: Promise<unknown>[] = [];
 
   if (ofType("ec2", "instance").length)
@@ -124,6 +125,15 @@ export async function costFacts(resources: TTaggedResource[]): Promise<Map<strin
       ),
     );
   for (const r of ofType("sqs", "queue")) facts.set(r.arn, { kind: "queue", fifo: r.id.endsWith(".fifo") });
+  for (const r of ofType("sns", "topic")) facts.set(r.arn, { kind: "topic", fifo: r.id.endsWith(".fifo") });
+  for (const r of ofType("route53", "hostedzone")) facts.set(r.arn, { kind: "dns" });
+  for (const r of ofType("apigateway", "api")) facts.set(r.arn, { kind: "api" });
+  if (ofType("cloudfront", "distribution").length)
+    work.push(
+      collect(paginateListDistributions({ client: cloudfront }, {}), (p) => p.DistributionList?.Items).then((all) =>
+        match("cloudfront", "distribution", all, (d) => d.Id, (d) => ({ kind: "cdn", priceClass: d.PriceClass ?? "PriceClass_All" })),
+      ),
+    );
   for (const r of ofType("events", "event-bus")) facts.set(r.arn, { kind: "bus" });
   for (const r of ofType("secretsmanager", "secret")) facts.set(r.arn, { kind: "secret" });
   if (ofType("ssm", "parameter").length)

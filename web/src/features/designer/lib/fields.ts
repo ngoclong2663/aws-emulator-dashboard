@@ -3,6 +3,7 @@ import {
   DB_CLASSES,
   INSTANCE_TYPES,
   MEMORY_SIZES,
+  PRICE_CLASSES,
   RUNTIMES,
   type TComponent,
   type TComponentKind,
@@ -117,6 +118,48 @@ export const FIELDS: Record<TComponentKind, TFieldSpec[]> = {
     { key: "value", label: "Text", type: "text", optional: true, when: (o) => o.refersTo === null },
   ],
   secret: [],
+  group: [
+    { key: "instanceType", label: "Instance type", type: "select", options: list(INSTANCE_TYPES) },
+    { key: "volumeGb", label: "Volume size", type: "number", unit: "GB" },
+    { key: "volumeType", label: "Volume type", type: "select", options: list(VOLUME_TYPES) },
+    { key: "min", label: "Minimum instances", type: "number" },
+    { key: "desired", label: "Desired instances", type: "number", hint: "How many run now; spread over both zones." },
+    { key: "max", label: "Maximum instances", type: "number" },
+    { key: "scaleOnCpu", label: "Scale on CPU: target tracking", type: "check" },
+    { key: "cpuTarget", label: "Average CPU target", type: "number", unit: "%", when: (o) => o.scaleOnCpu === true, hint: "Instances are added above it and removed below it." },
+  ],
+  topic: [{ key: "fifo", label: "FIFO: in order, each message once (FIFO queues only)", type: "check" }],
+  nat: [{ key: "perZone", label: "One in each zone", type: "check", hint: "Private subnets keep internet access when a zone fails; costs twice as much." }],
+  cdn: [
+    {
+      key: "priceClass",
+      label: "Price class",
+      type: "select",
+      options: PRICE_CLASSES.map((p) => ({
+        value: p,
+        label: p === "PriceClass_100" ? "North America and Europe" : p === "PriceClass_200" ? "Most regions (no South America, Australia)" : "All edge locations",
+      })),
+      hint: "Fewer edge locations cost less; viewers far away wait longer.",
+    },
+  ],
+  dns: [
+    { key: "domain", label: "Domain", type: "text", placeholder: "shop.example" },
+    { key: "record", label: "Record name", type: "text", optional: true, placeholder: "www", hint: "Empty: the domain itself (an alias works at the apex)." },
+    {
+      key: "routing",
+      label: "Routing policy",
+      type: "select",
+      options: [
+        { value: "simple", label: "Simple: one target" },
+        { value: "failover", label: "Failover: first target, second when it's unhealthy" },
+        { value: "weighted", label: "Weighted: split evenly over the targets" },
+      ],
+    },
+  ],
+  api: [
+    { key: "throttleRate", label: "Throttling rate", type: "number", unit: "requests/s", hint: "Past it, callers get 429 Too Many Requests." },
+    { key: "throttleBurst", label: "Throttling burst", type: "number", unit: "requests" },
+  ],
 };
 
 /** What a parameter's value can be: the address of these. */
@@ -130,6 +173,9 @@ export const HAS_ADDRESS: Partial<Record<TComponentKind, string>> = {
   bus: "name",
   secret: "ARN",
   function: "name",
+  topic: "ARN",
+  cdn: "domain name",
+  api: "URL",
 };
 
 /** Where the component sits: "Public subnet", "Private subnets, 2 zones", "Outside the VPC". */
@@ -145,6 +191,13 @@ export function placementOf(c: TComponent): string {
       return "Private subnets, 2 zones";
     case "function":
       return c.options.inVpc ? "Private subnets" : "Outside the VPC";
+    case "group":
+      return "Private subnets, 2 zones";
+    case "nat":
+      return c.options.perZone ? "Public subnets, 2 zones" : "Public subnet, first zone";
+    case "cdn":
+    case "dns":
+      return "Global, outside the VPC";
     default:
       return "Outside the VPC";
   }
@@ -175,5 +228,17 @@ export function settingsOf(c: TComponent, nameOf: (id: string) => string): strin
       return `${c.options.path} = ${c.options.refersTo !== null ? `${nameOf(c.options.refersTo)}'s address` : c.options.value || "(empty)"}`;
     case "secret":
       return "Value set after apply";
+    case "group":
+      return [`${c.options.min} to ${c.options.max} × ${c.options.instanceType}, ${c.options.desired} now`, `${c.options.volumeGb} GB ${c.options.volumeType}`, c.options.scaleOnCpu ? `CPU target ${c.options.cpuTarget}%` : "fixed size"].join(", ");
+    case "topic":
+      return c.options.fifo ? "FIFO" : "Standard";
+    case "nat":
+      return c.options.perZone ? "One in each zone" : "One, in the first zone";
+    case "cdn":
+      return `${c.options.priceClass.replace("PriceClass_", "Price class ")}, HTTPS`;
+    case "dns":
+      return `${c.options.record ? `${c.options.record}.` : ""}${c.options.domain}, ${c.options.routing} routing`;
+    case "api":
+      return `Throttled at ${c.options.throttleRate}/s, burst ${c.options.throttleBurst}`;
   }
 }

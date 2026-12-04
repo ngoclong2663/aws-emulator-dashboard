@@ -157,6 +157,8 @@ const FREE = new Set([
   "events:rule",
   "rds:subgrp",
   "elasticache:subnetgroup",
+  "ec2:launch-template",
+  "autoscaling:auto-scaling-group",
 ]);
 
 const ENGINES: Record<string, string> = { postgres: "PostgreSQL", mysql: "MySQL", mariadb: "MariaDB" };
@@ -177,6 +179,10 @@ export const NOTES = {
   bucket: "Every object counted as S3 Standard.",
   advanced: "Advanced parameters cost extra and aren't priced.",
   unknown: "The console doesn't price this kind of resource.",
+  fifoTopic: "FIFO topics are paid per publish and per GB of payload, which aren't priced yet.",
+  topic: "Deliveries to SQS queues and Lambda functions cost nothing more.",
+  cdn: "CloudFront is paid per GB out and per request at each edge location, which AWS's regional price files don't hold: not priced.",
+  zone: "The hosted zone's monthly charge is in AWS's global price file, not the region's: not added.",
 } as const;
 
 const hours = (n: number) => BigInt(n * HOURS_PER_MONTH) * MICRO;
@@ -343,6 +349,19 @@ export function planOf(resource: Pick<TTaggedResource, "service" | "type">, fact
       );
     case "parameter":
       return fact.advanced ? unpriced(NOTES.advanced) : free();
+    case "topic":
+      if (fact.fifo) return unpriced(NOTES.fifoTopic);
+      return plan(
+        [],
+        [{ label: "Publishes (the first million a month are free)", unit: "requests (64 KB)", key: at("AmazonSNS", [["productFamily", "API Request"], ["group", "SNS-Requests-Tier1"]], "Requests-Tier1") }],
+        NOTES.topic,
+      );
+    case "cdn":
+      return unpriced(NOTES.cdn);
+    case "dns":
+      return plan([], [{ label: "DNS queries (alias queries to AWS resources are free)", unit: "queries", key: at("AmazonRoute53", [["productFamily", "DNS Query"]], "DNS-Queries") }], NOTES.zone);
+    case "api":
+      return plan([], [{ label: "Requests", unit: "requests (512 KB)", key: at("AmazonApiGateway", [["productFamily", "API Calls"], ["operation", "ApiGatewayHttpApi"]], "ApiGatewayHttpRequest") }]);
   }
 }
 
@@ -377,7 +396,9 @@ function chargesOf(plan: TPlan, prices: TPrices): { charges: TCostCharges; cents
   });
   const perUse: TCostRate[] = plan.perUse.map((r) => {
     const price = prices?.get(priceKeyId(r.key)) ?? null;
-    return { label: r.label, unit: r.unit, unitPrice: price?.tiers[0] ? plainPrice(price.tiers[0].price) : null };
+    // The first tier that costs something: SNS gives its first million publishes free.
+    const tier = price?.tiers.find((t) => toScaled(t.price, 10) > ZERO) ?? price?.tiers[0];
+    return { label: r.label, unit: r.unit, unitPrice: tier ? plainPrice(tier.price) : null };
   });
   const cents: bigint | null = sum;
   return { charges: { charge: plan.charge, lines, perUse, monthly: cents === null ? null : formatCents(cents), note: plan.note }, cents, missing };
