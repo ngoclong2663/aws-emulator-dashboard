@@ -64,7 +64,7 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
       case "instance":
         arnOf.set(
           c.id,
-          priced(node("ec2", "instance", n, n, `instance/${n}`, inVpc([c.options.public ? publicSubnets[0] : privateSubnets[0]])), {
+          priced(node("ec2", "instance", n, n, `instance/${n}`, inVpc([(c.options.public ? publicSubnets : privateSubnets)[c.options.zone === "b" ? 1 : 0] as string])), {
             kind: "instance",
             instanceType: c.options.instanceType,
             platform: "Linux",

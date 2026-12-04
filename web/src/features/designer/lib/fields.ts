@@ -27,6 +27,16 @@ export const FIELDS: Record<TComponentKind, TFieldSpec[]> = {
     { key: "instanceType", label: "Instance type", type: "select", options: list(INSTANCE_TYPES) },
     { key: "volumeGb", label: "Volume size", type: "number", unit: "GB" },
     { key: "volumeType", label: "Volume type", type: "select", options: list(VOLUME_TYPES) },
+    {
+      key: "zone",
+      label: "Availability Zone",
+      type: "select",
+      options: [
+        { value: "a", label: "First zone (a)" },
+        { value: "b", label: "Second zone (b)" },
+      ],
+      hint: "Instances in both zones keep serving when one zone fails.",
+    },
     { key: "public", label: "Public subnet, with a public IPv4 address", type: "check" },
     { key: "appPort", label: "App port", type: "number", hint: "Where instances and functions that connect to it reach it (TCP)." },
   ],

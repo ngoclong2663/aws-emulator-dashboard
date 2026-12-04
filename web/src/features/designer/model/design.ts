@@ -12,6 +12,8 @@ export const REGIONS = ["us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-
 
 export const INSTANCE_TYPES = ["t3.micro", "t3.small", "t3.medium", "t3.large", "t4g.micro", "t4g.small", "t4g.medium", "t4g.large", "m7i.large", "m7g.large"] as const;
 export const VOLUME_TYPES = ["gp3", "gp2"] as const;
+/** A design's two Availability Zones: the region's first and second (us-east-1a, us-east-1b). */
+export const ZONES = ["a", "b"] as const;
 export const DB_ENGINES = ["postgres", "mysql"] as const;
 export const DB_CLASSES = ["db.t3.micro", "db.t3.small", "db.t3.medium", "db.t4g.micro", "db.t4g.small", "db.t4g.medium", "db.m7g.large"] as const;
 export const CACHE_ENGINES = ["valkey", "redis"] as const;
@@ -34,6 +36,8 @@ export const optionSchemas = {
     public: z.boolean(),
     /** Where instances and functions that connect to it reach it. Designs saved before it existed get 8080. */
     appPort: port.default(8080),
+    /** The Availability Zone: the region's first (a) or second (b). Designs saved before it existed get a. */
+    zone: z.enum(ZONES).default("a"),
   }),
   balancer: z.object({ scheme: z.enum(["internet-facing", "internal"]), port, targetPort: port }),
   database: z.object({
@@ -114,7 +118,7 @@ export const KIND_INFO: Record<TComponentKind, { label: string; service: string;
 
 export function defaultOptions<K extends TComponentKind>(kind: K, designName: string): TOptions<K> {
   const all: { [P in TComponentKind]: TOptions<P> } = {
-    instance: { instanceType: "t3.micro", volumeGb: 8, volumeType: "gp3", public: true, appPort: 8080 },
+    instance: { instanceType: "t3.micro", volumeGb: 8, volumeType: "gp3", public: true, appPort: 8080, zone: "a" },
     balancer: { scheme: "internet-facing", port: 80, targetPort: 80 },
     database: { engine: "postgres", instanceClass: "db.t3.micro", storageGb: 20, multiAz: false },
     cache: { engine: "valkey", nodeType: "cache.t3.micro", nodes: 1 },

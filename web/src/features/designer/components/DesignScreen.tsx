@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { DownloadIcon } from "lucide-react";
 
 import { PageContent } from "@/components/app-shell/AppShell";
@@ -12,15 +13,23 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useDesignScreen } from "../hooks/use-design-screen";
 import { DESIGNS_HREF, type TDesignView } from "../lib/links";
+import type { TDesign } from "../model/design";
 import { DesignCostPanel } from "./DesignCostPanel";
 import { DesignDiagramPanel } from "./DesignDiagramPanel";
 import { DesignPanel } from "./DesignPanel";
 import { DesignTerraformPanel } from "./DesignTerraformPanel";
 
-type DesignScreenProps = { name: string; view: TDesignView };
+type DesignScreenProps = {
+  name: string;
+  view: TDesignView;
+  /** Shown above the tabs, with the design as it is now (a course lab's requirements). */
+  banner?: (design: TDesign) => ReactNode;
+  /** URL parameters to keep when the tab or the name changes. */
+  keep?: Record<string, string>;
+};
 
-export function DesignScreen({ name, view }: DesignScreenProps) {
-  const s = useDesignScreen(name, view);
+export function DesignScreen({ name, view, banner, keep }: DesignScreenProps) {
+  const s = useDesignScreen(name, view, keep);
   const d = s.design;
   return (
     <PageContent>
@@ -44,30 +53,33 @@ export function DesignScreen({ name, view }: DesignScreenProps) {
           Designs are saved in this browser: it may have been deleted or renamed, or saved in another browser.
         </ConsoleAlert>
       ) : (
-        <Tabs value={view} onValueChange={(v) => s.chooseView(v as TDesignView)} className="gap-4">
-          <TabsList variant="line">
-            <TabsTrigger value="design" className="px-3">
-              Design
-            </TabsTrigger>
-            <TabsTrigger value="diagram" className="px-3">
-              Diagram
-            </TabsTrigger>
-            <TabsTrigger value="cost" className="px-3">
-              Cost
-            </TabsTrigger>
-            <TabsTrigger value="terraform" className="px-3">
-              Terraform
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="design">
-            <DesignPanel design={d} onRenamed={s.renamed} />
-          </TabsContent>
-          <TabsContent value="diagram">
-            <DesignDiagramPanel design={d} />
-          </TabsContent>
-          <TabsContent value="cost">{view === "cost" ? <DesignCostPanel design={d} /> : null}</TabsContent>
-          <TabsContent value="terraform">{view === "terraform" ? <DesignTerraformPanel design={d} onEdit={() => s.chooseView("design")} /> : null}</TabsContent>
-        </Tabs>
+        <>
+          {banner ? banner(d) : null}
+          <Tabs value={view} onValueChange={(v) => s.chooseView(v as TDesignView)} className="gap-4">
+            <TabsList variant="line">
+              <TabsTrigger value="design" className="px-3">
+                Design
+              </TabsTrigger>
+              <TabsTrigger value="diagram" className="px-3">
+                Diagram
+              </TabsTrigger>
+              <TabsTrigger value="cost" className="px-3">
+                Cost
+              </TabsTrigger>
+              <TabsTrigger value="terraform" className="px-3">
+                Terraform
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="design">
+              <DesignPanel design={d} onRenamed={s.renamed} />
+            </TabsContent>
+            <TabsContent value="diagram">
+              <DesignDiagramPanel design={d} />
+            </TabsContent>
+            <TabsContent value="cost">{view === "cost" ? <DesignCostPanel design={d} /> : null}</TabsContent>
+            <TabsContent value="terraform">{view === "terraform" ? <DesignTerraformPanel design={d} onEdit={() => s.chooseView("design")} /> : null}</TabsContent>
+          </Tabs>
+        </>
       )}
       <ConfirmDeleteDialog
         open={s.deleting}

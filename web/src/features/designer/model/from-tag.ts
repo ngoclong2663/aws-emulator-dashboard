@@ -86,6 +86,8 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
   const notes: string[] = [];
   const leftOut: TLeftOut[] = [];
   const out = (from: string, kind: string) => stack.links.filter((l) => l.from === from && l.kind === kind).map((l) => l.to);
+  // An instance's zone is its subnet's: only subnets carry one.
+  const subnetZones = new Map(nodes.filter((n) => n.service === "ec2" && n.type === "subnet").map((n) => [n.id, n.zone]));
 
   // Queues that are another tagged queue's dead-letter queue are made by that queue's option.
   const deadLetters = new Set(nodes.flatMap((n) => fact(n, "queue")?.deadLetterArn ?? []).filter((arn) => byArn.has(arn)));
@@ -142,6 +144,8 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
           public: f.publicIp,
           // The port an instance or function that connects to it is let in on (TCP 8080), else the one a balancer forwards to, else 8080.
           appPort: Number(/^TCP (\d+)$/u.exec((inbound.find((l) => CALLERS.has(byArn.get(l.from)?.type ?? "")) ?? inbound[0])?.label ?? "")?.[1] ?? 8080),
+          // The region's second zone is b; any other is a (designs have two).
+          zone: (n.zone ?? subnetZones.get(n.subnetIds[0] ?? "")) === `${stack.region}b` ? "b" : "a",
         });
         break;
       }

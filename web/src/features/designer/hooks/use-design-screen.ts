@@ -8,8 +8,8 @@ import { useDesignerStore, useDesignsLoaded } from "@/store/designer-store";
 import { designJson } from "../lib/design-file";
 import { designHref, DESIGNS_HREF, fileName, type TDesignView } from "../lib/links";
 
-/** One design, from the URL's name; its tab is in the URL too. */
-export function useDesignScreen(name: string, view: TDesignView) {
+/** One design, from the URL's name; its tab is in the URL too. `keep`: other URL parameters to keep (a course lab's). */
+export function useDesignScreen(name: string, view: TDesignView, keep: Record<string, string> = {}) {
   const router = useRouter();
   const loaded = useDesignsLoaded();
   // Renamed here: the store has the new name before the URL does.
@@ -24,10 +24,10 @@ export function useDesignScreen(name: string, view: TDesignView) {
     design,
     deleting,
     setDeleting,
-    chooseView: (next: TDesignView) => router.replace(designHref(name, next), { scroll: false }),
+    chooseView: (next: TDesignView) => router.replace(designHref(name, next, keep), { scroll: false }),
     renamed: (next: string) => {
       setRenamedTo(next);
-      router.replace(designHref(next, view), { scroll: false });
+      router.replace(designHref(next, view, keep), { scroll: false });
     },
     download: () => design && downloadText(fileName(design.name, "json"), designJson(design), "application/json"),
     confirmDelete: () => {

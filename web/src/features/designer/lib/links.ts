@@ -3,10 +3,11 @@ export type TDesignView = (typeof DESIGN_VIEWS)[number];
 
 export const DESIGNS_HREF = "/designer";
 
-/** "/designer/view?name=shop", with "&view=diagram" for any tab but the first. */
-export function designHref(name: string, view: TDesignView = "design"): string {
+/** "/designer/view?name=shop", with "&view=diagram" for any tab but the first; `keep`: more parameters (a course lab's). */
+export function designHref(name: string, view: TDesignView = "design", keep: Record<string, string> = {}): string {
   const params = new URLSearchParams({ name });
   if (view !== "design") params.set("view", view);
+  for (const [k, v] of Object.entries(keep)) params.set(k, v);
   return `/designer/view?${params}`;
 }
 

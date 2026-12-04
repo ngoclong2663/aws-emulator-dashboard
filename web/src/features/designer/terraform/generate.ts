@@ -203,7 +203,7 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
           resource(self, [
             attr("ami", `${(isArm(c.options.instanceType) ? amiArm : amiX86).ref}.value`),
             attr("instance_type", str(c.options.instanceType)),
-            attr("subnet_id", `${(c.options.public ? net.publicSubnet : net.privateSubnet).ref}[0].id`),
+            attr("subnet_id", `${(c.options.public ? net.publicSubnet : net.privateSubnet).ref}[${c.options.zone === "b" ? 1 : 0}].id`),
             attr("associate_public_ip_address", String(c.options.public)),
             attr("vpc_security_group_ids", list([groupOf(c)])),
             ...(profile ? [attr("iam_instance_profile", `${profile.ref}.name`)] : []),
