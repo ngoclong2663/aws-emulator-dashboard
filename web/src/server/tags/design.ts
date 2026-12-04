@@ -4,7 +4,7 @@ import { DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import { paginateDescribeInstances, paginateDescribeVolumes } from "@aws-sdk/client-ec2";
 import { paginateDescribeListeners, paginateDescribeLoadBalancers, paginateDescribeRules, paginateDescribeTargetGroups } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { DescribeRuleCommand } from "@aws-sdk/client-eventbridge";
-import { GetInstanceProfileCommand, GetRolePolicyCommand, ListRolePoliciesCommand } from "@aws-sdk/client-iam";
+import { GetInstanceProfileCommand, GetRolePolicyCommand, type IAMClient, ListRolePoliciesCommand } from "@aws-sdk/client-iam";
 import { paginateListFunctions } from "@aws-sdk/client-lambda";
 import { paginateDescribeDBInstances } from "@aws-sdk/client-rds";
 import { GetBucketVersioningCommand } from "@aws-sdk/client-s3";
@@ -25,6 +25,18 @@ import { allowStatements, order } from "./rules";
 const lastPart = (arn: string | undefined) => (arn ? (arn.split("/").pop() ?? null) : null);
 
 /** What each tagged resource is for the designer, by ARN. Only the kinds present are read. */
+/** The role in an instance profile; null when the profile is gone (a terminated instance still names it after a destroy). */
+async function roleOfProfile(iam: IAMClient, name: string): Promise<string | null> {
+  try {
+    return (await iam.send(new GetInstanceProfileCommand({ InstanceProfileName: name }))).InstanceProfile?.Roles?.[0]?.RoleName ?? null;
+  } catch (err) {
+    // The JavaScript SDK calls it NoSuchEntityException.
+    const code = (err as { name?: string } | null)?.name;
+    if (code === "NoSuchEntity" || code === "NoSuchEntityException") return null;
+    throw err;
+  }
+}
+
 export async function designFacts(resources: TTaggedResource[]): Promise<Map<string, TDesignFact>> {
   const facts = new Map<string, TDesignFact>();
   const ofType = (service: string, type: string) => resources.filter((r) => r.service === service && r.type === type);
@@ -47,7 +59,7 @@ export async function designFacts(resources: TTaggedResource[]): Promise<Map<str
             const mapping = i.BlockDeviceMappings?.find((m) => m.DeviceName && m.DeviceName === i.RootDeviceName) ?? i.BlockDeviceMappings?.[0];
             const volume = volumes.find((v) => v.VolumeId === mapping?.Ebs?.VolumeId);
             const profile = lastPart(i.IamInstanceProfile?.Arn);
-            const role = profile ? ((await iam.send(new GetInstanceProfileCommand({ InstanceProfileName: profile }))).InstanceProfile?.Roles?.[0]?.RoleName ?? null) : null;
+            const role = profile ? await roleOfProfile(iam, profile) : null;
             facts.set(r.arn, {
               kind: "instance",
               instanceType: i.InstanceType ?? "",

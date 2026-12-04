@@ -62,16 +62,27 @@ async fn instances(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
             let volume =
                 volume_id.and_then(|id| volumes.iter().find(|v| v.volume_id() == Some(id)));
             let role = match last_part(i.iam_instance_profile().and_then(|p| p.arn())) {
-                Some(profile) => c
+                Some(profile) => match c
                     .iam
                     .get_instance_profile()
                     .instance_profile_name(profile)
                     .send()
                     .await
-                    .map_err(aws_failure)?
-                    .instance_profile()
-                    .and_then(|p| p.roles().first())
-                    .map(|role| role.role_name().to_owned()),
+                {
+                    Ok(out) => out
+                        .instance_profile()
+                        .and_then(|p| p.roles().first())
+                        .map(|role| role.role_name().to_owned()),
+                    Err(e) => {
+                        let failure = aws_failure(e);
+                        // A terminated instance still names its profile after a destroy deleted it.
+                        if failure.code.as_deref() == Some("NoSuchEntity") {
+                            None
+                        } else {
+                            return Err(failure.into());
+                        }
+                    }
+                },
                 None => None,
             };
             Ok(Some((

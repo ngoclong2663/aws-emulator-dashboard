@@ -44,7 +44,7 @@ With a key and one value chosen, **Open as a design** (`/designer/from-tag?key=&
 
 | Kind | Fact | Read from |
 |---|---|---|
-| Instance | Type, state, public IPv4, root volume size and type, the role of its instance profile | `DescribeInstances`, `DescribeVolumes`, `GetInstanceProfile` |
+| Instance | Type, state, public IPv4, root volume size and type, the role of its instance profile (none when the profile is gone: a destroyed stack's terminated instances still name theirs for a while) | `DescribeInstances`, `DescribeVolumes`, `GetInstanceProfile` |
 | Load balancer | Type, scheme, DNS name, listener ports | `DescribeLoadBalancers`, `DescribeListeners` |
 | Target group | Target type, port, the lowest priority of the listener rules that forward to it (null: only a default action) | `DescribeTargetGroups`, `DescribeListeners`, `DescribeRules` |
 | Database, cache | Engine, class or node type, storage or nodes, Multi-AZ, endpoint address | `DescribeDBInstances`, `DescribeReplicationGroups` |
