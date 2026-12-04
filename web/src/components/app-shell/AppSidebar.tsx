@@ -12,14 +12,21 @@ import { cn } from "@/lib/utils";
 
 type NavSectionsProps = { service: TService; pathname: string };
 
+const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
 function NavSections({ service, pathname }: NavSectionsProps) {
   const { setOpenMobile } = useSidebar();
+  // The longest link the URL is under: /course/exam is "Practice exams", not also "Units" (/course).
+  const current = service.sections
+    .flatMap((s) => s.links.map((l) => l.href))
+    .filter((href) => matches(pathname, href))
+    .sort((a, b) => b.length - a.length)[0];
   return service.sections.map((section, i) => (
     <div key={section.title ?? i} className={cn("py-3", i > 0 && "border-t border-rule")}>
       {section.title ? <h3 className="mb-1.5 text-sm font-bold text-foreground">{section.title}</h3> : null}
       <ul className="flex flex-col">
         {section.links.map((link) => {
-          const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
+          const active = link.href === current;
           return (
             <li key={link.href}>
               <Link
