@@ -929,6 +929,11 @@ def scenario(base, sfx, with_lambda=True):
         seen = blockers()
         steps.append((f"net {label} blocker", 200, [(b["kind"], b["loadBalancerArn"]) for b in seen], True, 200))
         must(f"net {label} kind", [b["kind"] for b in seen] == [kind])
+        # A new database says "creating" for about half a second (measured): let it settle, or the two reads differ.
+        for _ in range(40):
+            if '"creating"' not in json.dumps(call(base, "GET", f"/vpc/vpcs/{nv}")[1]):
+                break
+            time.sleep(0.5)
         before = call(base, "GET", f"/vpc/vpcs/{nv}")[1]
         _, refused = step(f"net {label} vpc delete", "POST", f"/vpc/vpcs/{nv}/delete-next", expect=409)
         must(f"net {label} says why", [b["kind"] for b in (refused or {}).get("error", {}).get("details", {}).get("blockers", [])] == [kind])
@@ -1698,6 +1703,60 @@ def scenario(base, sfx, with_lambda=True):
         must(f"cost {stack} charges", charge.get("autoscaling:auto-scaling-group") == "free" and charge.get("ec2:launch-template") == "free"
              and charge.get("route53:hostedzone") == "use" and charge.get("sns:topic") == ("unpriced" if stack == "dual" else "use")
              and (stack != "edge" or (charge.get("cloudfront:distribution") == "unpriced" and charge.get("apigateway:api") == "use")))
+    # Epic 18 M5: EFS, Kinesis and KMS, on two stacks held like tf-demo: Project=vault (a file system mounted by a group
+    # and an instance, everything encrypted with one key) and Project=clicks (two streams, one encrypted, both trigger a
+    # function). Compared exactly; the checks run only when the stack is applied (asked of the Next.js API).
+    for stack in ("vault", "clicks"):
+        q = f"key=Project&value={stack}"
+        held = {}
+        for what in ("resources", "diagram", "design", "cost"):
+            _, held[what] = step(f"tags {stack} {what}", "GET", f"/tags/{what}?{q}", expect=200)
+            steps.append((f"tags {stack} {what} values", 200, held[what], True, 200))
+        if not (call(BASES["next"], "GET", f"/tags/resources?{q}")[1] or {}).get("resources"):
+            continue
+        res = held["resources"].get("resources", []) if isinstance(held["resources"], dict) else []
+        kinds = {f"{r['service']}:{r['type']}" for r in res}
+        new = {"vault": {"elasticfilesystem:file-system", "kms:key"}, "clicks": {"kinesis:stream", "kms:key"}}[stack]
+        must(f"tags {stack} found by service", new <= kinds)
+        files = [r for r in res if r["type"] == "file-system"]
+        must(f"tags {stack} file system in its vpc", all(r["id"].startswith("fs-") and (r["vpcId"] or "").startswith("vpc-") for r in files) and len(files) == (stack == "vault"))
+        streams = sorted(r["id"] for r in res if r["type"] == "stream")
+        must(f"tags {stack} streams by name", streams == ([] if stack == "vault" else ["clicks-clicks", "clicks-events"]))
+        dg = held["diagram"] if isinstance(held["diagram"], dict) else {}
+        node = {n["arn"]: n for n in dg.get("nodes", [])}
+        ends = lambda kind: sorted((node.get(l["from"], {}).get("type"), node.get(l["to"], {}).get("type"), l["label"]) for l in dg.get("links", []) if l["kind"] == kind)
+        if stack == "vault":
+            must("tags vault encryption", sorted({e[0] for e in ends("encryption")}) == ["bucket", "db", "file-system", "queue", "secret", "table"]
+                 and all(e[1] == "key" and e[2] == "" for e in ends("encryption")))
+            mounts = [e for e in ends("network") if e[1] == "file-system"]
+            must("tags vault mounts", {e[0] for e in mounts} == {"auto-scaling-group", "instance"} and all(e[2] == "TCP 2049" for e in mounts))
+            must("tags vault file system placed", all(len(n["subnetIds"]) == 2 for n in dg.get("nodes", []) if n["type"] == "file-system"))
+        else:
+            must("tags clicks encryption", ends("encryption") == [("stream", "key", "")])
+            must("tags clicks triggers", ends("trigger") == [("stream", "function", ""), ("stream", "function", "")])
+        design = held["design"] if isinstance(held["design"], dict) else {}
+        facts = [n.get("fact") or {} for n in design.get("nodes", [])]
+        by_kind = lambda k: [f for f in facts if f.get("kind") == k]
+        if stack == "vault":
+            must("design vault efs fact", by_kind("efs") == [{"kind": "efs", "throughput": "elastic", "lifecycleDays": 30}])
+            must("design vault key fact", by_kind("key") == [{"kind": "key", "rotation": True}])
+        else:
+            must("design clicks stream facts", sorted((f["mode"], f["retentionHours"]) for f in by_kind("stream")) == [("on-demand", 48), ("provisioned", 200)]
+                 and [f["shards"] for f in by_kind("stream") if f["mode"] == "provisioned"] == [2])
+            must("design clicks key fact", by_kind("key") == [{"kind": "key", "rotation": False}])
+            stream_arns = {r["arn"] for r in res if r["type"] == "stream"}
+            puts = [s for f in by_kind("role") for s in f.get("statements", []) if "kinesis:PutRecord" in s["actions"] and set(s["resources"]) & stream_arns]
+            must("design clicks puts", len(puts) >= 3)
+        cost = held["cost"] if isinstance(held["cost"], dict) else {}
+        items = cost.get("items", [])
+        charge = {f"{i['service']}:{i['type']}": i["charge"] for i in items}
+        must(f"cost {stack} key charge", charge.get("kms:key") == "fixed")
+        if stack == "vault":
+            must("cost vault efs charge", charge.get("elasticfilesystem:file-system") == "use")
+            must("cost vault key note", any((i["note"] or "").startswith("Rotation:") for i in items if i["type"] == "key"))
+        else:
+            must("cost clicks streams", sorted((i["id"], i["charge"], len(i["lines"])) for i in items if i["type"] == "stream") == [("clicks-clicks", "fixed", 2), ("clicks-events", "fixed", 1)])
+            must("cost clicks key note", all(i["note"] is None for i in items if i["type"] == "key"))
     # --- POST /cost/estimate: resources a design describes, priced before they exist (epic 17).
     def est(i, name, service, type_, fact=None):
         return {"id": i, "name": name, "service": service, "type": type_, "fact": fact}
@@ -1766,6 +1825,40 @@ def scenario(base, sfx, with_lambda=True):
         must("estimate tier b rates", (rate("topic"), rate("dns"), rate("api")) == (["0.0000005"], ["0.0000004"], ["0.000001"]))
     for label, fact in (("bad price class", {"kind": "cdn", "priceClass": "Price/Class"}), ("no price class", {"kind": "cdn"}), ("topic fifo text", {"kind": "topic", "fifo": "no"})):
         body = {"region": "us-east-1", "items": [est("a", "a", "cloudfront", "distribution", fact)]}
+        step(f"cost estimate {label}", "POST", "/cost/estimate", body, exact=True, expect=400)
+    # Epic 18 M5: EFS, Kinesis and KMS.
+    m5 = {"region": "us-east-1", "items": [
+        est("files", "shop-files", "elasticfilesystem", "file-system", {"kind": "efs", "throughput": "elastic", "infrequentAccess": True}),
+        est("burst", "shop-burst", "elasticfilesystem", "file-system", {"kind": "efs", "throughput": "bursting", "infrequentAccess": False}),
+        est("prov", "shop-prov", "elasticfilesystem", "file-system", {"kind": "efs", "throughput": "provisioned", "infrequentAccess": False}),
+        est("shards", "shop-clicks", "kinesis", "stream", {"kind": "stream", "mode": "provisioned", "shards": 2, "retentionHours": 200}),
+        est("one", "shop-one", "kinesis", "stream", {"kind": "stream", "mode": "provisioned", "shards": 1, "retentionHours": 24}),
+        est("ondemand", "shop-events", "kinesis", "stream", {"kind": "stream", "mode": "on-demand", "shards": 1, "retentionHours": 8760}),
+        est("key", "shop-key", "kms", "key", {"kind": "key", "rotation": True}),
+        est("plainkey", "shop-key2", "kms", "key", {"kind": "key", "rotation": False}),
+    ]}
+    _, m5r = step("cost estimate m5", "POST", "/cost/estimate", m5, exact=True, expect=200)
+    m5r = m5r or {}
+    m5y = {i["id"]: i for i in m5r.get("items", [])}
+    must("estimate m5 charges", [(i["id"], i["charge"]) for i in m5r.get("items", [])] == [
+        ("files", "use"), ("burst", "use"), ("prov", "use"), ("shards", "fixed"), ("one", "fixed"), ("ondemand", "fixed"), ("key", "fixed"), ("plainkey", "fixed")])
+    must("estimate m5 lines", [len(m5y.get(i, {}).get("lines", [])) for i in ("shards", "one", "ondemand", "key")] == [2, 1, 1, 1]
+         and [len(m5y.get(i, {}).get("perUse", [])) for i in ("files", "burst", "shards", "one", "ondemand")] == [4, 1, 2, 1, 3])
+    must("estimate m5 notes", (m5y.get("prov", {}).get("note") or "").startswith("Provisioned throughput") and (m5y.get("key", {}).get("note") or "").startswith("Rotation:")
+         and m5y.get("plainkey", {}).get("note") is None and m5y.get("files", {}).get("note") is None)
+    if m5r.get("source") in ("aws", "saved"):
+        must("estimate m5 priced", all(l["unitPrice"] for i in m5r.get("items", []) for l in i["lines"]) and all(r["unitPrice"] for i in m5r.get("items", []) for r in i["perUse"]))
+    for label, service, type_, fact in (
+        ("bad stream mode", "kinesis", "stream", {"kind": "stream", "mode": "on/demand", "shards": 1, "retentionHours": 24}),
+        ("too many shards", "kinesis", "stream", {"kind": "stream", "mode": "provisioned", "shards": 100001, "retentionHours": 24}),
+        ("long retention", "kinesis", "stream", {"kind": "stream", "mode": "provisioned", "shards": 1, "retentionHours": 8761}),
+        ("float shards", "kinesis", "stream", {"kind": "stream", "mode": "provisioned", "shards": 1.5, "retentionHours": 24}),
+        ("rotation text", "kms", "key", {"kind": "key", "rotation": "yes"}),
+        ("no rotation", "kms", "key", {"kind": "key"}),
+        ("efs ia text", "elasticfilesystem", "file-system", {"kind": "efs", "throughput": "elastic", "infrequentAccess": 1}),
+        ("efs no throughput", "elasticfilesystem", "file-system", {"kind": "efs", "infrequentAccess": False}),
+    ):
+        body = {"region": "us-east-1", "items": [est("a", "a", service, type_, fact)]}
         step(f"cost estimate {label}", "POST", "/cost/estimate", body, exact=True, expect=400)
     sm("DeleteSecret", SecretId=tsecret, ForceDeleteWithoutRecovery=True)
     for _ in range(20):  # a table can't be deleted while it is still being created
