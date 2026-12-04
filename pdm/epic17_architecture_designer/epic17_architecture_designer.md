@@ -220,6 +220,12 @@ Each function's placeholder handler (`index.mjs` or `main.py`) is written inline
 - **Checked** on a separate emulator (9397) with `duo` (an internet-facing balancer to a frontend on 3000, the frontend to a backend on 9000 and to an internal balancer in front of a second backend, an in-VPC function to the backend and both balancers, a parameter with the internal balancer's DNS name): 33 resources applied, **no changes** on a second plan, the same cost as the design ($68.50), Resources by tag's diagram draws the same 5 `network` lines, and opened as a design **every Terraform block is equal**. Next.js wasn't run on that emulator (your dev server holds the folder's dev mode); the API didn't change, and the Rust API answered.
 - **Tests:** browser test 25 of 25 (the App port field, connecting an instance to another and the `TCP 9000` line, the loop error blocking the Terraform, the rule in main.tf); 7 model cases (the checks, the diagram's lines, an old file without App port); M1 to M4's browser tests and the 22 check cases still pass. Design checks: only the warnings every page has.
 
+## Built (for epic 18's labs): Availability Zone, labs above the tabs
+- **Model:** instances have an **Availability Zone**: the region's first (`a`) or second (`b`); designs saved before get `a`. The Terraform puts an instance in that zone's public or private subnet; the diagram draws it there. The *Two web servers* template puts web-2 in zone b.
+- **Open as a design:** an instance's zone comes from its subnet (only subnets carry one in the tag API), so a stack applied with web-2 in zone b reads back with it there; before, every instance read back in zone a.
+- **The tag API** reads an instance whose instance profile is gone (a destroyed stack's terminated instances still name it for a while) with no role, in both APIs, instead of failing with `IAM_NOT_FOUND`.
+- **`DesignScreen`** takes a `banner` (epic 18's lab checklist) and links that keep extra query parameters (`lab`, `practical`).
+
 ## Build plan
 1. **Refactor first, no behaviour change:** move the cost rules to `server/cost/` and a Rust `cost` module (before M2). Epic 16's parity steps and browser tests must still pass unchanged. The diagram didn't need moving (see M1).
 2. **M1:** the design schema (Zod) and its checks, the store, `/designer` with the Design and Diagram tabs, design → nodes and links. Browser test, design checks.

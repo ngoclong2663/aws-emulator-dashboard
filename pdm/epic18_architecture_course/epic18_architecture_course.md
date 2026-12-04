@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M0 and M1 built (2026-12-04); M2 to M4 planned |
+| **Status** | M0, M1 and M2 built (2026-12-04); M3 and M4 planned |
 | **Goal** | A learner prepares for the AWS Certified Solutions Architect – Associate exam (SAA-C03) in the console: short lessons, hands-on steps on the emulator, labs designed in the Architecture designer and graded on what they actually deploy, quizzes, practice exams in the real format, and a practical exam |
 | **Depends on** | Architecture designer (Epic 17: designs, checks, cost, Terraform, "Open as a design"), Resources by tag (Epic 16), every service page (Epics 1–14) for the hands-on steps |
 | **Background** | [tagging.md](../../docs/aws-emulator/tagging.md), [terraform.md](../../docs/aws-emulator/terraform.md), the per-service notes in [docs/aws-emulator/](../../docs/aws-emulator/) |
@@ -93,10 +93,11 @@ web/src/features/course/content/saa-c03/
                                (id, title, minutes, tasks, services, refs, checkedOn)
     sqs.md, sns.md, …          the lessons: plain Markdown (GitHub flavour), one file per lesson ID
     quiz.json                  the unit's questions
+  labs/queue-worker.json …     the labs, one file per lab ID (M2); a lab names its unit, which needn't be written yet
   exams/practice-1.json …      practice exam questions, not shared with the quizzes (M3)
 ```
 
-The app bundles these files when it's built (`import.meta.glob`, with a Turbopack rule that loads `*.md?raw` as text), so nothing is read from disk while it runs and the container image needs no extra files. Lesson metadata is in `unit.json` rather than in frontmatter, so no YAML parser is needed. Unit and lesson names that are pages of their own (`results`, `exam`, `practical`; `quiz`, `lab`) are refused.
+The app bundles these files when it's built (`import.meta.glob`, with a Turbopack rule that loads `*.md?raw` as text), so nothing is read from disk while it runs and the container image needs no extra files. Lesson metadata is in `unit.json` rather than in frontmatter, so no YAML parser is needed. Unit and lesson names that are pages of their own (`results`, `exam`, `practical`, `labs`; `quiz`, `lab`) are refused.
 
 **Try it** is a fenced block in a lesson, with JSON:
 ````
@@ -126,24 +127,41 @@ It renders as a box with the steps, a copy button on each command, and **Open th
 ```
 `type: "multi"` adds `"pick": 2` (or 3), as the exam says "Select TWO". Every option has a `why`, the wrong ones most of all. The page shows them in the test format: the `explanation`, then **CORRECT:** "*option*" is the correct answer, *why*, then **INCORRECT:** "*option*" is incorrect, *why*, for each wrong option, then **References**.
 
-**Lab:**
+**Lab** (`model/lab.ts`; M2):
 ```json
 {
-  "id": "lab-09-queue-worker",
-  "tasks": ["2.1"],
-  "scenario": "…",
-  "start": "blank",
+  "id": "queue-worker",              "unit": 9,   "title": "A queue worker that never loses an order",
+  "tasks": ["2.1", "3.5"],           "minutes": 30,   "region": "us-east-1",
+  "scenario": "Markdown: the situation, as an exam question would set it",
   "requirements": [
-    { "text": "Orders wait in a queue, so a slow worker never loses one", "check": { "has": "queue" } },
-    { "text": "A failed order is kept for inspection", "check": { "option": ["queue", "deadLetter", true] } },
-    { "text": "A function processes the queue", "check": { "connected": ["queue", "function"] } },
-    { "text": "The design has no problems", "check": { "noProblems": true } },
-    { "text": "Costs at most $5 a month", "check": { "costAtMost": 5 } }
+    { "text": "The web tier hands each order to a queue instead of processing it.",
+      "check": { "connected": { "from": { "kind": "instance" }, "to": { "kind": "queue" }, "each": true } } },
+    { "text": "An order that keeps failing is kept for inspection, not lost.",
+      "check": { "option": { "kind": "queue", "is": { "deadLetter": true } } },
+      "hint": "Shown under a requirement that isn't met (not in a practical exam)" },
+    { "text": "It costs at most $40 a month…", "check": { "costAtMost": 40 } }
   ],
-  "solution": { "…a design…": "" }
+  "solution": { "notes": "Markdown, shown once the design passes", "design": { "…a TDesign…": "" } },
+  "practical": { "minutes": 45 },
+  "refs": ["https://docs.aws.amazon.com/…"],
+  "checkedOn": "2026-12-04"
 }
 ```
-Checks are a small fixed vocabulary run on a `TDesign`: `has`, `count`, `option`, `connected`, `notConnected`, `noProblems` (epic 17's `checkDesign`), `costAtMost`. The same checks run on **the deployed stack**: `GET /api/v1/tags/design?key=Project&value=<name>`, turned into a design by `tagToDesign` (epic 17 M4). So no new API: the course needs no Rust change.
+`id` is at most 27 characters, so its designs (`lab-<id>`, `exam-<id>`) fit the designer's 32. `practical` makes it a practical exam. A **selector** is `{ "kind": …, "where": { option: value } }`. The **checks**, run on a `TDesign`:
+
+| Check | Passes when |
+|---|---|
+| `has: selector` | at least one such component |
+| `count: selector + min/max` | that many |
+| `option: selector + is` | every such component (at least one) has these options |
+| `connected: {from, to, each?}` | one `from` connects to a `to`; with `each`, every `from` does |
+| `notConnected: {from, to}` | no `from` connects to a `to` |
+| `refersTo: {from, to}` | a parameter holds the address of a `to` |
+| `zones: selector + min` | such components are in at least `min` Availability Zones (instances: their `zone`) |
+| `noProblems: true` | the designer finds no error (epic 17's `checkDesign`) |
+| `costAtMost: n` | the design costs at most `n` US dollars a month, priced like its Cost tab (saved prices without credentials); "Not known yet" while it's priced |
+
+The build checks every lab: its schema, that the options a selector names exist for that kind, that its unit is in the outline, that the region is us-east-1 (below), and that **the solution passes every requirement** except the cost, which needs prices (the browser test prices every solution). The same checks run on **the deployed stack**: `GET /api/v1/tags/design?key=Project&value=<design>`, turned into a design by `tagToDesign` (epic 17 M4).
 
 ## The learner's side
 | Page | What it does |
@@ -151,11 +169,12 @@ Checks are a small fixed vocabulary run on a `TDesign`: `has`, `count`, `option`
 | `/course` | Units with progress, the next step, exam readiness by domain |
 | `/course/<unit>/<lesson>` | The lesson; **Try it** steps open the right console page; Next |
 | `/course/<unit>/quiz` | A **test page** (below) with the unit's questions |
-| `/designer?lab=<id>` | The designer with the lab's scenario and its requirements as a live checklist; **Check my deployed stack** after `make tf-apply TF_DIR=design-<name>` |
+| `/course/labs/<id>` | A lab: the scenario, the requirements, how it's checked, the status (design passed, deployed stack passed), **Start the lab** / **Continue** / **Start over**, and the solution once the design passed |
+| `/designer/view?name=lab-<id>&lab=<id>` | The designer with the lab's requirements above the tabs, ticked as the design changes; **Check my deployed stack** after `make tf-apply TF_DIR=design-lab-<id>` |
 | `/course/exam` | Practice exams and past attempts |
 | `/course/exam/<attempt>` | A practice exam on the **test page**: 65 questions. Optional **exam mode**: 130 minutes, no Submit or explanation until the end |
 | `/course/results/<attempt>` | **Review the result**: correct ÷ total, by domain, then every question with the learner's answer, the right one and the explanation. Filters: all, wrong only, unanswered. Links to the lesson for each wrong question |
-| `/course/practical` | The practical exam: a timed scenario, graded on the deployed stack |
+| `/course/practical` | The practical exam: a timed scenario in the designer (`&practical=<attempt>`), graded at the end on the design, then on the deployed stack |
 
 **The test page** (the user's choice, 2026-12-04: the layout of the practice tests they use):
 - Every question on one page, in a new random order each time, numbered "Question 1", "Question 2"…
@@ -178,13 +197,15 @@ Checks are a small fixed vocabulary run on a `TDesign`: `has`, `count`, `option`
 | A stack applied from a design reads back exactly (epic 17 M4: every Terraform block equal) | "Check my deployed stack" is trustworthy |
 | Cost needs AWS credentials (`pricing:GetProducts`) today | M0 adds a credential-free price file, so `costAtMost` and every Cost tab work for every learner |
 | A called Lambda function keeps about 18 MB of the emulator's 2 GB | Labs with functions say so; restarting the emulator frees it |
+| The console reads tagged resources in the emulator's region only (us-east-1 unless started with another) | Labs are in us-east-1, or Check my deployed stack would find nothing; the build refuses another region |
+| A destroyed stack's instances are still listed (terminated) for a while, naming an instance profile that no longer exists | Both APIs read such an instance with no role instead of failing; `tagToDesign` leaves it out, so the stack reads as nothing deployed |
 
 ## Recommendation
 | Milestone | Worth it? | What |
 |---|---|---|
 | **M0: Prices without AWS credentials** | **Yes, first** (decided 2026-12-04) | See below. Learners have no AWS credentials; without prices, the cost-optimized domain (20%) and every `costAtMost` check fall away |
 | **M1: Course shell, one full unit, the quiz** | **Yes** | Content format and zod checks, `/course` pages, lessons with Try it, practice-mode quizzes, progress. Content: unit 0 and **unit 9 (Decoupling)**, where the emulator really delivers messages and runs functions. **Built** (below) |
-| **M2: Labs graded on the deployed stack** | **Yes** | The check vocabulary, `/designer?lab=`, **Check my deployed stack**, the practical exam engine. Labs for units 2, 5, 6, 9, 12 |
+| **M2: Labs graded on the deployed stack** | **Yes** | The check vocabulary, `/designer?lab=`, **Check my deployed stack**, the practical exam engine. Labs for units 2, 5, 6, 9, 12. **Built** (below) |
 | **M3: All Tier A and C content, exam mode** | **Yes** | Units 1 to 16 (lessons and quizzes), exam mode, practice exam 1, missed-question deck |
 | **M4: Tier B in the designer** | Maybe | Measure Auto Scaling, SNS, NAT gateway, CloudFront, Route 53, API Gateway on the emulator; add what works to the designer with labs; practice exams 2 and 3 |
 
@@ -226,6 +247,29 @@ Today both APIs price with `GetProducts`, which needs signed requests, so a lear
   - Next 16 keeps the previous page mounted (hidden) after a client navigation, so tests count only visible elements.
 - **In the emulator, Lambda event source mappings don't deliver**, so the SQS lesson marks that part "on AWS only".
 
+## Built (M2)
+- **Labs** (`content/saa-c03/labs/*.json`, `model/lab.ts`): the format and checks above. Six labs, each with a scenario, requirements with hints, a solution design and notes, and sources (all 18 links answer 200):
+
+  | Lab | Unit | Requirements | Solution |
+  |---|---|---|---|
+  | A private database behind a public tier | 2 | 7 | $47/month |
+  | A web tier that survives the loss of a zone | 5 | 10 (`zones`, Multi-AZ) | $71 |
+  | A cache in front of a busy database | 6 | 8 (no single-node cache) | $67 |
+  | A queue worker that never loses an order | 9 | 9 (from the M1 draft) | $32 |
+  | Settings and secrets out of the code | 12 | 9 (`refersTo` a database) | $48 |
+  | Practical exam: an order system that scales and survives a zone | 16 | 14, 45 minutes | $40 |
+
+  The budgets (`costAtMost`) are the solution's price from the saved prices plus some headroom: $40 to $80.
+- **The lab page** `/course/labs/<id>`: the scenario, the requirements, how it's checked (`make tf-apply TF_DIR=design-lab-<id>`), the status; **Start the lab** creates an empty design `lab-<id>` in the lab's region and opens it; **Start over** (with a confirmation) empties it and keeps what passed; the solution once the design passed, with **Open the solution as a design** (`sol-<id>`, with the requirements above it; it doesn't count as passing). A practical lab's page goes to `/course/practical`.
+- **The designer with a lab** (`?lab=<id>`, `LabDesignScreen` around `DesignScreen`, which gained a `banner` and keeps `lab` and `practical` in its links): the requirements above the tabs, ticked live, with a hint under each one not met; the cost check says "Pricing…" until the estimate arrives. **Check my deployed stack** reads the stack back and adds a **Deployed** column; a stack with nothing running says how to apply it. The first time the design passes, and the first time the deployed stack does, are recorded. The designer is sent the lab without its solution.
+- **The practical exam** `/course/practical`: the scenario and requirements, **Start the exam** (a new attempt with an empty design `exam-<id>`), **Resume**, and the attempts with their scores. In the designer, the clock counts down and nothing is ticked; **Finish and grade** (or the time running out, even away from the page: opening the attempt grades it) grades the design once; then **Check my deployed stack** grades what was applied, and a later check replaces that score. The solution shows once an attempt is graded.
+- **Progress**: `labs` (when the design and the deployed stack first passed) and up to 20 practical attempts, in the same store. The course page has a Labs table with each lab's status and the practical's best score; a unit's page lists its labs.
+- **The designer** (epic 17) gained an Availability Zone option on instances (first or second zone; `zone` in designs, older ones get `a`), so the zone lab grades real placement, and an instance read back from a stack takes its subnet's zone.
+- **Checked:**
+  - Every lab's solution was applied with `make tf-apply TF_DIR=design-lab-<id>` to a fresh emulator, read back through the tag API and graded: all non-cost requirements pass for all six. This found that instances read back always in zone a (fixed: the zone is the subnet's).
+  - In the browser (64 + 20 checks): the Labs table, a unit's lab row, the lab page, Start, live ticks, the pass recorded, nothing deployed, the solution shown and opened, Start over, the practical (hidden ticks, the clock, Finish and grade 14/14, the time running out away from the page, a new attempt), the course page's statuses, no sideways scroll at 390 px; and **Check my deployed stack** on an applied lab (every row Met in the Deployed column, the pass recorded) and on an applied practical (a half design graded 8/14, then the deployed stack 14/14).
+  - After a destroy, the tag API failed (`IAM_NOT_FOUND`) on the terminated instance's deleted profile; both APIs now read it with no role, with identical answers, and `make parity` stays at 0 mismatches.
+
 ## Scope
 **In:** SAA-C03 only; English; original content; self-study in the browser.
 **Out (for now):** accounts, teachers and classes, certificates of completion, other exams (Developer, SysOps), videos, translations.
@@ -244,7 +288,7 @@ Today both APIs price with `GetProducts`, which needs signed requests, so a lear
 0. M0: `make prices`, the snapshot, both APIs reading it, the Cost tabs saying their source.
 1. Unit 0 and unit 9 content, reviewed (M1's content).
 2. Content loader and zod schemas, `/course` pages, quiz in practice mode, progress store.
-3. Lab checks, `/designer?lab=`, Check my deployed stack; labs for units 2, 5, 6, 9, 12; the practical exam.
+3. Lab checks, `/designer?lab=`, Check my deployed stack; labs for units 2, 5, 6, 9, 12; the practical exam (M2, built).
 4. The other units, one at a time, each reviewed; exam mode and practice exam 1.
 5. Measure Tier B on the emulator; designer components and labs for what works; practice exams 2 and 3.
 
