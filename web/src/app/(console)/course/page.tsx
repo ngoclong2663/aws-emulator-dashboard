@@ -10,6 +10,7 @@ export default function Page() {
     <CourseScreen
       title={COURSE.title}
       examName={COURSE.exam.name}
+      examFormat={`${COURSE.exam.questions} questions, ${COURSE.exam.minutes} minutes`}
       units={unitSummaries()}
       domains={COURSE.domains.map(({ number, name, weight }) => ({ number, name, weight }))}
       answerKey={answerKey()}

@@ -1,6 +1,7 @@
 import { useCourseLoaded, useCourseStore } from "@/store/course-store";
 
 import { lessonKey, quizHref } from "../lib/links";
+import { missedQuestions } from "../model/missed";
 import { keyRight, keyTally, type TAnswerKey, type TTally } from "../model/score";
 import type { TUnitSummary } from "../model/types";
 
@@ -69,6 +70,7 @@ export function useCourseProgress({ units, domains, answerKey, setTitles }: TCou
     lessons: { done: unitRows.reduce((n, u) => n + u.done, 0), total: written.reduce((n, u) => n + u.lessons.length, 0) },
     writtenUnits: written.length,
     answered: latest.size,
+    missed: missedQuestions(answerKey, attempts).length,
     attempts: scored.map<TAttemptRow>(({ attempt, score }) => ({ id: attempt.id, title: setTitles[attempt.setId] ?? attempt.setId, startedAt: attempt.startedAt, finished: Boolean(attempt.finishedAt), score })),
   };
 }

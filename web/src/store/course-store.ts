@@ -8,7 +8,7 @@ import { attemptId } from "@/features/course/lib/links";
 export const COURSE_STORAGE_KEY = "emulator-console-course";
 
 /** Attempts kept, newest first: older ones are dropped. */
-const MAX_ATTEMPTS = 100;
+const MAX_ATTEMPTS = 200;
 
 const attemptSchema = z.object({
   id: z.string().min(1),
@@ -21,9 +21,16 @@ const attemptSchema = z.object({
   order: z.array(z.string()),
   /** The submitted picks by question ID: indexes into the question's options. */
   answers: z.record(z.string(), z.array(z.number().int().min(0))),
+  /** The first picks submitted for each question (practice mode): what the missed-question deck goes by. */
+  first: z.record(z.string(), z.array(z.number().int().min(0))).default({}),
+  /** Practice: Submit marks each answer. Exam: timed, nothing marked until the end. */
+  mode: z.enum(["practice", "exam"]).default("practice"),
+  /** When an exam-mode attempt's time runs out. */
+  endsAt: z.string().nullable().default(null),
 });
 
 export type TAttempt = z.infer<typeof attemptSchema>;
+export type TAttemptMode = TAttempt["mode"];
 
 const scoreSchema = z.object({ passed: z.number().int().min(0), total: z.number().int().min(0) });
 
@@ -63,8 +70,8 @@ type TCourseState = {
   /** The deployed stack's score, after grading; a later check replaces it. */
   practicalDeployed: (id: string, deployed: TScore) => void;
   setLessonDone: (key: string, done: boolean) => void;
-  /** Starts an attempt on these questions, in this order; returns its ID. */
-  startAttempt: (setId: string, order: string[]) => string;
+  /** Starts an attempt on these questions, in this order; returns its ID. Exam mode needs the time limit. */
+  startAttempt: (setId: string, order: string[], exam?: { minutes: number }) => string;
   /** Submitting again replaces the earlier answer. */
   answer: (attempt: string, question: string, picks: number[]) => void;
   finish: (attempt: string) => void;
@@ -86,7 +93,12 @@ function storedState(value: unknown): Pick<TCourseState, "lessonsDone" | "attemp
   const labs = z.record(z.string(), labProgressSchema).safeParse(v.labs);
   const practicals = Array.isArray(v.practicals) ? v.practicals.flatMap((p) => (practicalSchema.safeParse(p).success ? [p as TPractical] : [])) : [];
   const lessonsDone = z.record(z.string(), z.string()).safeParse(v.lessonsDone);
-  const attempts = Array.isArray(v.attempts) ? v.attempts.flatMap((a) => (attemptSchema.safeParse(a).success ? [a as TAttempt] : [])) : [];
+  const attempts = Array.isArray(v.attempts)
+    ? v.attempts.flatMap((a) => {
+        const parsed = attemptSchema.safeParse(a);
+        return parsed.success ? [parsed.data] : [];
+      })
+    : [];
   return {
     lessonsDone: lessonsDone.success ? lessonsDone.data : {},
     attempts: attempts.slice(0, MAX_ATTEMPTS),
@@ -135,14 +147,38 @@ export const useCourseStore = create<TCourseState>()(
             false,
             "course/setLessonDone",
           ),
-        startAttempt: (setId, order) => {
+        startAttempt: (setId, order, exam) => {
           const id = attemptId(setId, randomPart());
-          const at = now();
-          set(({ attempts }) => ({ attempts: [{ id, setId, startedAt: at, updatedAt: at, finishedAt: null, order, answers: {} }, ...attempts].slice(0, MAX_ATTEMPTS) }), false, "course/startAttempt");
+          const start = new Date();
+          const at = start.toISOString();
+          const attempt: TAttempt = {
+            id,
+            setId,
+            startedAt: at,
+            updatedAt: at,
+            finishedAt: null,
+            order,
+            answers: {},
+            first: {},
+            mode: exam ? "exam" : "practice",
+            endsAt: exam ? new Date(start.getTime() + exam.minutes * 60_000).toISOString() : null,
+          };
+          set(({ attempts }) => ({ attempts: [attempt, ...attempts].slice(0, MAX_ATTEMPTS) }), false, "course/startAttempt");
           return id;
         },
         answer: (attempt, question, picks) =>
-          set(({ attempts }) => edit(attempts, attempt, (a) => ({ ...a, answers: { ...a.answers, [question]: [...picks].sort((x, y) => x - y) } })), false, "course/answer"),
+          set(
+            ({ attempts }) =>
+              edit(attempts, attempt, (a) => {
+                if (a.finishedAt) return a;
+                const sorted = [...picks].sort((x, y) => x - y);
+                // In exam mode a pick is saved as it's made: only the final one counts, so there's no first answer.
+                const first = a.mode === "practice" && !a.first[question] && sorted.length ? { ...a.first, [question]: sorted } : a.first;
+                return { ...a, answers: { ...a.answers, [question]: sorted }, first };
+              }),
+            false,
+            "course/answer",
+          ),
         finish: (attempt) => set(({ attempts }) => edit(attempts, attempt, (a) => ({ ...a, finishedAt: a.finishedAt ?? now() })), false, "course/finish"),
         removeAttempt: (attempt) => set(({ attempts }) => ({ attempts: attempts.filter((a) => a.id !== attempt) }), false, "course/removeAttempt"),
       }),

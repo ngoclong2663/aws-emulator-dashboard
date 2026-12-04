@@ -13,7 +13,7 @@ import { formatDateTime } from "@/lib/format";
 import { type TLabProgress, type TPractical, useCourseStore } from "@/store/course-store";
 
 import { type TAttemptRow, type TDomainReadiness, type TUnitProgress, useCourseProgress } from "../hooks/use-course-progress";
-import { COURSE_HREF, labHref, PRACTICAL_HREF, resultsHref, unitHref } from "../lib/links";
+import { COURSE_HREF, EXAMS_HREF, labHref, MISSED_HREF, PRACTICAL_HREF, resultsHref, unitHref } from "../lib/links";
 import type { TAnswerKey } from "../model/score";
 import type { TUnitSummary } from "../model/types";
 import type { TLabSummary } from "../content";
@@ -25,6 +25,8 @@ const primaryLinkClass =
 type TCourseScreenProps = {
   title: string;
   examName: string;
+  /** "65 questions, 130 minutes". */
+  examFormat: string;
   units: TUnitSummary[];
   domains: { number: number; name: string; weight: number }[];
   answerKey: TAnswerKey;
@@ -53,7 +55,7 @@ function UnitStatus({ unit }: { unit: TUnitProgress }) {
 }
 
 /** The course's home: the next step, readiness by domain, every unit, past attempts. */
-export function CourseScreen({ title, examName, units, domains, answerKey, setTitles, labs }: TCourseScreenProps) {
+export function CourseScreen({ title, examName, examFormat, units, domains, answerKey, setTitles, labs }: TCourseScreenProps) {
   const p = useCourseProgress({ units, domains, answerKey, setTitles });
   const labProgress = useCourseStore((s) => s.labs);
   const practicals = useCourseStore((s) => s.practicals);
@@ -79,14 +81,30 @@ export function CourseScreen({ title, examName, units, domains, answerKey, setTi
             items={[
               { label: "Lessons done", value: <span className="num">{`${p.lessons.done} / ${p.lessons.total}`}</span> },
               { label: "Questions answered", value: <span className="num">{p.answered}</span> },
-              { label: "Units written so far", value: <span className="num">{`${p.writtenUnits} of ${units.length}`}</span> },
+              {
+                label: "Missed questions",
+                value: (
+                  <Link href={MISSED_HREF} className={linkClass}>
+                    <span className="num">{p.missed}</span> to review
+                  </Link>
+                ),
+              },
+              {
+                label: "Practice exams",
+                value: (
+                  <Link href={EXAMS_HREF} className={linkClass}>
+                    {examFormat}
+                  </Link>
+                ),
+              },
+              ...(p.writtenUnits < units.length ? [{ label: "Units written so far", value: <span className="num">{`${p.writtenUnits} of ${units.length}`}</span> }] : []),
               { label: "Progress is kept", value: "In this browser" },
             ]}
           />
         )}
       </ConsoleContainer>
 
-      <ConsoleContainer title="Readiness by domain" description="From your latest answer to each quiz question. The more you answer, the more it tells you.">
+      <ConsoleContainer title="Readiness by domain" description="From your latest answer to each quiz and practice exam question. The more you answer, the more it tells you.">
         <SimpleTable<TDomainReadiness>
           rows={domains.map((d) => p.readiness.find((r) => r.number === d.number) ?? { ...d, correct: 0, answered: 0 })}
           keyOf={(d) => String(d.number)}
@@ -159,7 +177,7 @@ export function CourseScreen({ title, examName, units, domains, answerKey, setTi
             keyOf={(a) => a.id}
             empty="No attempts."
             columns={[
-              { header: "Quiz", cell: (a) => a.title },
+              { header: "Quiz or exam", cell: (a) => a.title },
               { header: "Started", cell: (a) => formatDateTime(a.startedAt) },
               { header: "Score", numeric: true, cell: (a) => `${a.score.correct} / ${a.score.total}` },
               { header: "Status", cell: (a) => (a.finished ? <StatusIndicator type="success">Finished</StatusIndicator> : <StatusIndicator type="info">In progress</StatusIndicator>) },

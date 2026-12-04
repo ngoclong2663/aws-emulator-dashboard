@@ -14,9 +14,18 @@
       "name": "Design secure architectures",
       "weight": 30,
       "tasks": [
-        { "id": "1.1", "name": "Design secure access to AWS resources" },
-        { "id": "1.2", "name": "Design secure workloads and applications" },
-        { "id": "1.3", "name": "Determine appropriate data security controls" }
+        {
+          "id": "1.1",
+          "name": "Design secure access to AWS resources"
+        },
+        {
+          "id": "1.2",
+          "name": "Design secure workloads and applications"
+        },
+        {
+          "id": "1.3",
+          "name": "Determine appropriate data security controls"
+        }
       ]
     },
     {
@@ -24,8 +33,14 @@
       "name": "Design resilient architectures",
       "weight": 26,
       "tasks": [
-        { "id": "2.1", "name": "Design scalable and loosely coupled architectures" },
-        { "id": "2.2", "name": "Design highly available and/or fault-tolerant architectures" }
+        {
+          "id": "2.1",
+          "name": "Design scalable and loosely coupled architectures"
+        },
+        {
+          "id": "2.2",
+          "name": "Design highly available and/or fault-tolerant architectures"
+        }
       ]
     },
     {
@@ -33,11 +48,26 @@
       "name": "Design high-performing architectures",
       "weight": 24,
       "tasks": [
-        { "id": "3.1", "name": "Determine high-performing and/or scalable storage solutions" },
-        { "id": "3.2", "name": "Design high-performing and elastic compute solutions" },
-        { "id": "3.3", "name": "Determine high-performing database solutions" },
-        { "id": "3.4", "name": "Determine high-performing and/or scalable network architectures" },
-        { "id": "3.5", "name": "Determine high-performing data ingestion and transformation solutions" }
+        {
+          "id": "3.1",
+          "name": "Determine high-performing and/or scalable storage solutions"
+        },
+        {
+          "id": "3.2",
+          "name": "Design high-performing and elastic compute solutions"
+        },
+        {
+          "id": "3.3",
+          "name": "Determine high-performing database solutions"
+        },
+        {
+          "id": "3.4",
+          "name": "Determine high-performing and/or scalable network architectures"
+        },
+        {
+          "id": "3.5",
+          "name": "Determine high-performing data ingestion and transformation solutions"
+        }
       ]
     },
     {
@@ -45,31 +75,1012 @@
       "name": "Design cost-optimized architectures",
       "weight": 20,
       "tasks": [
-        { "id": "4.1", "name": "Design cost-optimized storage solutions" },
-        { "id": "4.2", "name": "Design cost-optimized compute solutions" },
-        { "id": "4.3", "name": "Design cost-optimized database solutions" },
-        { "id": "4.4", "name": "Design cost-optimized network architectures" }
+        {
+          "id": "4.1",
+          "name": "Design cost-optimized storage solutions"
+        },
+        {
+          "id": "4.2",
+          "name": "Design cost-optimized compute solutions"
+        },
+        {
+          "id": "4.3",
+          "name": "Design cost-optimized database solutions"
+        },
+        {
+          "id": "4.4",
+          "name": "Design cost-optimized network architectures"
+        }
       ]
     }
   ],
   "outline": [
-    { "number": 0, "slug": "start", "title": "The exam and this course", "tasks": [] },
-    { "number": 1, "slug": "identity", "title": "Global infrastructure and identity", "tasks": ["1.1"] },
-    { "number": 2, "slug": "networks", "title": "Networks", "tasks": ["1.2", "3.4", "4.4"] },
-    { "number": 3, "slug": "compute", "title": "Compute", "tasks": ["3.2", "4.2"] },
-    { "number": 4, "slug": "block-file-storage", "title": "Block, file and hybrid storage", "tasks": ["3.1", "4.1"] },
-    { "number": 5, "slug": "scaling", "title": "Scaling and high availability", "tasks": ["2.2", "3.2"] },
-    { "number": 6, "slug": "relational", "title": "Relational databases and caching", "tasks": ["2.2", "3.3", "4.3"] },
-    { "number": 7, "slug": "nosql", "title": "NoSQL and choosing a database", "tasks": ["3.3", "4.3"] },
-    { "number": 8, "slug": "object-storage", "title": "Object storage", "tasks": ["1.3", "3.1", "4.1"] },
-    { "number": 9, "slug": "decoupling", "title": "Decoupling", "tasks": ["2.1", "3.5"] },
-    { "number": 10, "slug": "serverless", "title": "Serverless and containers", "tasks": ["2.1", "3.2"] },
-    { "number": 11, "slug": "dns-edge", "title": "DNS and the edge", "tasks": ["2.2", "3.4"] },
-    { "number": 12, "slug": "security", "title": "Security and encryption", "tasks": ["1.2", "1.3"] },
-    { "number": 13, "slug": "operations", "title": "Monitoring, governance and cost", "tasks": ["1.2", "2.2", "4.1", "4.2", "4.3", "4.4"] },
-    { "number": 14, "slug": "analytics", "title": "Data, analytics and ML", "tasks": ["3.5"] },
-    { "number": 15, "slug": "migration-dr", "title": "Migration and disaster recovery", "tasks": ["2.2"] },
-    { "number": 16, "slug": "review", "title": "Patterns and final review", "tasks": [] }
+    {
+      "number": 0,
+      "slug": "start",
+      "title": "The exam and this course",
+      "tasks": []
+    },
+    {
+      "number": 1,
+      "slug": "identity",
+      "title": "Global infrastructure and identity",
+      "tasks": [
+        "1.1"
+      ]
+    },
+    {
+      "number": 2,
+      "slug": "networks",
+      "title": "Networks",
+      "tasks": [
+        "1.2",
+        "3.4",
+        "4.4"
+      ]
+    },
+    {
+      "number": 3,
+      "slug": "compute",
+      "title": "Compute",
+      "tasks": [
+        "3.2",
+        "4.2"
+      ]
+    },
+    {
+      "number": 4,
+      "slug": "block-file-storage",
+      "title": "Block, file and hybrid storage",
+      "tasks": [
+        "3.1",
+        "4.1"
+      ]
+    },
+    {
+      "number": 5,
+      "slug": "scaling",
+      "title": "Scaling and high availability",
+      "tasks": [
+        "2.2",
+        "3.2"
+      ]
+    },
+    {
+      "number": 6,
+      "slug": "relational",
+      "title": "Relational databases and caching",
+      "tasks": [
+        "2.2",
+        "3.3",
+        "4.3"
+      ]
+    },
+    {
+      "number": 7,
+      "slug": "nosql",
+      "title": "NoSQL and choosing a database",
+      "tasks": [
+        "3.3",
+        "4.3"
+      ]
+    },
+    {
+      "number": 8,
+      "slug": "object-storage",
+      "title": "Object storage",
+      "tasks": [
+        "1.3",
+        "3.1",
+        "4.1"
+      ]
+    },
+    {
+      "number": 9,
+      "slug": "decoupling",
+      "title": "Decoupling",
+      "tasks": [
+        "2.1",
+        "3.5"
+      ]
+    },
+    {
+      "number": 10,
+      "slug": "serverless",
+      "title": "Serverless and containers",
+      "tasks": [
+        "2.1",
+        "3.2"
+      ]
+    },
+    {
+      "number": 11,
+      "slug": "dns-edge",
+      "title": "DNS and the edge",
+      "tasks": [
+        "2.2",
+        "3.4"
+      ]
+    },
+    {
+      "number": 12,
+      "slug": "security",
+      "title": "Security and encryption",
+      "tasks": [
+        "1.2",
+        "1.3"
+      ]
+    },
+    {
+      "number": 13,
+      "slug": "operations",
+      "title": "Monitoring, governance and cost",
+      "tasks": [
+        "1.2",
+        "2.2",
+        "4.1",
+        "4.2",
+        "4.3",
+        "4.4"
+      ]
+    },
+    {
+      "number": 14,
+      "slug": "analytics",
+      "title": "Data, analytics and ML",
+      "tasks": [
+        "3.5"
+      ]
+    },
+    {
+      "number": 15,
+      "slug": "migration-dr",
+      "title": "Migration and disaster recovery",
+      "tasks": [
+        "2.2"
+      ]
+    },
+    {
+      "number": 16,
+      "slug": "review",
+      "title": "Patterns and final review",
+      "tasks": []
+    }
   ],
-  "checkedOn": "2026-12-04"
+  "checkedOn": "2026-12-04",
+  "inScope": {
+    "source": "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-associate-03/saa-03-in-scope-services.html",
+    "checkedOn": "2026-12-04",
+    "services": [
+      {
+        "name": "Amazon Athena",
+        "category": "Analytics",
+        "aka": [
+          "Athena"
+        ]
+      },
+      {
+        "name": "AWS Data Exchange",
+        "category": "Analytics",
+        "aka": [
+          "Data Exchange"
+        ]
+      },
+      {
+        "name": "AWS Data Pipeline",
+        "category": "Analytics",
+        "aka": [
+          "Data Pipeline"
+        ]
+      },
+      {
+        "name": "Amazon EMR",
+        "category": "Analytics",
+        "aka": [
+          "EMR"
+        ]
+      },
+      {
+        "name": "AWS Glue",
+        "category": "Analytics",
+        "aka": [
+          "Glue"
+        ]
+      },
+      {
+        "name": "Amazon Kinesis",
+        "category": "Analytics",
+        "aka": [
+          "Kinesis Data Streams",
+          "Amazon Data Firehose",
+          "Kinesis"
+        ]
+      },
+      {
+        "name": "AWS Lake Formation",
+        "category": "Analytics",
+        "aka": [
+          "Lake Formation"
+        ]
+      },
+      {
+        "name": "Amazon Managed Streaming for Apache Kafka (Amazon MSK)",
+        "category": "Analytics",
+        "aka": [
+          "Amazon MSK"
+        ]
+      },
+      {
+        "name": "Amazon OpenSearch Service",
+        "category": "Analytics",
+        "aka": [
+          "OpenSearch Service"
+        ]
+      },
+      {
+        "name": "Amazon Quick",
+        "category": "Analytics",
+        "aka": [
+          "Amazon Quick"
+        ]
+      },
+      {
+        "name": "Amazon Redshift",
+        "category": "Analytics",
+        "aka": [
+          "Redshift"
+        ]
+      },
+      {
+        "name": "Amazon AppFlow",
+        "category": "Application Integration",
+        "aka": [
+          "AppFlow"
+        ]
+      },
+      {
+        "name": "Amazon EventBridge",
+        "category": "Application Integration",
+        "aka": [
+          "EventBridge"
+        ]
+      },
+      {
+        "name": "Amazon MQ",
+        "category": "Application Integration",
+        "aka": [
+          "Amazon MQ"
+        ]
+      },
+      {
+        "name": "Amazon SNS",
+        "category": "Application Integration",
+        "aka": [
+          "SNS"
+        ]
+      },
+      {
+        "name": "Amazon SQS",
+        "category": "Application Integration",
+        "aka": [
+          "SQS"
+        ]
+      },
+      {
+        "name": "AWS Step Functions",
+        "category": "Application Integration",
+        "aka": [
+          "Step Functions"
+        ]
+      },
+      {
+        "name": "AWS Budgets",
+        "category": "AWS Cost Management",
+        "aka": [
+          "Budgets"
+        ]
+      },
+      {
+        "name": "AWS Cost and Usage Report",
+        "category": "AWS Cost Management",
+        "aka": [
+          "Cost and Usage Report"
+        ]
+      },
+      {
+        "name": "AWS Cost Explorer",
+        "category": "AWS Cost Management",
+        "aka": [
+          "Cost Explorer"
+        ]
+      },
+      {
+        "name": "Savings Plans",
+        "category": "AWS Cost Management",
+        "aka": [
+          "Savings Plans"
+        ]
+      },
+      {
+        "name": "AWS Batch",
+        "category": "Compute",
+        "aka": [
+          "Batch"
+        ]
+      },
+      {
+        "name": "Amazon EC2",
+        "category": "Compute",
+        "aka": [
+          "EC2"
+        ]
+      },
+      {
+        "name": "Amazon EC2 Auto Scaling",
+        "category": "Compute",
+        "aka": [
+          "EC2 Auto Scaling"
+        ]
+      },
+      {
+        "name": "AWS Elastic Beanstalk",
+        "category": "Compute",
+        "aka": [
+          "Elastic Beanstalk"
+        ]
+      },
+      {
+        "name": "AWS Outposts",
+        "category": "Compute",
+        "aka": [
+          "Outposts"
+        ]
+      },
+      {
+        "name": "AWS Serverless Application Repository",
+        "category": "Compute",
+        "aka": [
+          "Serverless Application Repository"
+        ]
+      },
+      {
+        "name": "VMware Cloud on AWS",
+        "category": "Compute",
+        "aka": [
+          "VMware Cloud on AWS"
+        ]
+      },
+      {
+        "name": "AWS Wavelength",
+        "category": "Compute",
+        "aka": [
+          "Wavelength"
+        ]
+      },
+      {
+        "name": "Amazon ECR",
+        "category": "Containers",
+        "aka": [
+          "ECR"
+        ]
+      },
+      {
+        "name": "Amazon ECS",
+        "category": "Containers",
+        "aka": [
+          "ECS"
+        ]
+      },
+      {
+        "name": "Amazon ECS Anywhere",
+        "category": "Containers",
+        "aka": [
+          "ECS Anywhere"
+        ]
+      },
+      {
+        "name": "Amazon EKS",
+        "category": "Containers",
+        "aka": [
+          "EKS"
+        ]
+      },
+      {
+        "name": "Amazon EKS Anywhere",
+        "category": "Containers",
+        "aka": [
+          "EKS Anywhere"
+        ]
+      },
+      {
+        "name": "Amazon EKS Distro",
+        "category": "Containers",
+        "aka": [
+          "EKS Distro"
+        ]
+      },
+      {
+        "name": "Amazon Aurora",
+        "category": "Database",
+        "aka": [
+          "Aurora"
+        ]
+      },
+      {
+        "name": "Amazon Aurora Serverless",
+        "category": "Database",
+        "aka": [
+          "Aurora Serverless"
+        ]
+      },
+      {
+        "name": "Amazon DocumentDB",
+        "category": "Database",
+        "aka": [
+          "DocumentDB"
+        ]
+      },
+      {
+        "name": "Amazon DynamoDB",
+        "category": "Database",
+        "aka": [
+          "DynamoDB"
+        ]
+      },
+      {
+        "name": "Amazon ElastiCache",
+        "category": "Database",
+        "aka": [
+          "ElastiCache"
+        ]
+      },
+      {
+        "name": "Amazon Keyspaces",
+        "category": "Database",
+        "aka": [
+          "Keyspaces"
+        ]
+      },
+      {
+        "name": "Amazon Neptune",
+        "category": "Database",
+        "aka": [
+          "Neptune"
+        ]
+      },
+      {
+        "name": "Amazon RDS",
+        "category": "Database",
+        "aka": [
+          "RDS"
+        ]
+      },
+      {
+        "name": "AWS X-Ray",
+        "category": "Developer Tools",
+        "aka": [
+          "X-Ray"
+        ]
+      },
+      {
+        "name": "AWS Amplify",
+        "category": "Front-End Web and Mobile",
+        "aka": [
+          "Amplify"
+        ]
+      },
+      {
+        "name": "Amazon API Gateway",
+        "category": "Front-End Web and Mobile",
+        "aka": [
+          "API Gateway"
+        ]
+      },
+      {
+        "name": "AWS Device Farm",
+        "category": "Front-End Web and Mobile",
+        "aka": [
+          "Device Farm"
+        ]
+      },
+      {
+        "name": "Amazon Comprehend",
+        "category": "Machine Learning",
+        "aka": [
+          "Comprehend"
+        ]
+      },
+      {
+        "name": "Amazon Lex",
+        "category": "Machine Learning",
+        "aka": [
+          "Lex"
+        ]
+      },
+      {
+        "name": "Amazon Polly",
+        "category": "Machine Learning",
+        "aka": [
+          "Polly"
+        ]
+      },
+      {
+        "name": "Amazon Rekognition",
+        "category": "Machine Learning",
+        "aka": [
+          "Rekognition"
+        ]
+      },
+      {
+        "name": "Amazon SageMaker AI",
+        "category": "Machine Learning",
+        "aka": [
+          "SageMaker AI"
+        ]
+      },
+      {
+        "name": "Amazon Textract",
+        "category": "Machine Learning",
+        "aka": [
+          "Textract"
+        ]
+      },
+      {
+        "name": "Amazon Transcribe",
+        "category": "Machine Learning",
+        "aka": [
+          "Transcribe"
+        ]
+      },
+      {
+        "name": "Amazon Translate",
+        "category": "Machine Learning",
+        "aka": [
+          "Translate"
+        ]
+      },
+      {
+        "name": "AWS Auto Scaling",
+        "category": "Management and Governance",
+        "aka": [
+          "AWS Auto Scaling"
+        ]
+      },
+      {
+        "name": "AWS CLI",
+        "category": "Management and Governance",
+        "aka": [
+          "AWS CLI"
+        ]
+      },
+      {
+        "name": "AWS CloudFormation",
+        "category": "Management and Governance",
+        "aka": [
+          "CloudFormation"
+        ]
+      },
+      {
+        "name": "AWS CloudTrail",
+        "category": "Management and Governance",
+        "aka": [
+          "CloudTrail"
+        ]
+      },
+      {
+        "name": "Amazon CloudWatch",
+        "category": "Management and Governance",
+        "aka": [
+          "CloudWatch"
+        ]
+      },
+      {
+        "name": "AWS Compute Optimizer",
+        "category": "Management and Governance",
+        "aka": [
+          "Compute Optimizer"
+        ]
+      },
+      {
+        "name": "AWS Config",
+        "category": "Management and Governance",
+        "aka": [
+          "Config"
+        ]
+      },
+      {
+        "name": "AWS Control Tower",
+        "category": "Management and Governance",
+        "aka": [
+          "Control Tower"
+        ]
+      },
+      {
+        "name": "AWS Health Dashboard",
+        "category": "Management and Governance",
+        "aka": [
+          "Health Dashboard"
+        ]
+      },
+      {
+        "name": "AWS License Manager",
+        "category": "Management and Governance",
+        "aka": [
+          "License Manager"
+        ]
+      },
+      {
+        "name": "Amazon Managed Grafana",
+        "category": "Management and Governance",
+        "aka": [
+          "Managed Grafana"
+        ]
+      },
+      {
+        "name": "Amazon Managed Service for Prometheus",
+        "category": "Management and Governance",
+        "aka": [
+          "Managed Service for Prometheus"
+        ]
+      },
+      {
+        "name": "AWS Management Console",
+        "category": "Management and Governance",
+        "aka": [
+          "Management Console"
+        ]
+      },
+      {
+        "name": "AWS Organizations",
+        "category": "Management and Governance",
+        "aka": [
+          "Organizations"
+        ]
+      },
+      {
+        "name": "AWS Proton",
+        "category": "Management and Governance",
+        "aka": [
+          "Proton"
+        ]
+      },
+      {
+        "name": "AWS Service Catalog",
+        "category": "Management and Governance",
+        "aka": [
+          "Service Catalog"
+        ]
+      },
+      {
+        "name": "AWS Systems Manager",
+        "category": "Management and Governance",
+        "aka": [
+          "Systems Manager",
+          "Parameter Store"
+        ]
+      },
+      {
+        "name": "AWS Well-Architected Tool",
+        "category": "Management and Governance",
+        "aka": [
+          "Well-Architected Tool"
+        ]
+      },
+      {
+        "name": "Amazon Kinesis Video Streams",
+        "category": "Media Services",
+        "aka": [
+          "Kinesis Video Streams"
+        ]
+      },
+      {
+        "name": "AWS Application Discovery Service",
+        "category": "Migration and Transfer",
+        "aka": [
+          "Application Discovery Service"
+        ]
+      },
+      {
+        "name": "AWS Application Migration Service",
+        "category": "Migration and Transfer",
+        "aka": [
+          "Application Migration Service"
+        ]
+      },
+      {
+        "name": "AWS DataSync",
+        "category": "Migration and Transfer",
+        "aka": [
+          "DataSync"
+        ]
+      },
+      {
+        "name": "AWS DMS",
+        "category": "Migration and Transfer",
+        "aka": [
+          "DMS"
+        ]
+      },
+      {
+        "name": "AWS Snow Family",
+        "category": "Migration and Transfer",
+        "aka": [
+          "Snow Family"
+        ]
+      },
+      {
+        "name": "AWS Transfer Family",
+        "category": "Migration and Transfer",
+        "aka": [
+          "Transfer Family"
+        ]
+      },
+      {
+        "name": "AWS Client VPN",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "Client VPN"
+        ]
+      },
+      {
+        "name": "Amazon CloudFront",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "CloudFront"
+        ]
+      },
+      {
+        "name": "AWS Direct Connect",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "Direct Connect"
+        ]
+      },
+      {
+        "name": "Elastic Load Balancing (ELB)",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "ELB"
+        ]
+      },
+      {
+        "name": "AWS Global Accelerator",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "Global Accelerator"
+        ]
+      },
+      {
+        "name": "AWS PrivateLink",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "PrivateLink"
+        ]
+      },
+      {
+        "name": "Amazon Route 53",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "Route 53"
+        ]
+      },
+      {
+        "name": "AWS Site-to-Site VPN",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "Site-to-Site VPN"
+        ]
+      },
+      {
+        "name": "AWS Transit Gateway",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "Transit Gateway"
+        ]
+      },
+      {
+        "name": "Amazon VPC",
+        "category": "Networking and Content Delivery",
+        "aka": [
+          "VPC"
+        ]
+      },
+      {
+        "name": "AWS Artifact",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Artifact"
+        ]
+      },
+      {
+        "name": "AWS Certificate Manager (ACM)",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "ACM"
+        ]
+      },
+      {
+        "name": "AWS CloudHSM",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "CloudHSM"
+        ]
+      },
+      {
+        "name": "Amazon Cognito",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Cognito"
+        ]
+      },
+      {
+        "name": "Amazon Detective",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Detective"
+        ]
+      },
+      {
+        "name": "AWS Directory Service",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Directory Service"
+        ]
+      },
+      {
+        "name": "AWS Firewall Manager",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Firewall Manager"
+        ]
+      },
+      {
+        "name": "Amazon GuardDuty",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "GuardDuty"
+        ]
+      },
+      {
+        "name": "AWS IAM Identity Center",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "IAM Identity Center"
+        ]
+      },
+      {
+        "name": "Amazon Inspector",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Inspector"
+        ]
+      },
+      {
+        "name": "AWS KMS",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "KMS"
+        ]
+      },
+      {
+        "name": "Amazon Macie",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Macie"
+        ]
+      },
+      {
+        "name": "AWS Network Firewall",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Network Firewall"
+        ]
+      },
+      {
+        "name": "AWS Resource Access Manager (AWS RAM)",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Resource Access Manager"
+        ]
+      },
+      {
+        "name": "AWS Secrets Manager",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Secrets Manager"
+        ]
+      },
+      {
+        "name": "AWS Security Hub",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Security Hub"
+        ]
+      },
+      {
+        "name": "AWS Shield",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "Shield"
+        ]
+      },
+      {
+        "name": "AWS WAF",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "WAF"
+        ]
+      },
+      {
+        "name": "IAM",
+        "category": "Security, Identity, and Compliance",
+        "aka": [
+          "IAM"
+        ]
+      },
+      {
+        "name": "AWS Fargate",
+        "category": "Serverless",
+        "aka": [
+          "Fargate"
+        ]
+      },
+      {
+        "name": "AWS Lambda",
+        "category": "Serverless",
+        "aka": [
+          "Lambda"
+        ]
+      },
+      {
+        "name": "AWS Backup",
+        "category": "Storage",
+        "aka": [
+          "AWS Backup"
+        ]
+      },
+      {
+        "name": "Amazon EBS",
+        "category": "Storage",
+        "aka": [
+          "EBS"
+        ]
+      },
+      {
+        "name": "Amazon EFS",
+        "category": "Storage",
+        "aka": [
+          "EFS"
+        ]
+      },
+      {
+        "name": "Amazon FSx (for all types)",
+        "category": "Storage",
+        "aka": [
+          "FSx"
+        ]
+      },
+      {
+        "name": "Amazon S3",
+        "category": "Storage",
+        "aka": [
+          "S3"
+        ]
+      },
+      {
+        "name": "Amazon S3 Glacier",
+        "category": "Storage",
+        "aka": [
+          "S3 Glacier"
+        ]
+      },
+      {
+        "name": "AWS Storage Gateway",
+        "category": "Storage",
+        "aka": [
+          "Storage Gateway"
+        ]
+      }
+    ]
+  }
 }

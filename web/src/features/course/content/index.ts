@@ -1,10 +1,10 @@
 import "server-only";
 
-import { lessonHref, quizHref, unitHref, unitQuizSet } from "../lib/links";
+import { EXAMS_HREF, examHref, examSet, lessonHref, MISSED_HREF, missedHref, missedSet, quizHref, unitHref, unitQuizSet } from "../lib/links";
 import { designSchema, type TDesign } from "@/features/designer/model/design";
 
 import { gradeDesign, labSchema, selectorsOf, type TLab, unknownOptions } from "../model/lab";
-import { courseSchema, quizSchema, type TCourse, type TLessonMeta, type TQuestion, type TUnit, unitSchema } from "../model/schema";
+import { courseSchema, examSchema, quizSchema, type TCourse, type TExam, type TLessonMeta, type TQuestion, type TUnit, unitSchema } from "../model/schema";
 import { answerKeyOf, type TAnswerKey } from "../model/score";
 import type { TLessonLink, TQuestionSet, TUnitSummary } from "../model/types";
 import courseJson from "./saa-c03/course.json";
@@ -14,6 +14,7 @@ import courseJson from "./saa-c03/course.json";
  * runs) and checked against the schemas. A mistake throws, with the file it's in, so the build fails.
  */
 
+const examFiles = import.meta.glob<unknown>("./saa-c03/exams/*.json", { eager: true, import: "default" });
 const labFiles = import.meta.glob<unknown>("./saa-c03/labs/*.json", { eager: true, import: "default" });
 const unitFiles = import.meta.glob<unknown>("./saa-c03/units/*/unit.json", { eager: true, import: "default" });
 const quizFiles = import.meta.glob<unknown>("./saa-c03/units/*/quiz.json", { eager: true, import: "default" });
@@ -67,7 +68,56 @@ function loadLabs(course: TCourse): TLab[] {
   return labs.sort((a, b) => a.unit - b.unit || a.id.localeCompare(b.id));
 }
 
-function load(): { course: TCourse; units: TLoadedUnit[]; labs: TLab[] } {
+/** How many questions of each domain a practice exam has: the exam's length split by the weights (largest remainder). */
+export function domainQuota(course: TCourse): Record<number, number> {
+  const total = course.exam.questions;
+  const exact = course.domains.map((d) => ({ domain: d.number, value: (total * d.weight) / 100 }));
+  const quota = Object.fromEntries(exact.map((e) => [e.domain, Math.floor(e.value)]));
+  let left = total - Object.values(quota).reduce((n, v) => n + v, 0);
+  for (const e of [...exact].sort((a, b) => (b.value % 1) - (a.value % 1))) {
+    if (left <= 0) break;
+    quota[e.domain] = (quota[e.domain] ?? 0) + 1;
+    left -= 1;
+  }
+  return quota;
+}
+
+function loadExams(course: TCourse, units: TLoadedUnit[], questionIds: Set<string>): TExam[] {
+  const quota = domainQuota(course);
+  const exams: TExam[] = [];
+  for (const [file, json] of Object.entries(examFiles)) {
+    const exam = parsed(file, examSchema.safeParse(json));
+    if (file !== `./saa-c03/exams/${exam.id}.json`) fail(file, `the file should be named ${exam.id}.json`);
+    const prefix = `q-p${exam.id.split("-")[1]}-`;
+    for (const q of exam.questions) {
+      if (!q.id.startsWith(prefix)) fail(file, `question ${q.id} should start with ${prefix}`);
+      if (questionIds.has(q.id)) fail(file, `question ${q.id} is used twice`);
+      questionIds.add(q.id);
+      if (q.lesson) {
+        const [unitSlug, lessonId] = q.lesson.split("/");
+        const unit = units.find((u) => u.slug === unitSlug);
+        if (!unit?.bodies.has(lessonId ?? "")) fail(file, `question ${q.id} points to lesson ${q.lesson}, which isn't written`);
+      }
+    }
+    if (exam.questions.length !== course.exam.questions) fail(file, `it has ${exam.questions.length} questions; the exam has ${course.exam.questions}`);
+    for (const [domain, want] of Object.entries(quota)) {
+      const have = exam.questions.filter((q) => q.domain === Number(domain)).length;
+      if (have !== want) fail(file, `domain ${domain} has ${have} questions; the exam's weights give it ${want}`);
+    }
+    exams.push(exam);
+  }
+  return exams.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Once every unit is written, every in-scope service must be in some lesson's services. */
+function checkCoverage(course: TCourse, units: TLoadedUnit[]) {
+  if (!course.outline.every((o) => units.some((u) => u.number === o.number))) return;
+  const listed = new Set(units.flatMap((u) => u.lessons.flatMap((l) => l.services)));
+  const missing = course.inScope.services.filter((s) => ![s.name, ...s.aka].some((n) => listed.has(n)));
+  if (missing.length) fail("course.json", `in-scope services no lesson lists (checked ${course.inScope.checkedOn}): ${missing.map((s) => s.name).join(", ")}`);
+}
+
+function load(): { course: TCourse; units: TLoadedUnit[]; labs: TLab[]; exams: TExam[] } {
   const course = parsed("course.json", courseSchema.safeParse(courseJson));
   const units: TLoadedUnit[] = [];
   const questionIds = new Set<string>();
@@ -98,7 +148,8 @@ function load(): { course: TCourse; units: TLoadedUnit[]; labs: TLab[] } {
     units.push({ ...unit, folder, bodies, questions });
   }
   units.sort((a, b) => a.number - b.number);
-  return { course, units, labs: loadLabs(course) };
+  checkCoverage(course, units);
+  return { course, units, labs: loadLabs(course), exams: loadExams(course, units, questionIds) };
 }
 
 const CONTENT = load();
@@ -145,13 +196,13 @@ export const unitLabel = (unit: Pick<TUnit, "number" | "title">) => `Unit ${unit
 
 const DOMAIN_NAMES: Record<number, string> = Object.fromEntries(COURSE.domains.map((d) => [d.number, d.name]));
 
-/** A question set by its ID (`unit-<slug>` for a unit's quiz); null when there's none. */
-export function questionSet(id: string): TQuestionSet | null {
-  const unit = CONTENT.units.find((u) => unitQuizSet(u.slug) === id);
-  if (!unit || unit.questions.length === 0) return null;
+function unitQuiz(unit: TLoadedUnit): TQuestionSet {
   return {
-    id,
+    id: unitQuizSet(unit.slug),
+    kind: "quiz",
     title: `${unitLabel(unit)}: quiz`,
+    crumb: "Quiz",
+    minutes: null,
     backHref: unitHref(unit.slug),
     backLabel: unitLabel(unit),
     retryHref: quizHref(unit.slug),
@@ -161,15 +212,69 @@ export function questionSet(id: string): TQuestionSet | null {
   };
 }
 
-/** Every written question's domain and correct options, by ID. */
-export function answerKey(): TAnswerKey {
-  return answerKeyOf(CONTENT.units.flatMap((u) => u.questions));
+function practiceExam(exam: TExam): TQuestionSet {
+  const lessons: Record<string, TLessonLink> = {};
+  for (const q of exam.questions) {
+    const [unitSlug, lessonId] = (q.lesson ?? "").split("/");
+    const unit = CONTENT.units.find((u) => u.slug === unitSlug);
+    const lesson = unit?.lessons.find((l) => l.id === lessonId);
+    if (unit && lesson && q.lesson) lessons[q.lesson] = lessonLink(unit, lesson);
+  }
+  return {
+    id: examSet(exam.id),
+    kind: "exam",
+    title: exam.title,
+    crumb: exam.title,
+    minutes: COURSE.exam.minutes,
+    backHref: EXAMS_HREF,
+    backLabel: "Practice exams",
+    retryHref: examHref(exam.id),
+    questions: exam.questions,
+    lessons,
+    domains: DOMAIN_NAMES,
+  };
 }
 
-/** Every question set's ID and title, for the course page's list of attempts. */
-export function questionSetTitles(): Record<string, string> {
-  return Object.fromEntries(CONTENT.units.filter((u) => u.questions.length).map((u) => [unitQuizSet(u.slug), `${unitLabel(u)}: quiz`]));
+/** Every unit quiz and practice exam, in course order. */
+function baseSets(): TQuestionSet[] {
+  return [...CONTENT.units.filter((u) => u.questions.length).map(unitQuiz), ...CONTENT.exams.map(practiceExam)];
 }
+
+/** A question set by its ID (`unit-<slug>`, `exam-<id>`, `missed-<set>`); null when there's none. */
+export function questionSet(id: string): TQuestionSet | null {
+  if (id.startsWith("missed-")) {
+    const base = questionSet(id.slice("missed-".length));
+    if (!base || base.kind === "missed") return null;
+    return { ...base, id, kind: "missed", title: `${base.title}: missed questions`, crumb: "Missed questions", minutes: null, backHref: MISSED_HREF, backLabel: "Missed questions", retryHref: missedHref(base.id) };
+  }
+  return baseSets().find((s) => s.id === id) ?? null;
+}
+
+/** Every unit quiz's and practice exam's ID, for the missed-question pages. */
+export const baseSetIds = (): string[] => baseSets().map((s) => s.id);
+
+/** Every written question's domain and correct options, by ID: quizzes and practice exams. */
+export function answerKey(): TAnswerKey {
+  return answerKeyOf([...CONTENT.units.flatMap((u) => u.questions), ...CONTENT.exams.flatMap((e) => e.questions)]);
+}
+
+/** Every question set's ID and title (missed-question sets too), for the lists of attempts. */
+export function questionSetTitles(): Record<string, string> {
+  return Object.fromEntries(baseSets().flatMap((s) => [[s.id, s.title], [missedSet(s.id), `${s.title}: missed questions`]]));
+}
+
+/** What the missed-question page lists: each set with its question IDs. */
+export type TSetIndex = { id: string; title: string; questions: string[] };
+
+export const setIndex = (): TSetIndex[] => baseSets().map((s) => ({ id: s.id, title: s.title, questions: s.questions.map((q) => q.id) }));
+
+/** The practice exams, as the exams page lists them. */
+export type TExamSummary = { id: string; set: string; title: string; questions: number; minutes: number };
+
+export const examSummaries = (): TExamSummary[] =>
+  CONTENT.exams.map((e) => ({ id: e.id, set: examSet(e.id), title: e.title, questions: e.questions.length, minutes: COURSE.exam.minutes }));
+
+export const examById = (id: string): TExam | null => CONTENT.exams.find((e) => e.id === id) ?? null;
 
 /** Every lab, by unit. */
 export function allLabs(): TLab[] {

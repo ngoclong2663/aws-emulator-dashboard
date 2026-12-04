@@ -21,3 +21,13 @@ export const PRACTICAL_HREF = `${COURSE_HREF}/practical`;
 /** The design a lab is done in, and the one a practical exam is. Both fit the designer's 32 characters (lab IDs are at most 27). */
 export const labDesignName = (lab: string) => `lab-${lab}`;
 export const examDesignName = (lab: string) => `exam-${lab}`;
+
+export const EXAMS_HREF = `${COURSE_HREF}/exam`;
+export const examHref = (exam: string) => `${EXAMS_HREF}/${exam}`;
+/** The question set of a practice exam. */
+export const examSet = (exam: string) => `exam-${exam}`;
+
+export const MISSED_HREF = `${COURSE_HREF}/missed`;
+/** The missed questions of a question set (a unit's quiz or a practice exam), practised on their own. */
+export const missedSet = (set: string) => `missed-${set}`;
+export const missedHref = (set: string) => `${MISSED_HREF}/${set}`;

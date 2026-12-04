@@ -268,7 +268,16 @@ export const SERVICES: Record<TServiceId, TService> = {
     category: "Management",
     icon: GraduationCapIcon,
     href: "/course",
-    sections: [{ links: [{ label: "Units", href: "/course" }] }],
+    sections: [
+      {
+        links: [
+          { label: "Units", href: "/course" },
+          { label: "Practice exams", href: "/course/exam" },
+          { label: "Missed questions", href: "/course/missed" },
+          { label: "Practical exam", href: "/course/practical" },
+        ],
+      },
+    ],
     keywords: "course learn study exam certification saa-c03 solutions architect associate quiz practice lesson",
   },
 };

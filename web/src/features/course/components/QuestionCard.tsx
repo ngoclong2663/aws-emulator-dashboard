@@ -25,6 +25,8 @@ type TQuestionCardProps = {
   onSubmit?: () => void;
   canSubmit?: boolean;
   onExplain?: () => void;
+  /** Leave out the domain, task and services (exam mode: they would hint at the answer). */
+  hideTags?: boolean;
   /** Below the options, e.g. the explanation on the results page. */
   children?: ReactNode;
 };
@@ -36,16 +38,18 @@ function Verdict({ question, picks, marked }: { question: TQuestion; picks: numb
 }
 
 /** One question in the test format: options as radio buttons or checkboxes, Submit, View explanation. */
-export function QuestionCard({ number, question, picks, marked, onToggle, onSubmit, canSubmit, onExplain, children }: TQuestionCardProps) {
+export function QuestionCard({ number, question, picks, marked, onToggle, onSubmit, canSubmit, onExplain, hideTags = false, children }: TQuestionCardProps) {
   const name = useId();
   const multi = question.type === "multi";
   return (
     <ConsoleContainer
       title={`Question ${number}`}
       description={
-        <span className="text-xs">
-          Domain {question.domain} · Task {question.task} · {question.services.join(", ")}
-        </span>
+        hideTags ? undefined : (
+          <span className="text-xs">
+            Domain {question.domain} · Task {question.task} · {question.services.join(", ")}
+          </span>
+        )
       }
       actions={<Verdict question={question} picks={picks} marked={marked} />}
     >
