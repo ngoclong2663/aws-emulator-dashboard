@@ -130,6 +130,43 @@ pub enum DesignFact {
         throttle_rate: Option<f64>,
         throttle_burst: Option<i64>,
     },
+    /// `throughput`: EFS's mode ("elastic", "bursting", "provisioned"). `lifecycle_days`: its
+    /// move to Infrequent Access (AFTER_30_DAYS → 30); None without one.
+    Efs {
+        throughput: String,
+        lifecycle_days: Option<i64>,
+    },
+    /// `mode`: "on-demand" or "provisioned". `shards`: the open shards.
+    Stream {
+        mode: String,
+        shards: i64,
+        retention_hours: i64,
+    },
+    Key {
+        rotation: bool,
+    },
+}
+
+/// A stream's mode as designs write it: "on-demand" or "provisioned".
+pub fn stream_mode(mode: Option<&str>) -> String {
+    if mode == Some("ON_DEMAND") {
+        "on-demand"
+    } else {
+        "provisioned"
+    }
+    .to_owned()
+}
+
+/// The days of a move to Infrequent Access: AFTER_30_DAYS → 30, AFTER_1_DAY → 1; None for none.
+pub fn lifecycle_days(transition: Option<&str>) -> Option<i64> {
+    let rest = transition?.strip_prefix("AFTER_")?;
+    let days = rest
+        .strip_suffix("_DAYS")
+        .or_else(|| rest.strip_suffix("_DAY"))?;
+    if days.is_empty() || !days.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    days.parse().ok()
 }
 
 /// An alias A record: its name without the final dot, failover role, weight.
@@ -247,6 +284,20 @@ mod tests {
     }
 
     #[test]
+    fn stream_modes_and_lifecycle_days() {
+        assert_eq!(stream_mode(Some("ON_DEMAND")), "on-demand");
+        assert_eq!(stream_mode(Some("PROVISIONED")), "provisioned");
+        assert_eq!(stream_mode(None), "provisioned");
+        assert_eq!(lifecycle_days(Some("AFTER_30_DAYS")), Some(30));
+        assert_eq!(lifecycle_days(Some("AFTER_1_DAY")), Some(1));
+        assert_eq!(lifecycle_days(Some("AFTER_365_DAYS")), Some(365));
+        assert_eq!(lifecycle_days(Some("AFTER_1_ACCESS")), None);
+        assert_eq!(lifecycle_days(Some("AFTER__DAYS")), None);
+        assert_eq!(lifecycle_days(Some("AFTER_-1_DAYS")), None);
+        assert_eq!(lifecycle_days(None), None);
+    }
+
+    #[test]
     fn facts_serialize_as_the_typescript_contract() {
         let fact = DesignFact::Parameter {
             path: "/a".into(),
@@ -304,6 +355,27 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&fact).unwrap(),
             serde_json::json!({ "kind": "dns", "domain": "edge.example", "records": [{ "name": "www.edge.example", "failover": "PRIMARY", "weight": null }] })
+        );
+        let fact = DesignFact::Efs {
+            throughput: "elastic".into(),
+            lifecycle_days: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&fact).unwrap(),
+            r#"{"kind":"efs","throughput":"elastic","lifecycleDays":null}"#
+        );
+        let fact = DesignFact::Stream {
+            mode: "provisioned".into(),
+            shards: 2,
+            retention_hours: 200,
+        };
+        assert_eq!(
+            serde_json::to_string(&fact).unwrap(),
+            r#"{"kind":"stream","mode":"provisioned","shards":2,"retentionHours":200}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&DesignFact::Key { rotation: true }).unwrap(),
+            r#"{"kind":"key","rotation":true}"#
         );
     }
 }

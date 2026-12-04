@@ -77,6 +77,19 @@ pub enum CostFact {
     },
     Dns,
     Api,
+    /// `infrequent_access`: a lifecycle policy moves files to Infrequent Access.
+    Efs {
+        throughput: String,
+        infrequent_access: bool,
+    },
+    Stream {
+        mode: String,
+        shards: i64,
+        retention_hours: i64,
+    },
+    Key {
+        rotation: bool,
+    },
 }
 
 /// A GetProducts query: TERM_MATCH filters, then the product whose usage type (without its region
@@ -435,6 +448,9 @@ pub const NOTE_TOPIC: &str = "Deliveries to SQS queues and Lambda functions cost
 pub const NOTE_CDN: &str = "CloudFront is paid per GB out and per request at each edge location, which AWS's regional price files don't hold: not priced.";
 pub const NOTE_ZONE: &str =
     "The hosted zone's monthly charge is in AWS's global price file, not the region's: not added.";
+pub const NOTE_ROTATION: &str = "Rotation: the first and the second rotation (a year apart) each add $1 a month; later ones cost nothing. Not added.";
+pub const NOTE_EFS_PROVISIONED: &str =
+    "Provisioned throughput is paid per MB/s-month, which isn't priced.";
 
 fn engine_name(engine: &str) -> Option<&'static str> {
     match engine {
@@ -977,6 +993,139 @@ pub fn plan_of(service: &str, kind: &str, fact: Option<&CostFact>, region: &str)
                 None,
             )
         }
+        // KMS usage types carry the whole region name ("us-east-1-KMS-Keys"): found by family alone.
+        CostFact::Key { rotation } => plan(
+            vec![at.line(
+                "Customer managed key".to_owned(),
+                MICRO,
+                "key-months",
+                at.key("awskms", &[("productFamily", "Encryption Key")], None),
+            )],
+            vec![at.rate(
+                "Requests (by you and by the services that use the key)",
+                "requests",
+                at.key(
+                    "awskms",
+                    &[
+                        ("productFamily", "API Request"),
+                        ("group", "awskms-APIRequest-All"),
+                    ],
+                    None,
+                ),
+            )],
+            rotation.then_some(NOTE_ROTATION),
+        ),
+        CostFact::Efs {
+            throughput,
+            infrequent_access,
+        } => {
+            let storage = |label: &str, class: &str, usage: &str| {
+                let filters = [("productFamily", "Storage"), ("storageClass", class)];
+                at.rate(
+                    label,
+                    "GB-months",
+                    at.key("AmazonEFS", &filters, Some(usage)),
+                )
+            };
+            let access = |label: &str, operation: &str| {
+                let filters = [
+                    ("productFamily", "Storage"),
+                    ("storageClass", "EFS Storage"),
+                    ("operation", operation),
+                ];
+                let key = at.key("AmazonEFS", &filters, Some("ETDataAccess-Bytes"));
+                at.rate(label, "GB", key)
+            };
+            let mut rates = vec![storage(
+                "Standard storage",
+                "General Purpose",
+                "TimedStorage-ByteHrs",
+            )];
+            if *infrequent_access {
+                rates.push(storage(
+                    "Infrequent Access storage",
+                    "Infrequent Access",
+                    "IATimedStorage-ByteHrs",
+                ));
+            }
+            if throughput == "elastic" {
+                rates.push(access("Elastic throughput: reads", "Read"));
+                rates.push(access("Elastic throughput: writes", "Write"));
+            }
+            let note = (throughput == "provisioned").then_some(NOTE_EFS_PROVISIONED);
+            plan(Vec::new(), rates, note)
+        }
+        CostFact::Stream {
+            mode,
+            shards,
+            retention_hours,
+        } => {
+            let kinesis = |group: &str, usage: &str| {
+                let filters = [("productFamily", "Kinesis Streams"), ("group", group)];
+                at.key("AmazonKinesis", &filters, Some(usage))
+            };
+            let extended = *retention_hours > 24;
+            let long_term = *retention_hours > 168;
+            if mode == "on-demand" {
+                let mut rates = vec![at.rate(
+                    "Data written",
+                    "GB",
+                    kinesis("OnDemand", "OnDemand-BilledIncomingBytes"),
+                )];
+                if extended {
+                    rates.push(at.rate(
+                        "Retention past 24 hours, up to 7 days",
+                        "GB-months",
+                        kinesis("OnDemand", "OnDemand-ExtendedRetention-ByteHrs"),
+                    ));
+                }
+                if long_term {
+                    rates.push(at.rate(
+                        "Retention past 7 days",
+                        "GB-months",
+                        kinesis("OnDemand", "OnDemand-LongTermRetention-ByteHrs"),
+                    ));
+                }
+                let stream = at.line(
+                    "On-demand stream".to_owned(),
+                    hours(1),
+                    "stream-hours",
+                    kinesis("OnDemand", "OnDemand-StreamHour"),
+                );
+                return plan(vec![stream], rates, None);
+            }
+            let count = format!("{shards} shard{}", if *shards == 1 { "" } else { "s" });
+            let mut lines = vec![at.line(
+                count.clone(),
+                hours(*shards),
+                "shard-hours",
+                kinesis("Provisioned shard hour", "Storage-ShardHour"),
+            )];
+            if extended {
+                lines.push(at.line(
+                    format!("Retention past 24 hours, up to 7 days ({count})"),
+                    hours(*shards),
+                    "shard-hours",
+                    kinesis("Addon shard hour", "Extended-ShardHour"),
+                ));
+            }
+            let mut rates = vec![at.rate(
+                "PUT payload units",
+                "units (25 KB)",
+                kinesis("Payload Units", "PutRequestPayloadUnits"),
+            )];
+            if long_term {
+                rates.push(at.rate(
+                    "Retention past 7 days",
+                    "GB-months",
+                    kinesis(
+                        "Long-term Data Retention GB-month",
+                        "LongTermRetention-ByteHrs",
+                    ),
+                ));
+            }
+            plan(lines, rates, None)
+        }
     }
 }
 
@@ -1347,6 +1496,114 @@ mod tests {
             plan_of("sns", "topic", None, region).note,
             Some(NOTE_UNKNOWN)
         );
+    }
+
+    #[test]
+    fn plans_of_files_streams_and_keys() {
+        let region = "us-east-1";
+        let labels = |p: &Plan| -> (Vec<String>, Vec<String>) {
+            (
+                p.lines.iter().map(|l| l.label.clone()).collect(),
+                p.per_use.iter().map(|r| r.label.clone()).collect(),
+            )
+        };
+        let key = plan_of(
+            "kms",
+            "key",
+            Some(&CostFact::Key { rotation: true }),
+            region,
+        );
+        assert_eq!((key.charge, key.note), ("fixed", Some(NOTE_ROTATION)));
+        assert_eq!(key.lines[0].quantity, MICRO);
+        assert_eq!(key.lines[0].unit, "key-months");
+        assert_eq!(
+            key.lines[0].key.id(),
+            "awskms|regionCode=us-east-1|locationType=AWS Region|productFamily=Encryption Key|"
+        );
+        assert_eq!(
+            key.per_use[0].key.id(),
+            "awskms|regionCode=us-east-1|locationType=AWS Region|productFamily=API Request|group=awskms-APIRequest-All|"
+        );
+        let plain = plan_of(
+            "kms",
+            "key",
+            Some(&CostFact::Key { rotation: false }),
+            region,
+        );
+        assert_eq!(plain.note, None);
+
+        let efs = |throughput: &str, infrequent_access: bool| {
+            let fact = CostFact::Efs {
+                throughput: throughput.into(),
+                infrequent_access,
+            };
+            plan_of("elasticfilesystem", "file-system", Some(&fact), region)
+        };
+        let elastic = efs("elastic", true);
+        assert_eq!((elastic.charge, elastic.note), ("use", None));
+        assert_eq!(
+            labels(&elastic).1,
+            [
+                "Standard storage",
+                "Infrequent Access storage",
+                "Elastic throughput: reads",
+                "Elastic throughput: writes"
+            ]
+        );
+        assert_eq!(
+            elastic.per_use[2].key.id(),
+            "AmazonEFS|regionCode=us-east-1|locationType=AWS Region|productFamily=Storage|storageClass=EFS Storage|operation=Read|ETDataAccess-Bytes"
+        );
+        let bursting = efs("bursting", false);
+        assert_eq!(labels(&bursting).1, ["Standard storage"]);
+        assert_eq!(bursting.per_use[0].unit, "GB-months");
+        assert_eq!(efs("provisioned", false).note, Some(NOTE_EFS_PROVISIONED));
+
+        let stream = |mode: &str, shards: i64, retention_hours: i64| {
+            let fact = CostFact::Stream {
+                mode: mode.into(),
+                shards,
+                retention_hours,
+            };
+            plan_of("kinesis", "stream", Some(&fact), region)
+        };
+        let provisioned = stream("provisioned", 2, 200);
+        assert_eq!(provisioned.charge, "fixed");
+        assert_eq!(
+            labels(&provisioned),
+            (
+                vec![
+                    "2 shards".to_owned(),
+                    "Retention past 24 hours, up to 7 days (2 shards)".to_owned()
+                ],
+                vec![
+                    "PUT payload units".to_owned(),
+                    "Retention past 7 days".to_owned()
+                ]
+            )
+        );
+        assert_eq!(provisioned.lines[0].quantity, hours(2));
+        assert_eq!(
+            provisioned.lines[1].key.id(),
+            "AmazonKinesis|regionCode=us-east-1|locationType=AWS Region|productFamily=Kinesis Streams|group=Addon shard hour|Extended-ShardHour"
+        );
+        assert_eq!(labels(&stream("provisioned", 1, 24)).0, ["1 shard"]);
+        let on_demand = stream("on-demand", 4, 48);
+        assert_eq!(on_demand.lines[0].quantity, hours(1));
+        assert_eq!(
+            labels(&on_demand),
+            (
+                vec!["On-demand stream".to_owned()],
+                vec![
+                    "Data written".to_owned(),
+                    "Retention past 24 hours, up to 7 days".to_owned()
+                ]
+            )
+        );
+        assert_eq!(labels(&stream("on-demand", 1, 24)).1, ["Data written"]);
+        assert_eq!(labels(&stream("on-demand", 1, 8760)).1.len(), 3);
+        // Without a fact (the service didn't answer), they are unknown.
+        assert_eq!(plan_of("kms", "key", None, region).note, Some(NOTE_UNKNOWN));
     }
 
     #[test]

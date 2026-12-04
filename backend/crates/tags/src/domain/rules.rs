@@ -65,6 +65,17 @@ pub fn nat_gateway_id(arn: &str) -> Option<String> {
     (p.service == "ec2" && p.kind == "natgateway").then_some(p.id)
 }
 
+/// Whether an ARN names a KMS key.
+pub fn is_key(arn: &str) -> bool {
+    let p = parse_arn(arn);
+    p.service == "kms" && p.kind == "key"
+}
+
+/// A KMS key state that means the key is gone: it waits to be deleted.
+pub fn key_is_gone(state: &str) -> bool {
+    matches!(state, "PendingDeletion" | "PendingReplicaDeletion")
+}
+
 /// The `Name` tag, else the service's own name (a security group's), else one from the ID: a load
 /// balancer's or target group's own, its load balancer's for a listener or rule, a rule's last part.
 pub fn name_of(parts: &ArnParts, tags: &Tags, own_name: Option<&str>) -> String {
@@ -239,6 +250,33 @@ mod tests {
             parts("arn:aws:route53:::hostedzone/Z1"),
             t("route53", "hostedzone", "Z1")
         );
+        assert_eq!(
+            parts("arn:aws:elasticfilesystem:us-east-1:0:file-system/fs-1a2b"),
+            t("elasticfilesystem", "file-system", "fs-1a2b")
+        );
+        assert_eq!(
+            parts("arn:aws:kinesis:us-east-1:0:stream/clicks-clicks"),
+            t("kinesis", "stream", "clicks-clicks")
+        );
+        assert_eq!(
+            parts("arn:aws:kms:us-east-1:0:key/1234abcd-12ab"),
+            t("kms", "key", "1234abcd-12ab")
+        );
+        assert_eq!(
+            parts("arn:aws:kms:us-east-1:0:alias/vault-key"),
+            t("kms", "alias", "vault-key")
+        );
+    }
+
+    #[test]
+    fn keys_and_their_states() {
+        assert!(is_key("arn:aws:kms:us-east-1:0:key/k-1"));
+        assert!(!is_key("arn:aws:kms:us-east-1:0:alias/k"));
+        assert!(!is_key("arn:aws:s3:::key"));
+        assert!(key_is_gone("PendingDeletion"));
+        assert!(key_is_gone("PendingReplicaDeletion"));
+        assert!(!key_is_gone("Enabled"));
+        assert!(!key_is_gone("Disabled"));
     }
 
     #[test]

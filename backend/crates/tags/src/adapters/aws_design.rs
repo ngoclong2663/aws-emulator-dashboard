@@ -15,7 +15,7 @@ use super::{
 use crate::{
     domain::{
         TaggedResource,
-        design::{DesignFact, DnsRecord, allow_statements},
+        design::{DesignFact, DnsRecord, allow_statements, lifecycle_days, stream_mode},
         diagram::plain_dns,
     },
     error::TagsError,
@@ -669,6 +669,83 @@ async fn apis(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
     .await
 }
 
+/// Each file system's throughput mode and its first move to Infrequent Access.
+pub(super) async fn file_systems_of(
+    c: &Clients,
+    rs: &[&TaggedResource],
+) -> R<Vec<(String, String, Option<String>)>> {
+    if rs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all = all!(c.efs.describe_file_systems());
+    let found = try_join_all(rs.iter().map(|r| {
+        let all = &all;
+        async move {
+            let Some(f) = all.iter().find(|f| f.file_system_id() == r.id) else {
+                return Ok::<_, TagsError>(None);
+            };
+            let out = c
+                .efs
+                .describe_lifecycle_configuration()
+                .file_system_id(&r.id)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            let to_ia = out
+                .lifecycle_policies()
+                .iter()
+                .find_map(|l| l.transition_to_ia())
+                .map(|t| t.as_str().to_owned());
+            let throughput = text(f.throughput_mode().map(|t| t.as_str()), "bursting");
+            Ok(Some((r.arn.clone(), throughput, to_ia)))
+        }
+    }))
+    .await?;
+    Ok(found.into_iter().flatten().collect())
+}
+
+/// Each stream's mode ("on-demand" or "provisioned"), open shards and retention hours.
+pub(super) async fn streams_of(
+    c: &Clients,
+    rs: &[&TaggedResource],
+) -> R<Vec<(String, String, i64, i64)>> {
+    try_join_all(rs.iter().map(|r| async move {
+        let out = c
+            .kinesis
+            .describe_stream_summary()
+            .stream_name(&r.id)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        let s = out.stream_description_summary();
+        let mode = s
+            .and_then(|s| s.stream_mode_details())
+            .map(|m| m.stream_mode().as_str());
+        Ok::<_, TagsError>((
+            r.arn.clone(),
+            stream_mode(mode),
+            s.map_or(0, |s| i64::from(s.open_shard_count())),
+            s.map_or(24, |s| i64::from(s.retention_period_hours())),
+        ))
+    }))
+    .await
+}
+
+/// Whether each key rotates.
+pub(super) async fn rotations_of(c: &Clients, rs: &[&TaggedResource]) -> R<Vec<(String, bool)>> {
+    try_join_all(rs.iter().map(|r| async move {
+        let out = c
+            .kms
+            .get_key_rotation_status()
+            .key_id(&r.id)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        Ok::<_, TagsError>((r.arn.clone(), out.key_rotation_enabled()))
+    }))
+    .await
+}
+
 impl AwsTagStore {
     pub(super) async fn read_design_facts(
         &self,
@@ -724,13 +801,47 @@ impl AwsTagStore {
             zones(&c, &zone),
             apis(&c, &api),
         )?;
+        let (efs, stream, key) = (
+            kinds("elasticfilesystem", "file-system"),
+            kinds("kinesis", "stream"),
+            kinds("kms", "key"),
+        );
+        let (systems, streams, rotations) = tokio::try_join!(
+            file_systems_of(&c, &efs),
+            streams_of(&c, &stream),
+            rotations_of(&c, &key),
+        )?;
+        let systems = systems.into_iter().map(|(arn, throughput, to_ia)| {
+            let lifecycle_days = lifecycle_days(to_ia.as_deref());
+            let fact = DesignFact::Efs {
+                throughput,
+                lifecycle_days,
+            };
+            (arn, fact)
+        });
+        let streams = streams
+            .into_iter()
+            .map(|(arn, mode, shards, retention_hours)| {
+                let fact = DesignFact::Stream {
+                    mode,
+                    shards,
+                    retention_hours,
+                };
+                (arn, fact)
+            });
+        let rotations = rotations
+            .into_iter()
+            .map(|(arn, rotation)| (arn, DesignFact::Key { rotation }));
+        let m5: Facts = systems.chain(streams).chain(rotations).collect();
         let nats = kinds("ec2", "natgateway")
             .into_iter()
             .map(|r| (r.arn.clone(), DesignFact::Nat))
             .collect();
-        Ok([a, b, d, e, f, g, h, i, j, k, l, m, n, o, p, q, s, t, nats]
-            .into_iter()
-            .flatten()
-            .collect())
+        Ok([
+            a, b, d, e, f, g, h, i, j, k, l, m, n, o, p, q, s, t, m5, nats,
+        ]
+        .into_iter()
+        .flatten()
+        .collect())
     }
 }

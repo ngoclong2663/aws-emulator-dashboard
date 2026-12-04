@@ -6,7 +6,11 @@ use std::collections::{HashMap, HashSet};
 use futures::future::try_join_all;
 use shared::aws::{Clients, aws_failure};
 
-use super::{AwsTagStore, aws_tags::distributions};
+use super::{
+    AwsTagStore,
+    aws_design::{file_systems_of, rotations_of, streams_of},
+    aws_tags::distributions,
+};
 use crate::{
     domain::{TaggedResource, cost::CostFact},
     error::TagsError,
@@ -368,7 +372,38 @@ impl AwsTagStore {
             cdns(&c, &distribution),
         )?;
         let (a, b, d, e, f, g, h, i, j, k) = lists;
-        Ok([from_arns(all), a, b, d, e, f, g, h, i, j, k]
+        let (efs, stream, key) = (
+            kinds("elasticfilesystem", "file-system"),
+            kinds("kinesis", "stream"),
+            kinds("kms", "key"),
+        );
+        let (systems, streams, rotations) = tokio::try_join!(
+            file_systems_of(&c, &efs),
+            streams_of(&c, &stream),
+            rotations_of(&c, &key),
+        )?;
+        let systems = systems.into_iter().map(|(arn, throughput, to_ia)| {
+            let fact = CostFact::Efs {
+                throughput,
+                infrequent_access: to_ia.is_some(),
+            };
+            (arn, fact)
+        });
+        let streams = streams
+            .into_iter()
+            .map(|(arn, mode, shards, retention_hours)| {
+                let fact = CostFact::Stream {
+                    mode,
+                    shards,
+                    retention_hours,
+                };
+                (arn, fact)
+            });
+        let rotations = rotations
+            .into_iter()
+            .map(|(arn, rotation)| (arn, CostFact::Key { rotation }));
+        let m5: Facts = systems.chain(streams).chain(rotations).collect();
+        Ok([from_arns(all), a, b, d, e, f, g, h, i, j, k, m5]
             .into_iter()
             .flatten()
             .collect())

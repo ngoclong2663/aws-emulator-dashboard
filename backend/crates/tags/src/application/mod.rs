@@ -38,9 +38,21 @@ impl TagsUseCases {
         }
     }
 
-    /// Every tagged resource, once each. A deleted NAT gateway is gone, and costs nothing.
+    /// Every tagged resource, once each. A deleted NAT gateway is gone, and costs nothing; so is a
+    /// key waiting to be deleted.
     async fn everything(&self) -> Result<Vec<Found>, TagsError> {
-        let (tagged, databases, caches, roles, groups, distributions, zones, apis) = tokio::try_join!(
+        let (
+            tagged,
+            databases,
+            caches,
+            roles,
+            groups,
+            distributions,
+            zones,
+            apis,
+            file_systems,
+            streams,
+        ) = tokio::try_join!(
             self.store.tagged(),
             self.store.databases(),
             self.store.caches(),
@@ -49,6 +61,8 @@ impl TagsUseCases {
             self.store.distributions(),
             self.store.zones(),
             self.store.apis(),
+            self.store.file_systems(),
+            self.store.streams(),
         )?;
         let mut all = rules::merge(vec![
             tagged,
@@ -59,10 +73,21 @@ impl TagsUseCases {
             distributions,
             zones,
             apis,
+            file_systems,
+            streams,
         ]);
         if all.iter().any(|f| rules::nat_gateway_id(&f.arn).is_some()) {
             let gone = self.store.gone_nat_gateways().await?;
             all.retain(|f| rules::nat_gateway_id(&f.arn).is_none_or(|id| !gone.contains(&id)));
+        }
+        let keys: Vec<String> = all
+            .iter()
+            .filter(|f| rules::is_key(&f.arn))
+            .map(|f| f.arn.clone())
+            .collect();
+        if !keys.is_empty() {
+            let gone = self.store.gone_keys(&keys).await?;
+            all.retain(|f| !gone.contains(&f.arn));
         }
         Ok(all)
     }

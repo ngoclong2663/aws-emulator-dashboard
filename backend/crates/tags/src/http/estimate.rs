@@ -51,6 +51,13 @@ fn fields_of(kind: &str) -> Option<&'static [(&'static str, Field)]> {
         "parameter" => &[("advanced", Bool)],
         "topic" => &[("fifo", Bool)],
         "cdn" => &[("priceClass", Text)],
+        "efs" => &[("throughput", Text), ("infrequentAccess", Bool)],
+        "stream" => &[
+            ("mode", Text),
+            ("shards", Int(100_000.0)),
+            ("retentionHours", Int(8760.0)),
+        ],
+        "key" => &[("rotation", Bool)],
         _ => return None,
     })
 }
@@ -183,6 +190,18 @@ fn fact_of(raw: Option<&Value>, n: usize) -> Result<Option<CostFact>, String> {
         },
         "dns" => CostFact::Dns,
         "api" => CostFact::Api,
+        "efs" => CostFact::Efs {
+            throughput: t("throughput"),
+            infrequent_access: b("infrequentAccess"),
+        },
+        "stream" => CostFact::Stream {
+            mode: t("mode"),
+            shards: i("shards"),
+            retention_hours: i("retentionHours"),
+        },
+        "key" => CostFact::Key {
+            rotation: b("rotation"),
+        },
         _ => CostFact::Parameter {
             advanced: b("advanced"),
         },
@@ -364,6 +383,48 @@ mod tests {
                 json!({ "kind": "volume", "sizeGb": 1, "volumeType": "gp3!" })
             )),
             "Resource 1: fact.volumeType must be 1 to 64 letters, digits, spaces or . _ -"
+        );
+        let m5 = json!({ "region": "us-east-1", "items": [
+            { "id": "f", "name": "f", "service": "elasticfilesystem", "type": "file-system", "fact": { "kind": "efs", "throughput": "elastic", "infrequentAccess": true } },
+            { "id": "s", "name": "s", "service": "kinesis", "type": "stream", "fact": { "kind": "stream", "mode": "provisioned", "shards": 2, "retentionHours": 200 } },
+            { "id": "k", "name": "k", "service": "kms", "type": "key", "fact": { "kind": "key", "rotation": false } },
+        ]});
+        let (_, items) = parse(&m5).expect("valid");
+        assert_eq!(
+            items[0].fact,
+            Some(CostFact::Efs {
+                throughput: "elastic".into(),
+                infrequent_access: true
+            })
+        );
+        assert_eq!(
+            items[1].fact,
+            Some(CostFact::Stream {
+                mode: "provisioned".into(),
+                shards: 2,
+                retention_hours: 200
+            })
+        );
+        assert_eq!(items[2].fact, Some(CostFact::Key { rotation: false }));
+        assert_eq!(
+            message(one(
+                json!({ "kind": "stream", "mode": "on-demand", "shards": 100001, "retentionHours": 24 })
+            )),
+            "Resource 1: fact.shards must be a whole number from 0 to 100000"
+        );
+        assert_eq!(
+            message(one(
+                json!({ "kind": "stream", "mode": "on-demand", "shards": 1, "retentionHours": 8761 })
+            )),
+            "Resource 1: fact.retentionHours must be a whole number from 0 to 8760"
+        );
+        assert_eq!(
+            message(one(json!({ "kind": "key", "rotation": "yes" }))),
+            "Resource 1: fact.rotation must be true or false"
+        );
+        assert_eq!(
+            message(one(json!({ "kind": "efs", "throughput": "elastic" }))),
+            "Resource 1: fact.infrequentAccess must be true or false"
         );
     }
 }

@@ -39,6 +39,8 @@ pub struct Clients {
     pub cloudfront: aws_sdk_cloudfront::Client,
     pub route53: aws_sdk_route53::Client,
     pub apigateway: aws_sdk_apigatewayv2::Client,
+    pub kinesis: aws_sdk_kinesis::Client,
+    pub kms: aws_sdk_kms::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -174,6 +176,8 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         cloudfront: aws_sdk_cloudfront::Client::from_conf(cloudfront),
         route53: aws_sdk_route53::Client::from_conf(route53),
         apigateway: aws_sdk_apigatewayv2::Client::new(&config),
+        kinesis: aws_sdk_kinesis::Client::new(&config),
+        kms: aws_sdk_kms::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

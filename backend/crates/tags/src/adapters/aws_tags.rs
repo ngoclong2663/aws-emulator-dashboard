@@ -253,6 +253,66 @@ impl TagStore for AwsTagStore {
         }
     }
 
+    async fn file_systems(&self) -> R<Vec<Found>> {
+        let c = self.clients().await?;
+        let all = all!(c.efs.describe_file_systems());
+        Ok(all
+            .iter()
+            .map(|f| Found {
+                arn: owned(f.file_system_arn()),
+                tags: to_tags(f.tags().iter().map(|t| (Some(t.key()), Some(t.value())))),
+                vpc_id: None,
+            })
+            .collect())
+    }
+
+    async fn streams(&self) -> R<Vec<Found>> {
+        let c = self.clients().await?;
+        let client = &c.kinesis;
+        let mut streams = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let out = client
+                .list_streams()
+                .set_next_token(token)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            streams.extend(out.stream_summaries().iter().cloned());
+            token = out
+                .next_token()
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned);
+            if token.is_none() {
+                break;
+            }
+        }
+        try_join_all(streams.iter().map(|s| async move {
+            // Tags come 50 at a time, after the last key of the page before.
+            let mut tags: Vec<aws_sdk_kinesis::types::Tag> = Vec::new();
+            loop {
+                let out = client
+                    .list_tags_for_stream()
+                    .stream_name(s.stream_name())
+                    .set_exclusive_start_tag_key(tags.last().map(|t| t.key().to_owned()))
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+                let page = out.tags();
+                tags.extend(page.iter().cloned());
+                if !out.has_more_tags() || page.is_empty() {
+                    break;
+                }
+            }
+            Ok::<_, TagsError>(Found {
+                arn: s.stream_arn().to_owned(),
+                tags: to_tags(tags.iter().map(|t| (Some(t.key()), t.value()))),
+                vpc_id: None,
+            })
+        }))
+        .await
+    }
+
     async fn gone_nat_gateways(&self) -> R<HashSet<String>> {
         let c = self.clients().await?;
         let all = all!(c.ec2.describe_nat_gateways());
@@ -260,6 +320,32 @@ impl TagStore for AwsTagStore {
             .iter()
             .filter(|g| matches!(g.state().map(|s| s.as_str()), Some("deleted" | "deleting")))
             .filter_map(|g| g.nat_gateway_id().map(str::to_owned))
+            .collect())
+    }
+
+    async fn gone_keys(&self, arns: &[String]) -> R<HashSet<String>> {
+        let c = self.clients().await?;
+        let states = try_join_all(arns.iter().map(|arn| {
+            let kms = &c.kms;
+            async move {
+                let out = kms
+                    .describe_key()
+                    .key_id(arn)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+                let state = out
+                    .key_metadata()
+                    .and_then(|m| m.key_state())
+                    .map(|s| s.as_str().to_owned());
+                Ok::<_, TagsError>((arn, state))
+            }
+        }))
+        .await?;
+        Ok(states
+            .into_iter()
+            .filter(|(_, state)| state.as_deref().is_some_and(rules::key_is_gone))
+            .map(|(arn, _)| arn.clone())
             .collect())
     }
 
@@ -311,6 +397,23 @@ impl TagStore for AwsTagStore {
             for l in all!(c.elb.describe_load_balancers()) {
                 let id = rules::parse_arn(l.load_balancer_arn().unwrap_or_default()).id;
                 put(Some(&id), l.vpc_id(), None);
+            }
+        }
+        // A file system is in the VPC of its mount targets.
+        if has("elasticfilesystem:file-system") {
+            let systems = all!(c.efs.describe_file_systems());
+            let ids: Vec<&str> = systems.iter().map(|f| f.file_system_id()).collect();
+            let vpcs = try_join_all(ids.iter().map(|id| {
+                let efs = &c.efs;
+                async move {
+                    let targets = all!(efs.describe_mount_targets().file_system_id(*id));
+                    let vpc = targets.first().and_then(|t| t.vpc_id()).map(str::to_owned);
+                    Ok::<_, TagsError>((*id, vpc))
+                }
+            }))
+            .await?;
+            for (id, vpc) in vpcs {
+                put(Some(id), vpc.as_deref(), None);
             }
         }
         if has("elasticloadbalancing:targetgroup") {

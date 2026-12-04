@@ -31,9 +31,15 @@ pub trait TagStore: Send + Sync + 'static {
     async fn distributions(&self) -> R<Vec<Found>>;
     async fn zones(&self) -> R<Vec<Found>>;
     async fn apis(&self) -> R<Vec<Found>>;
+    /// And EFS file systems and Kinesis streams (measured).
+    async fn file_systems(&self) -> R<Vec<Found>>;
+    async fn streams(&self) -> R<Vec<Found>>;
     /// The IDs of the NAT gateways deleted or being deleted: EC2 lists a deleted one, with its
     /// tags, for about an hour (measured).
     async fn gone_nat_gateways(&self) -> R<HashSet<String>>;
+    /// Of these KMS key ARNs, those waiting to be deleted: the tagging API lists a destroyed key,
+    /// with its tags, for the days it waits (measured).
+    async fn gone_keys(&self, arns: &[String]) -> R<HashSet<String>>;
     /// For these `service:type` kinds, by resource ID: the VPC, and a security group's name.
     async fn extras(&self, kinds: &BTreeSet<String>) -> R<HashMap<String, Extra>>;
     /// Where these resources sit and how they link, as the services say: only their kinds are read.

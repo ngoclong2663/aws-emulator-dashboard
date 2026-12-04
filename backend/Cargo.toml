@@ -65,6 +65,8 @@ aws-sdk-sns = "1"
 aws-sdk-cloudfront = "1"
 aws-sdk-route53 = "1"
 aws-sdk-apigatewayv2 = "1"
+aws-sdk-kinesis = "1"
+aws-sdk-kms = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Workspace crates
@@ -134,5 +136,17 @@ opt-level = 0
 debug = false
 
 [profile.dev.package.aws-sdk-apigatewayv2]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-efs]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-kinesis]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-kms]
 opt-level = 0
 debug = false

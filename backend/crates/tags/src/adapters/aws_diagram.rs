@@ -655,6 +655,206 @@ async fn http_apis(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
     Ok((vec![], links.concat()))
 }
 
+/// A file system sits in its mount targets' subnets, with their security groups.
+async fn file_systems(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
+    let places = try_join_all(
+        nodes
+            .of("elasticfilesystem", "file-system")
+            .into_iter()
+            .map(|fs| async move {
+                let targets = all!(c.efs.describe_mount_targets().file_system_id(&fs.id));
+                let groups = try_join_all(targets.iter().map(|t| async move {
+                    let out = c
+                        .efs
+                        .describe_mount_target_security_groups()
+                        .mount_target_id(t.mount_target_id())
+                        .send()
+                        .await
+                        .map_err(aws_failure)?;
+                    Ok::<_, TagsError>(out.security_groups().to_vec())
+                }))
+                .await?;
+                let subnets = targets.iter().map(|t| t.subnet_id().to_owned()).collect();
+                Ok::<_, TagsError>(place(&fs.arn, subnets, groups.concat()))
+            }),
+    )
+    .await?;
+    Ok((places, vec![]))
+}
+
+fn text(value: Option<&str>) -> String {
+    value.unwrap_or_default().to_owned()
+}
+
+/// A tagged key, as an `encryption` link names it.
+fn key_arn(id: &str) -> String {
+    format!("arn:aws:kms:::key/{id}")
+}
+
+/// What the tagged keys encrypt: each data store names its key by ARN, key ID or alias.
+async fn encryption(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
+    let aliases = all!(c.kms.list_aliases());
+    let key_of = |value: Option<&str>| -> Option<String> {
+        let value = value.filter(|v| !v.is_empty())?;
+        let alias = aliases
+            .iter()
+            .find(|a| a.alias_name() == Some(value) || a.alias_arn() == Some(value));
+        let id = match alias {
+            Some(a) => a.target_key_id()?.to_owned(),
+            None if value.starts_with("arn:") => rules::parse_arn(value).id,
+            None => value.to_owned(),
+        };
+        Some(key_arn(&id))
+    };
+    let encrypted = |from: Option<&str>, value: Option<&str>| -> Option<DiagramLink> {
+        let from = from.filter(|f| !f.is_empty())?;
+        Some(link(from, &key_of(value)?, "encryption", String::new()))
+    };
+    let buckets = try_join_all(nodes.of("s3", "bucket").into_iter().map(|b| async move {
+        // No encryption configuration: none to link.
+        let Ok(out) = c.s3.get_bucket_encryption().bucket(&b.id).send().await else {
+            return Ok::<_, TagsError>(None);
+        };
+        let key = out
+            .server_side_encryption_configuration()
+            .map(|config| config.rules())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|r| r.apply_server_side_encryption_by_default())
+            .find(|d| d.sse_algorithm().as_str().starts_with("aws:kms"))
+            .and_then(|d| d.kms_master_key_id())
+            .map(str::to_owned);
+        Ok(Some((b.arn.clone(), key)))
+    }));
+    let queues = try_join_all(nodes.of("sqs", "queue").into_iter().map(|q| async move {
+        let url = c
+            .sqs
+            .get_queue_url()
+            .queue_name(&q.id)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        let out = c
+            .sqs
+            .get_queue_attributes()
+            .set_queue_url(url.queue_url().map(str::to_owned))
+            .attribute_names(aws_sdk_sqs::types::QueueAttributeName::KmsMasterKeyId)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        let key = out
+            .attributes()
+            .and_then(|a| a.get(&aws_sdk_sqs::types::QueueAttributeName::KmsMasterKeyId))
+            .cloned();
+        Ok::<_, TagsError>(Some((q.arn.clone(), key)))
+    }));
+    let tables = try_join_all(
+        nodes
+            .of("dynamodb", "table")
+            .into_iter()
+            .map(|t| async move {
+                let out = c
+                    .dynamodb
+                    .describe_table()
+                    .table_name(&t.id)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+                let key = out
+                    .table()
+                    .and_then(|t| t.sse_description())
+                    .and_then(|d| d.kms_master_key_arn())
+                    .map(str::to_owned);
+                Ok::<_, TagsError>(Some((t.arn.clone(), key)))
+            }),
+    );
+    let streams = try_join_all(
+        nodes
+            .of("kinesis", "stream")
+            .into_iter()
+            .map(|k| async move {
+                let out = c
+                    .kinesis
+                    .describe_stream_summary()
+                    .stream_name(&k.id)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+                let key = out
+                    .stream_description_summary()
+                    .filter(|s| s.encryption_type().map(|e| e.as_str()) == Some("KMS"))
+                    .and_then(|s| s.key_id())
+                    .map(str::to_owned);
+                Ok::<_, TagsError>(Some((k.arn.clone(), key)))
+            }),
+    );
+    let secrets = async {
+        if !nodes.has("secretsmanager", &["secret"]) {
+            return Ok::<_, TagsError>(vec![]);
+        }
+        let pages = c
+            .secrets
+            .list_secrets()
+            .into_paginator()
+            .send()
+            .collect::<Result<Vec<_>, _>>()
+            .await
+            .map_err(aws_failure)?;
+        Ok(pages
+            .iter()
+            .flat_map(|p| p.secret_list())
+            .map(|x| (text(x.arn()), x.kms_key_id().map(str::to_owned)))
+            .map(Some)
+            .collect())
+    };
+    let databases = async {
+        if !nodes.has("rds", &["db", "cluster"]) {
+            return Ok::<_, TagsError>(vec![]);
+        }
+        let (instances, clusters) = tokio::try_join!(
+            async { Ok::<_, TagsError>(all!(c.rds.describe_db_instances())) },
+            async { Ok::<_, TagsError>(all!(c.rds.describe_db_clusters())) },
+        )?;
+        let instances = instances
+            .iter()
+            .filter(|i| i.storage_encrypted() == Some(true))
+            .map(|i| (text(i.db_instance_arn()), i.kms_key_id().map(str::to_owned)));
+        let clusters = clusters
+            .iter()
+            .filter(|cl| cl.storage_encrypted() == Some(true))
+            .map(|cl| {
+                (
+                    text(cl.db_cluster_arn()),
+                    cl.kms_key_id().map(str::to_owned),
+                )
+            });
+        Ok(instances.chain(clusters).map(Some).collect())
+    };
+    let systems = async {
+        if !nodes.has("elasticfilesystem", &["file-system"]) {
+            return Ok::<_, TagsError>(vec![]);
+        }
+        let all = all!(c.efs.describe_file_systems());
+        Ok(all
+            .iter()
+            .map(|f| (text(f.file_system_arn()), f.kms_key_id().map(str::to_owned)))
+            .map(Some)
+            .collect())
+    };
+    let (buckets, queues, tables, streams, secrets, databases, systems) = tokio::try_join!(
+        buckets, queues, tables, streams, secrets, databases, systems
+    )?;
+    let links = [
+        buckets, queues, tables, streams, secrets, databases, systems,
+    ]
+    .into_iter()
+    .flatten()
+    .flatten()
+    .filter_map(|(from, key)| encrypted(Some(&from), key.as_deref()))
+    .collect();
+    Ok((vec![], links))
+}
+
 /// The rules of these security groups that let another group in.
 async fn group_rules(c: &Clients, ids: BTreeSet<String>) -> R<Vec<GroupRule>> {
     if ids.is_empty() {
@@ -791,7 +991,23 @@ impl AwsTagStore {
                         }
                     },
                 )?;
-                Ok::<_, TagsError>(vec![a, b, d, e, f, g, h, i, j, k, l, m])
+                let (n, o) = tokio::try_join!(
+                    async {
+                        if has("elasticfilesystem", &["file-system"]) {
+                            file_systems(&c, &nodes).await
+                        } else {
+                            none().await
+                        }
+                    },
+                    async {
+                        if has("kms", &["key"]) {
+                            encryption(&c, &nodes).await
+                        } else {
+                            none().await
+                        }
+                    },
+                )?;
+                Ok::<_, TagsError>(vec![a, b, d, e, f, g, h, i, j, k, l, m, n, o])
             },
         )?;
         let (places, links): (Vec<_>, Vec<_>) = pieces.into_iter().unzip();
