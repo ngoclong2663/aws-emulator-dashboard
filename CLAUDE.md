@@ -12,7 +12,7 @@ Emulator Console: a local web console for [AWS Emulator](https://github.com/aws/
 | `infra/aws-emulator/` | Dockerfile and `run.sh` for the emulator (AWS publishes no image) |
 | `infra/local-deploy/`, `examples/local-deploy/` | The local deployment of a backend (settings from the emulator, data in real PostgreSQL and Redis) and its FastAPI, NestJS and Go samples: [docs/local-deployment.md](docs/local-deployment.md) |
 | `docs/aws-emulator/<service>.md` | How each AWS service behaves in the emulator, with measured limits |
-| `web/src/features/course/content/` | The SAA-C03 course (epic 18): `course.json`, `units/<NN>-<slug>/` with `unit.json`, lessons as Markdown, `quiz.json`; `labs/<id>.json` (graded in the designer and on the deployed stack); checked with zod at build time. **Original content only**: never copy from `data/` (bought material, git-ignored) |
+| `web/src/features/course/content/` | The SAA-C03 course (epic 18): `course.json`, `units/<NN>-<slug>/` with `unit.json`, lessons as Markdown, `quiz.json`; `labs/<id>.json` (graded in the designer and on the deployed stack); `exams/<id>.json` (practice exams, 65 questions); checked with zod at build time. **Original content only**: never copy from `data/` (bought material, git-ignored) |
 | `pdm/epic<N>_<name>/epic<N>_<name>.md` | Product epics: scope, user stories, API contract, milestones |
 | `.agents/skills/` | Project skills: `nextjs-skills` (frontend rules), `rust-skills` (future backend) |
 

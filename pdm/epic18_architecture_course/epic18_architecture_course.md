@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M0, M1 and M2 built (2026-12-04); M3 and M4 planned |
+| **Status** | M0 to M3 built (2026-12-04); M4 planned |
 | **Goal** | A learner prepares for the AWS Certified Solutions Architect – Associate exam (SAA-C03) in the console: short lessons, hands-on steps on the emulator, labs designed in the Architecture designer and graded on what they actually deploy, quizzes, practice exams in the real format, and a practical exam |
 | **Depends on** | Architecture designer (Epic 17: designs, checks, cost, Terraform, "Open as a design"), Resources by tag (Epic 16), every service page (Epics 1–14) for the hands-on steps |
 | **Background** | [tagging.md](../../docs/aws-emulator/tagging.md), [terraform.md](../../docs/aws-emulator/terraform.md), the per-service notes in [docs/aws-emulator/](../../docs/aws-emulator/) |
@@ -80,7 +80,7 @@ About 70 lessons, 200 quiz questions, 10 labs, 3 practice exams (195 more questi
 | The bought course's table of contents (private checklist) | Every topic is in a unit. What it adds beyond the exam guide (SES, Pinpoint, Instance Scheduler) is left out, because the exam guide doesn't list it |
 | Topics counted over the 780 bought questions | Every topic asked more than twice is in a unit. Most-asked after EC2 and S3: Lambda, Auto Scaling, ALB, CloudFront, SQS, Route 53, EFS, ECS, disaster recovery (RPO and RTO), Direct Connect, Storage Gateway, API Gateway |
 
-**To keep it checked (M3):** `course.json` will hold the in-scope list with its date, and the build will fail if a service on it isn't in any lesson's `services`. When AWS updates the list, the test shows what to write.
+**To keep it checked (M3):** `course.json` holds the in-scope list (`inScope`: each service's name as the page gives it, its category, and the shorter names lessons use, `aka`) with its source and date. Once all 17 units are written, the build fails if a service on it isn't in any lesson's `services`. When AWS updates the list, update `inScope` and the build shows what to write.
 
 ## Content format
 Content lives in the repo, is reviewed like code, and is checked with zod when the app is built (`features/course/model/schema.ts`): a mistake in a lesson or a question fails `make build`, with the file it's in.
@@ -94,7 +94,7 @@ web/src/features/course/content/saa-c03/
     sqs.md, sns.md, …          the lessons: plain Markdown (GitHub flavour), one file per lesson ID
     quiz.json                  the unit's questions
   labs/queue-worker.json …     the labs, one file per lab ID (M2); a lab names its unit, which needn't be written yet
-  exams/practice-1.json …      practice exam questions, not shared with the quizzes (M3)
+  exams/practice-1.json …      a practice exam: its own questions, not shared with the quizzes (M3)
 ```
 
 The app bundles these files when it's built (`import.meta.glob`, with a Turbopack rule that loads `*.md?raw` as text), so nothing is read from disk while it runs and the container image needs no extra files. Lesson metadata is in `unit.json` rather than in frontmatter, so no YAML parser is needed. Unit and lesson names that are pages of their own (`results`, `exam`, `practical`, `labs`; `quiz`, `lab`) are refused.
@@ -126,6 +126,8 @@ It renders as a box with the steps, a copy button on each command, and **Open th
 }
 ```
 `type: "multi"` adds `"pick": 2` (or 3), as the exam says "Select TWO". Every option has a `why`, the wrong ones most of all. The page shows them in the test format: the `explanation`, then **CORRECT:** "*option*" is the correct answer, *why*, then **INCORRECT:** "*option*" is incorrect, *why*, for each wrong option, then **References**.
+
+**Practice exam** (`exams/<id>.json`, `examSchema`; M3): `{ "id": "practice-1", "title": "Practice exam 1", "questions": [ … ], "checkedOn": "…" }`. Questions are written like quiz questions, with IDs `q-p1-001` … and `lesson` as `"<unit slug>/<lesson ID>"`, since an exam question can point to any unit. The build checks that it has exactly the exam's 65 questions, split by the domains' weights (largest remainder: 19, 17, 16, 13), that no ID is used twice anywhere, and that each `lesson` is written.
 
 **Lab** (`model/lab.ts`; M2):
 ```json
@@ -171,8 +173,10 @@ The build checks every lab: its schema, that the options a selector names exist 
 | `/course/<unit>/quiz` | A **test page** (below) with the unit's questions |
 | `/course/labs/<id>` | A lab: the scenario, the requirements, how it's checked, the status (design passed, deployed stack passed), **Start the lab** / **Continue** / **Start over**, and the solution once the design passed |
 | `/designer/view?name=lab-<id>&lab=<id>` | The designer with the lab's requirements above the tabs, ticked as the design changes; **Check my deployed stack** after `make tf-apply TF_DIR=design-lab-<id>` |
-| `/course/exam` | Practice exams and past attempts |
-| `/course/exam/<attempt>` | A practice exam on the **test page**: 65 questions. Optional **exam mode**: 130 minutes, no Submit or explanation until the end |
+| `/course/exam` | Practice exams (best score, attempts) and every attempt with its mode |
+| `/course/exam/<id>` | A practice exam on the **test page**: **Start in exam mode** (130 minutes, picks saved as they're made, no Submit, no marks, no explanations and no domain or service tags until the end; the time running out finishes it, even away from the page) or **Start in practice mode** (as a quiz). A reload continues the attempt |
+| `/course/missed` | The missed-question deck by quiz and practice exam: how many, how many are one right answer from leaving; **Practise these** |
+| `/course/missed/<set>` | The test page with that set's missed questions, in practice mode |
 | `/course/results/<attempt>` | **Review the result**: correct ÷ total, by domain, then every question with the learner's answer, the right one and the explanation. Filters: all, wrong only, unanswered. Links to the lesson for each wrong question |
 | `/course/practical` | The practical exam: a timed scenario in the designer (`&practical=<attempt>`), graded at the end on the design, then on the deployed stack |
 
@@ -185,7 +189,7 @@ The build checks every lab: its schema, that the options a selector names exist 
 
 - **Practice exams follow the exam's weights**: 65 questions = 19 secure, 17 resilient, 16 high-performing, 13 cost-optimized. All 65 count (the real exam has 15 unscored ones it doesn't name).
 - **The score** is correct ÷ total. Each attempt is kept, with its answers, so it can be reviewed later.
-- **Missed questions** come back in a review deck until answered right twice.
+- **Missed questions** come back in a review deck until answered right in two later attempts. In practice mode the first answer submitted counts (submitting again after seeing the mark doesn't clear a miss); in exam mode, the final answer of a finished attempt.
 - **Progress** (lessons done, quiz and exam attempts, labs passed) stays in the browser (Zustand `persist`, as designs do). No accounts in this epic.
 - **Navigation**: "Course" next to "Architecture designer" in `services.ts`.
 
@@ -206,7 +210,7 @@ The build checks every lab: its schema, that the options a selector names exist 
 | **M0: Prices without AWS credentials** | **Yes, first** (decided 2026-12-04) | See below. Learners have no AWS credentials; without prices, the cost-optimized domain (20%) and every `costAtMost` check fall away |
 | **M1: Course shell, one full unit, the quiz** | **Yes** | Content format and zod checks, `/course` pages, lessons with Try it, practice-mode quizzes, progress. Content: unit 0 and **unit 9 (Decoupling)**, where the emulator really delivers messages and runs functions. **Built** (below) |
 | **M2: Labs graded on the deployed stack** | **Yes** | The check vocabulary, `/designer?lab=`, **Check my deployed stack**, the practical exam engine. Labs for units 2, 5, 6, 9, 12. **Built** (below) |
-| **M3: All Tier A and C content, exam mode** | **Yes** | Units 1 to 16 (lessons and quizzes), exam mode, practice exam 1, missed-question deck |
+| **M3: All Tier A and C content, exam mode** | **Yes** | Units 1 to 16 (lessons and quizzes), exam mode, practice exam 1, missed-question deck. **Built** (below) |
 | **M4: Tier B in the designer** | Maybe | Measure Auto Scaling, SNS, NAT gateway, CloudFront, Route 53, API Gateway on the emulator; add what works to the designer with labs; practice exams 2 and 3 |
 
 The code is the smaller part. Writing about 70 lessons and 395 questions is the larger part, and each unit needs a review by someone who knows AWS before it ships.
@@ -270,6 +274,36 @@ Today both APIs price with `GetProducts`, which needs signed requests, so a lear
   - In the browser (64 + 20 checks): the Labs table, a unit's lab row, the lab page, Start, live ticks, the pass recorded, nothing deployed, the solution shown and opened, Start over, the practical (hidden ticks, the clock, Finish and grade 14/14, the time running out away from the page, a new attempt), the course page's statuses, no sideways scroll at 390 px; and **Check my deployed stack** on an applied lab (every row Met in the Deployed column, the pass recorded) and on an applied practical (a half design graded 8/14, then the deployed stack 14/14).
   - After a destroy, the tag API failed (`IAM_NOT_FOUND`) on the terminated instance's deleted profile; both APIs now read it with no role, with identical answers, and `make parity` stays at 0 mismatches.
 
+## Built (M3)
+- **Content**: every unit is written. 17 units, 94 lessons (about 71,000 words), 238 quiz questions (14 or 15 per unit, two or three "Select TWO" each, the correct option spread over A to D), 17 Try it boxes, and **Practice exam 1**: 65 questions of its own, 19/17/16/13 by domain, covering all 14 task statements, 7 of them "Select TWO".
+- **How it was written and checked**:
+  - Each unit was written from AWS docs, FAQs and What's New posts fetched on 2026-12-04, never from `data/`.
+  - A second reader then fact-checked every unit: each dated or "newer" claim, each number, and each question's answer and every `why`.
+  - The second read changed about 30 things. Examples:
+    - NLB mutual TLS is from November 2026, not earlier.
+    - CloudTrail Lake has been closed to new customers since May 2026, so Athena over the trail's bucket is today's answer.
+    - A gp3 question was reworded so its answer holds under both the old (16,000 IOPS) and new (80,000) limits.
+    - A review question no longer needs CloudFront VPC origins, which came after the exam guide.
+  - All 660 source links answer 200.
+  - Practice exam 1 had its own second read. It confirmed every price on AWS's price list (us-east-1, November 2026) and fixed one explanation's price tiers. It also replaced a question that nearly repeated another one (SQS into Lambda with a capped partner API) with a new one on Lambda memory and CPU.
+- **Teaching what changed**: where AWS changed after the exam guide, a lesson teaches both answers: what the exam most likely expects, and what's true now. Examples:
+  - Lambda's maximum timeout is 30 minutes (older material: 15).
+  - S3 objects can be 50 TB.
+  - gp3 volumes go to 64 TiB and 80,000 IOPS.
+  - Snow devices are no longer offered to new customers.
+  - Application Discovery Service, Migration Hub, App Runner, Proton and Data Pipeline are closed to new customers or out of support.
+  - QuickSight is now AWS Quick.
+
+  A question that depends on a post-guide change says so in its stem.
+- **Coverage**: `course.json` holds the exam guide's 118 in-scope services; every one is in some lesson's `services`, and the build fails if one goes missing.
+- **Exam mode, practice exams and the deck**: the pages and rules above (`/course/exam`, `/course/exam/<id>`, `/course/missed`, `/course/missed/<set>`). Attempts gained a mode, an end time and the first answers (`first`); up to 200 attempts are kept. In exam mode the question cards hide the domain, task and services, which would hint at the answer. The course page shows the missed count and links to the exams; the course's navigation has Units, Practice exams, Missed questions and Practical exam, and the sidebar now highlights only the closest link.
+- **Lessons** keep prose to 65ch (tables use the full width), which also fixed a line-length warning on M1's lessons.
+- **Checked:**
+  - Try it CLI steps were run on a fresh emulator: ElastiCache Multi-AZ and `test-failover` (roles swap), the RDS read replica, the EBS volume (it needs `aws ec2 wait volume-available` before attaching: added), the S3 gateway endpoint (the emulator adds the prefix-list route: the lesson says so now), S3 delete markers (measured: the note says so), the Lambda throttle at reserved concurrency 0, the Parameter Store public parameter, and tagged resources.
+  - Every bold label in a Try it step exists in the console's code.
+  - All 151 course pages render.
+  - Browser tests: the practice exam in both modes, saving as you pick, a reload, Finish with unanswered questions, time running out away from the page, the deck (a miss, right once, right twice, cleared), the first answer counting in practice mode, the course page, no sideways scroll at 390 px (85 checks); M1's course and quiz test (63) and M2's labs test (64) still pass.
+
 ## Scope
 **In:** SAA-C03 only; English; original content; self-study in the browser.
 **Out (for now):** accounts, teachers and classes, certificates of completion, other exams (Developer, SysOps), videos, translations.
@@ -289,7 +323,7 @@ Today both APIs price with `GetProducts`, which needs signed requests, so a lear
 1. Unit 0 and unit 9 content, reviewed (M1's content).
 2. Content loader and zod schemas, `/course` pages, quiz in practice mode, progress store.
 3. Lab checks, `/designer?lab=`, Check my deployed stack; labs for units 2, 5, 6, 9, 12; the practical exam (M2, built).
-4. The other units, one at a time, each reviewed; exam mode and practice exam 1.
+4. The other units, exam mode, practice exam 1 and the missed-question deck (M3, built; each unit still awaits a review by someone who knows AWS).
 5. Measure Tier B on the emulator; designer components and labs for what works; practice exams 2 and 3.
 
 ## Open questions
