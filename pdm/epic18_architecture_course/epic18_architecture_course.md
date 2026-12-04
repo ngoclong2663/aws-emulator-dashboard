@@ -314,7 +314,7 @@ Today both APIs price with `GetProducts`, which needs signed requests, so a lear
   - Two designs with every new kind (*edge*, 15 components, and *dual*, 8) applied on 9397: 64 and 39 resources, no changes on a second plan, and opened as a design every Terraform block equal (74/74, 47/47). *dual*'s stack costs what its design does ($105.09).
   - Browser test of the new kinds (84 checks): the menu, fields, connections, the checks' errors, the diagram's lines, the Terraform blocks, the Cost tab, no sideways scroll at 390 px. It found the **Add component** menu running off the top of the window at 900 px (its height cap had replaced the menu's own): fixed. The older designer, course, lab and exam browser tests still pass, apart from three checks that expected old numbers (6 labs; the price stand-in's unpriced t3.large).
   - `make check`; design checks show only the warnings every page has.
-- **The Rust API**: the same readback, cost and parity steps are being ported (a separate commit).
+- **The Rust API** reads the same: resources, diagram, design facts and cost for the new kinds, with new parity steps for both stacks, the estimate of each new kind and three refusals. `make parity` 1,823 steps, 0 mismatches (both stacks' four responses byte-identical); `make backend-check` and `make backend-test` pass.
 
 ## Scope
 **In:** SAA-C03 only; English; original content; self-study in the browser.
