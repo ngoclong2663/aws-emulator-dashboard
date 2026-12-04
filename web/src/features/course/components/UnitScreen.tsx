@@ -7,6 +7,7 @@ import { ConsoleBreadcrumbs } from "@/components/console/ConsoleBreadcrumbs";
 import { ConsoleContainer } from "@/components/console/ConsoleContainer";
 import { SimpleTable } from "@/components/console/SimpleTable";
 import { StatusIndicator } from "@/components/console/StatusIndicator";
+import { useCourseStore } from "@/store/course-store";
 
 import { useUnitProgress } from "../hooks/use-unit-progress";
 import { COURSE_HREF } from "../lib/links";
@@ -24,9 +25,10 @@ export type TUnitPageData = {
   tasks: { id: string; name: string }[];
   lessons: (TLessonLink & { minutes: number })[];
   quiz: { href: string; setId: string; questions: number; answerKey: TAnswerKey } | null;
+  labs: { id: string; title: string; href: string; minutes: number }[];
 };
 
-type TRow = { id: string; title: string; href: string; minutes: number | null; kind: "lesson" | "quiz" };
+type TRow = { id: string; title: string; href: string; minutes: number | null; kind: "lesson" | "quiz" | "lab" };
 
 /** A unit: its lessons, its quiz, and how far the learner got. */
 export function UnitScreen({ unit }: { unit: TUnitPageData }) {
@@ -34,7 +36,9 @@ export function UnitScreen({ unit }: { unit: TUnitPageData }) {
   const rows: TRow[] = [
     ...unit.lessons.map((l) => ({ id: l.id, title: l.title, href: l.href, minutes: l.minutes, kind: "lesson" as const })),
     ...(unit.quiz ? [{ id: "quiz", title: `Quiz: ${unit.quiz.questions} questions`, href: unit.quiz.href, minutes: null, kind: "quiz" as const }] : []),
+    ...unit.labs.map((l) => ({ id: `lab-${l.id}`, title: `Lab: ${l.title}`, href: l.href, minutes: l.minutes, kind: "lab" as const })),
   ];
+  const labProgress = useCourseStore((s) => s.labs);
   const next = p.nextLesson?.href ?? unit.quiz?.href ?? unit.lessons[0]?.href ?? COURSE_HREF;
   return (
     <PageContent>
@@ -81,11 +85,19 @@ export function UnitScreen({ unit }: { unit: TUnitPageData }) {
                 </Link>
               ),
             },
-            { header: "Reading time", numeric: true, cell: (r) => (r.minutes ? `${r.minutes} min` : "-") },
+            { header: "Time", numeric: true, cell: (r) => (r.minutes ? `${r.minutes} min` : "-") },
             {
               header: "Status",
               cell: (r) =>
-                !p.loaded ? null : r.kind === "quiz" ? (
+                !p.loaded ? null : r.kind === "lab" ? (
+                  labProgress[r.id.slice(4)]?.deployedAt ? (
+                    <StatusIndicator type="success">Deployed and passed</StatusIndicator>
+                  ) : labProgress[r.id.slice(4)]?.designAt ? (
+                    <StatusIndicator type="info">Design passed</StatusIndicator>
+                  ) : (
+                    <StatusIndicator type="stopped">Not done</StatusIndicator>
+                  )
+                ) : r.kind === "quiz" ? (
                   p.best ? (
                     <StatusIndicator type="success">{`Best ${p.best.correct} / ${p.best.total}`}</StatusIndicator>
                   ) : (

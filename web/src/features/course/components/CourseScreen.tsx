@@ -10,11 +10,13 @@ import { SimpleTable } from "@/components/console/SimpleTable";
 import { StatusIndicator } from "@/components/console/StatusIndicator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/format";
+import { type TLabProgress, type TPractical, useCourseStore } from "@/store/course-store";
 
 import { type TAttemptRow, type TDomainReadiness, type TUnitProgress, useCourseProgress } from "../hooks/use-course-progress";
-import { COURSE_HREF, resultsHref, unitHref } from "../lib/links";
+import { COURSE_HREF, labHref, PRACTICAL_HREF, resultsHref, unitHref } from "../lib/links";
 import type { TAnswerKey } from "../model/score";
 import type { TUnitSummary } from "../model/types";
+import type { TLabSummary } from "../content";
 
 const linkClass = "font-bold text-link hover:text-link-hover hover:underline";
 const primaryLinkClass =
@@ -27,7 +29,21 @@ type TCourseScreenProps = {
   domains: { number: number; name: string; weight: number }[];
   answerKey: TAnswerKey;
   setTitles: Record<string, string>;
+  labs: TLabSummary[];
 };
+
+/** A lab's status: passed in the design, then deployed; a practical exam's best graded attempt. */
+function LabStatus({ lab, progress, practicals }: { lab: TLabSummary; progress: TLabProgress | undefined; practicals: TPractical[] }) {
+  if (lab.practical) {
+    const graded = practicals.filter((a) => a.lab === lab.id && a.design);
+    const best = graded.reduce<TPractical | null>((b, a) => (!b || (a.design?.passed ?? 0) > (b.design?.passed ?? 0) ? a : b), null);
+    if (!best?.design) return <StatusIndicator type="stopped">Not taken</StatusIndicator>;
+    return <StatusIndicator type={best.design.passed === best.design.total ? "success" : "info"}>{`Best ${best.design.passed} / ${best.design.total}`}</StatusIndicator>;
+  }
+  if (progress?.deployedAt) return <StatusIndicator type="success">Deployed and passed</StatusIndicator>;
+  if (progress?.designAt) return <StatusIndicator type="info">Design passed</StatusIndicator>;
+  return <StatusIndicator type="stopped">Not done</StatusIndicator>;
+}
 
 function UnitStatus({ unit }: { unit: TUnitProgress }) {
   if (unit.lessons.length === 0) return <StatusIndicator type="stopped">Coming later</StatusIndicator>;
@@ -37,8 +53,10 @@ function UnitStatus({ unit }: { unit: TUnitProgress }) {
 }
 
 /** The course's home: the next step, readiness by domain, every unit, past attempts. */
-export function CourseScreen({ title, examName, units, domains, answerKey, setTitles }: TCourseScreenProps) {
+export function CourseScreen({ title, examName, units, domains, answerKey, setTitles, labs }: TCourseScreenProps) {
   const p = useCourseProgress({ units, domains, answerKey, setTitles });
+  const labProgress = useCourseStore((s) => s.labs);
+  const practicals = useCourseStore((s) => s.practicals);
   return (
     <PageContent>
       <ConsoleBreadcrumbs items={[{ label: "Architecture course", href: COURSE_HREF }, { label: "Units" }]} />
@@ -104,6 +122,32 @@ export function CourseScreen({ title, examName, units, domains, answerKey, setTi
             { header: "Lessons", numeric: true, cell: (u) => (u.lessons.length ? (p.loaded ? `${u.done} / ${u.lessons.length}` : u.lessons.length) : "-") },
             { header: "Best quiz", numeric: true, cell: (u) => (u.best ? `${u.best.correct} / ${u.best.total}` : "-") },
             { header: "Status", cell: (u) => (p.loaded ? <UnitStatus unit={u} /> : null) },
+          ]}
+        />
+      </ConsoleContainer>
+
+      <ConsoleContainer
+        title="Labs"
+        counter={`(${labs.length})`}
+        description="Design it in the Architecture designer, where each requirement is ticked as you go; then deploy it to the emulator and check what you built."
+      >
+        <SimpleTable<TLabSummary>
+          rows={labs}
+          keyOf={(l) => l.id}
+          empty="No labs yet."
+          columns={[
+            { header: "Unit", numeric: true, cell: (l) => l.unit },
+            {
+              header: "Lab",
+              cell: (l) => (
+                <Link href={l.practical ? PRACTICAL_HREF : labHref(l.id)} className={linkClass}>
+                  {l.practical ? `Practical exam: ${l.title}` : l.title}
+                </Link>
+              ),
+            },
+            { header: "Tasks", cell: (l) => l.tasks.join(", ") },
+            { header: "Time", numeric: true, cell: (l) => `${l.minutes} min` },
+            { header: "Status", cell: (l) => (p.loaded ? <LabStatus lab={l} progress={labProgress[l.id]} practicals={practicals} /> : null) },
           ]}
         />
       </ConsoleContainer>

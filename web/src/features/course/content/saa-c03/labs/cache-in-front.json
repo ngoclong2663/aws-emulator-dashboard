@@ -1,0 +1,178 @@
+{
+  "id": "cache-in-front",
+  "unit": 6,
+  "title": "A cache in front of a busy database",
+  "tasks": [
+    "3.3",
+    "2.2"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A news site stores its articles in PostgreSQL. Most visitors read the same few articles, and when a story goes viral the database's CPU reaches 100% on reads alone. Writes are rare.\n\nThe team wants to take most of the reads off the database without buying a much larger database. If one cache node fails, the site shouldn't suddenly send every read back to the database.",
+  "requirements": [
+    {
+      "text": "Readers reach the site through an internet-facing load balancer that forwards to the web servers.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer",
+            "where": {
+              "scheme": "internet-facing"
+            }
+          },
+          "to": {
+            "kind": "instance"
+          }
+        }
+      }
+    },
+    {
+      "text": "There is an in-memory cache (ElastiCache).",
+      "check": {
+        "has": {
+          "kind": "cache"
+        }
+      }
+    },
+    {
+      "text": "Every web server can reach the cache.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "cache"
+          },
+          "each": true
+        }
+      },
+      "hint": "Connect each instance to the cache: the web servers read from it first and fill it on a miss."
+    },
+    {
+      "text": "Every web server can still reach the database, for misses and writes.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "database"
+          },
+          "each": true
+        }
+      }
+    },
+    {
+      "text": "No cache runs on a single node: a replica keeps the cached data when a node fails.",
+      "check": {
+        "count": {
+          "kind": "cache",
+          "where": {
+            "nodes": 1
+          },
+          "max": 0
+        }
+      },
+      "hint": "Set the cache's **Nodes** to 2 (a primary and a replica)."
+    },
+    {
+      "text": "The web servers have no public IP address.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "public": false
+          }
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $75 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 75
+      },
+      "hint": "The Cost tab shows what each component costs. Smaller sizes, or fewer always-on components, cost less."
+    }
+  ],
+  "solution": {
+    "notes": "The web server reads an article from a two-node Valkey cache first, and only on a miss from PostgreSQL, then stores it in the cache with an expiry (*lazy loading*, or cache-aside). Because most readers ask for the same articles, nearly every read is a cache hit, and the database's CPU drops.\n\nTwo nodes are a primary and a replica in another zone: when the primary fails, ElastiCache promotes the replica, and the cache stays warm instead of sending every read to the database at once.\n\n**Why not a read replica of the database?** It would also take reads, but each replica costs as much as the database and still runs SQL on every read. A small cache answers repeated reads in under a millisecond for less. A read replica is the better answer when the reads are varied, such as reports, rather than the same few items.\n\nPriced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $67 a month in us-east-1, before any usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-cache-in-front",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "news-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web",
+          "kind": "instance",
+          "name": "news-web",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "a"
+          }
+        },
+        {
+          "id": "cache",
+          "kind": "cache",
+          "name": "news-cache",
+          "options": {
+            "engine": "valkey",
+            "nodeType": "cache.t3.micro",
+            "nodes": 2
+          }
+        },
+        {
+          "id": "db",
+          "kind": "database",
+          "name": "news-db",
+          "options": {
+            "engine": "postgres",
+            "instanceClass": "db.t3.micro",
+            "storageGb": 20,
+            "multiAz": false
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web"
+        },
+        {
+          "from": "web",
+          "to": "cache"
+        },
+        {
+          "from": "web",
+          "to": "db"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html",
+    "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Replication.html",
+    "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html"
+  ],
+  "checkedOn": "2026-12-04"
+}

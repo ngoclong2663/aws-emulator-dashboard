@@ -1,6 +1,9 @@
 import "server-only";
 
 import { lessonHref, quizHref, unitHref, unitQuizSet } from "../lib/links";
+import { designSchema, type TDesign } from "@/features/designer/model/design";
+
+import { gradeDesign, labSchema, selectorsOf, type TLab, unknownOptions } from "../model/lab";
 import { courseSchema, quizSchema, type TCourse, type TLessonMeta, type TQuestion, type TUnit, unitSchema } from "../model/schema";
 import { answerKeyOf, type TAnswerKey } from "../model/score";
 import type { TLessonLink, TQuestionSet, TUnitSummary } from "../model/types";
@@ -11,6 +14,7 @@ import courseJson from "./saa-c03/course.json";
  * runs) and checked against the schemas. A mistake throws, with the file it's in, so the build fails.
  */
 
+const labFiles = import.meta.glob<unknown>("./saa-c03/labs/*.json", { eager: true, import: "default" });
 const unitFiles = import.meta.glob<unknown>("./saa-c03/units/*/unit.json", { eager: true, import: "default" });
 const quizFiles = import.meta.glob<unknown>("./saa-c03/units/*/quiz.json", { eager: true, import: "default" });
 /** A text module's contents: the module may be the string itself or have it as its default export (dev and build differ). */
@@ -36,7 +40,34 @@ function parsed<T>(file: string, result: { success: true; data: T } | { success:
   fail(file, result.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; "));
 }
 
-function load(): { course: TCourse; units: TLoadedUnit[] } {
+function loadLabs(course: TCourse): TLab[] {
+  const labs: TLab[] = [];
+  for (const [file, json] of Object.entries(labFiles)) {
+    const lab = parsed(file, labSchema.safeParse(json));
+    if (file !== `./saa-c03/labs/${lab.id}.json`) fail(file, `the file should be named ${lab.id}.json`);
+    if (!course.outline.some((o) => o.number === lab.unit)) fail(file, `unit ${lab.unit} isn't in course.json's outline`);
+    lab.requirements.forEach((r, i) => {
+      for (const s of selectorsOf(r.check)) {
+        const unknown = unknownOptions(s);
+        if (unknown.length) fail(file, `requirement ${i + 1}: a ${s.kind} has no option ${unknown.join(", ")}`);
+      }
+    });
+    const design = parsed(`${file} (solution.design)`, designSchema.safeParse(lab.solution.design)) as TDesign;
+    if (design.region !== lab.region) fail(file, "the solution's region isn't the lab's");
+    // Check my deployed stack reads the emulator's region only (us-east-1 unless it was started with another).
+    if (lab.region !== "us-east-1") fail(file, "labs use us-east-1, the region the console reads deployed stacks from");
+    const withSolution = { ...lab, solution: { notes: lab.solution.notes, design } };
+    // The solution must pass every requirement; the cost can only be checked with prices (the UI test does).
+    const grade = gradeDesign(withSolution, design, { unavailable: "not priced at build time" });
+    grade.results.forEach((r, i) => {
+      if (r.status === "fail") fail(file, `the solution fails requirement ${i + 1} (${lab.requirements[i]?.text}): ${r.detail}`);
+    });
+    labs.push(withSolution);
+  }
+  return labs.sort((a, b) => a.unit - b.unit || a.id.localeCompare(b.id));
+}
+
+function load(): { course: TCourse; units: TLoadedUnit[]; labs: TLab[] } {
   const course = parsed("course.json", courseSchema.safeParse(courseJson));
   const units: TLoadedUnit[] = [];
   const questionIds = new Set<string>();
@@ -67,7 +98,7 @@ function load(): { course: TCourse; units: TLoadedUnit[] } {
     units.push({ ...unit, folder, bodies, questions });
   }
   units.sort((a, b) => a.number - b.number);
-  return { course, units };
+  return { course, units, labs: loadLabs(course) };
 }
 
 const CONTENT = load();
@@ -138,4 +169,41 @@ export function answerKey(): TAnswerKey {
 /** Every question set's ID and title, for the course page's list of attempts. */
 export function questionSetTitles(): Record<string, string> {
   return Object.fromEntries(CONTENT.units.filter((u) => u.questions.length).map((u) => [unitQuizSet(u.slug), `${unitLabel(u)}: quiz`]));
+}
+
+/** Every lab, by unit. */
+export function allLabs(): TLab[] {
+  return CONTENT.labs;
+}
+
+export function labById(id: string): TLab | null {
+  return CONTENT.labs.find((l) => l.id === id) ?? null;
+}
+
+/** A lab without its solution: what the designer is sent. */
+export function labBrief(id: string): Omit<TLab, "solution"> | null {
+  const lab = labById(id);
+  return lab ? (Object.fromEntries(Object.entries(lab).filter(([key]) => key !== "solution")) as Omit<TLab, "solution">) : null;
+}
+
+/** A lab's unit: its label, and its page once the unit is written. */
+export function labUnit(lab: Pick<TLab, "unit">): { label: string; href: string | null } {
+  const o = COURSE.outline.find((x) => x.number === lab.unit);
+  const written = CONTENT.units.find((u) => u.number === lab.unit);
+  return { label: o ? unitLabel(o) : `Unit ${lab.unit}`, href: written ? unitHref(written.slug) : null };
+}
+
+/** What the course and unit pages list of a lab. */
+export type TLabSummary = Pick<TLab, "id" | "title" | "unit" | "minutes" | "tasks"> & { practical: boolean; unitLabel: string };
+
+export function labSummaries(): TLabSummary[] {
+  return CONTENT.labs.map((l) => ({
+    id: l.id,
+    title: l.title,
+    unit: l.unit,
+    minutes: l.practical?.minutes ?? l.minutes,
+    tasks: l.tasks,
+    practical: Boolean(l.practical),
+    unitLabel: labUnit(l).label,
+  }));
 }

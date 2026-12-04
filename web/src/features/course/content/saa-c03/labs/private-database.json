@@ -1,0 +1,154 @@
+{
+  "id": "private-database",
+  "unit": 2,
+  "title": "A private database behind a public tier",
+  "tasks": [
+    "1.2",
+    "3.4"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A small company runs its customer portal on a single server with a public IP address, and the PostgreSQL database runs on the same server. A security review found that the database port can be reached from the internet.\n\nThe company wants customers to keep reaching the portal over HTTP, but nothing except the portal's own servers should be able to reach the database, and the servers themselves shouldn't be reachable from the internet either.",
+  "requirements": [
+    {
+      "text": "Customers reach the portal through a load balancer that faces the internet.",
+      "check": {
+        "has": {
+          "kind": "balancer",
+          "where": {
+            "scheme": "internet-facing"
+          }
+        }
+      },
+      "hint": "Add an Application Load Balancer and set its scheme to internet-facing."
+    },
+    {
+      "text": "The load balancer forwards requests to the portal's servers.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer",
+            "where": {
+              "scheme": "internet-facing"
+            }
+          },
+          "to": {
+            "kind": "instance"
+          }
+        }
+      },
+      "hint": "Connect the load balancer to an EC2 instance."
+    },
+    {
+      "text": "No portal server has a public IP address: it sits in a private subnet.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "public": false
+          }
+        }
+      },
+      "hint": "Turn off **Public** on each instance. The load balancer still reaches it inside the VPC."
+    },
+    {
+      "text": "The data is in a managed PostgreSQL database.",
+      "check": {
+        "has": {
+          "kind": "database",
+          "where": {
+            "engine": "postgres"
+          }
+        }
+      }
+    },
+    {
+      "text": "Every portal server can reach the database.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "database"
+          },
+          "each": true
+        }
+      },
+      "hint": "Connect each instance to the database: that adds a security group rule on port 5432 from the instance's group only."
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $55 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 55
+      },
+      "hint": "The Cost tab shows what each component costs. Smaller sizes, or fewer always-on components, cost less."
+    }
+  ],
+  "solution": {
+    "notes": "An internet-facing load balancer in the public subnets forwards to one `t3.micro` in a private subnet. The database is in the private subnets too, and its security group lets in port 5432 only from the instance's security group: not from an IP range, and never from the internet.\n\nThe instance has no public IP address, so nothing on the internet can open a connection to it. The load balancer is the only way in. On AWS, a server in a private subnet still needs a NAT gateway (or VPC endpoints) to download updates; designs don't make one yet, which keeps the cost down.\n\n**Why not a public database with a strict security group?** It works, but one mistaken rule exposes it. A database in a private subnet has no route from the internet at all, so a wrong rule can't open it to the world.\n\nPriced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $47 a month in us-east-1, before any usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-private-database",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "portal-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web",
+          "kind": "instance",
+          "name": "portal-web",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "a"
+          }
+        },
+        {
+          "id": "db",
+          "kind": "database",
+          "name": "portal-db",
+          "options": {
+            "engine": "postgres",
+            "instanceClass": "db.t3.micro",
+            "storageGb": 20,
+            "multiAz": false
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web"
+        },
+        {
+          "from": "web",
+          "to": "db"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+    "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html",
+    "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.Scenarios.html"
+  ],
+  "checkedOn": "2026-12-04"
+}

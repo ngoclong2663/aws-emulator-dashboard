@@ -1,0 +1,208 @@
+{
+  "id": "queue-worker",
+  "unit": 9,
+  "title": "A queue worker that never loses an order",
+  "tasks": [
+    "2.1",
+    "3.5"
+  ],
+  "minutes": 30,
+  "region": "us-east-1",
+  "scenario": "A shop takes orders on a web tier behind a load balancer. During sales, orders arrive faster than they can be processed, and the team has lost orders when processing failed.\n\nDesign it so that the web tier only accepts each order and hands it on, a worker processes orders at its own pace, and an order that keeps failing is kept for someone to look at instead of being lost.",
+  "requirements": [
+    {
+      "text": "Customers reach the shop through a public load balancer that forwards to the web tier.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer",
+            "where": {
+              "scheme": "internet-facing"
+            }
+          },
+          "to": {
+            "kind": "instance"
+          }
+        }
+      }
+    },
+    {
+      "text": "The web servers aren't reachable from the internet directly.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "public": false
+          }
+        }
+      }
+    },
+    {
+      "text": "The web tier hands each order to a queue instead of processing it.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "queue"
+          },
+          "each": true
+        }
+      }
+    },
+    {
+      "text": "An order that keeps failing is kept for inspection, not lost.",
+      "check": {
+        "option": {
+          "kind": "queue",
+          "is": {
+            "deadLetter": true
+          }
+        }
+      },
+      "hint": "Turn on **Dead-letter queue** on the queue."
+    },
+    {
+      "text": "A function is triggered by the queue to process the orders.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "queue"
+          },
+          "to": {
+            "kind": "function"
+          }
+        }
+      }
+    },
+    {
+      "text": "The function writes the orders to a table.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "function"
+          },
+          "to": {
+            "kind": "table"
+          }
+        }
+      }
+    },
+    {
+      "text": "The web tier never writes orders to the table itself.",
+      "check": {
+        "notConnected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "table"
+          }
+        }
+      },
+      "hint": "Remove the connection from the instance to the table: the worker writes the orders."
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $40 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 40
+      },
+      "hint": "The Cost tab shows what each component costs. Smaller sizes, or fewer always-on components, cost less."
+    }
+  ],
+  "solution": {
+    "notes": "One `t3.micro` in a private subnet behind an internet-facing load balancer, a standard queue with a dead-letter queue, a function triggered by the queue, and an on-demand table. The load balancer and its public IPv4 addresses are most of the cost; the queue, the function and the on-demand table cost only per use. A second web server in the other zone would add resilience for a few dollars more.\n\n**Why not FIFO?** Nothing in the scenario needs strict order, and standard queues scale without a throughput limit. **Why not have the web tier call the function directly?** A synchronous call fails when the function is throttled or failing; the queue keeps the order until processing succeeds, and after the set number of tries moves it to the dead-letter queue.\n\nPriced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $32 a month in us-east-1, before any usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-queue-worker",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "shop-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web",
+          "kind": "instance",
+          "name": "shop-web",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "a"
+          }
+        },
+        {
+          "id": "orders",
+          "kind": "queue",
+          "name": "shop-orders",
+          "options": {
+            "fifo": false,
+            "deadLetter": true
+          }
+        },
+        {
+          "id": "worker",
+          "kind": "function",
+          "name": "shop-worker",
+          "options": {
+            "runtime": "python3.13",
+            "memoryMb": 256,
+            "inVpc": false
+          }
+        },
+        {
+          "id": "table",
+          "kind": "table",
+          "name": "shop-order-table",
+          "options": {
+            "partitionKey": "orderId",
+            "sortKey": "",
+            "billing": "on-demand",
+            "read": 5,
+            "write": 5
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web"
+        },
+        {
+          "from": "web",
+          "to": "orders"
+        },
+        {
+          "from": "orders",
+          "to": "worker"
+        },
+        {
+          "from": "worker",
+          "to": "table"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+    "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html",
+    "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-queue-types.html"
+  ],
+  "checkedOn": "2026-12-04"
+}

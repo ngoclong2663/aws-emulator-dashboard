@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { CourseScreen } from "@/features/course/components/CourseScreen";
-import { answerKey, COURSE, questionSetTitles, unitSummaries } from "@/features/course/content";
+import { answerKey, COURSE, labSummaries, questionSetTitles, unitSummaries } from "@/features/course/content";
 
 export const metadata: Metadata = { title: "Architecture course" };
 
@@ -14,6 +14,7 @@ export default function Page() {
       domains={COURSE.domains.map(({ number, name, weight }) => ({ number, name, weight }))}
       answerKey={answerKey()}
       setTitles={questionSetTitles()}
+      labs={labSummaries()}
     />
   );
 }

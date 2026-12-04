@@ -14,3 +14,10 @@ export const setOfAttempt = (attempt: string) => attempt.split(".")[0] ?? "";
 
 /** The key of a lesson in the progress store. */
 export const lessonKey = (unit: string, lesson: string) => `${unit}/${lesson}`;
+
+export const labHref = (lab: string) => `${COURSE_HREF}/labs/${lab}`;
+export const PRACTICAL_HREF = `${COURSE_HREF}/practical`;
+
+/** The design a lab is done in, and the one a practical exam is. Both fit the designer's 32 characters (lab IDs are at most 27). */
+export const labDesignName = (lab: string) => `lab-${lab}`;
+export const examDesignName = (lab: string) => `exam-${lab}`;

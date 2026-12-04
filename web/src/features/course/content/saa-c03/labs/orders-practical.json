@@ -1,0 +1,313 @@
+{
+  "id": "orders-practical",
+  "unit": 16,
+  "title": "An order system that scales and survives a zone",
+  "tasks": [
+    "1.2",
+    "2.1",
+    "2.2",
+    "3.5"
+  ],
+  "minutes": 45,
+  "practical": {
+    "minutes": 45
+  },
+  "region": "us-east-1",
+  "scenario": "A ticket seller is moving its order system to AWS. Customers buy tickets on a website; at the moment sales open, orders arrive about fifty times faster than usual for a few minutes.\n\nThe company asks for a design where the website stays up if one Availability Zone fails, its servers can't be reached from the internet except through the load balancer, every order is accepted at once and processed by a worker at its own pace, an order that keeps failing is kept rather than lost, and the website finds the queue's address in a setting instead of in its code. Keep the monthly cost within the budget.",
+  "requirements": [
+    {
+      "text": "Customers reach the website through an internet-facing load balancer.",
+      "check": {
+        "has": {
+          "kind": "balancer",
+          "where": {
+            "scheme": "internet-facing"
+          }
+        }
+      }
+    },
+    {
+      "text": "The web servers are spread over two Availability Zones.",
+      "check": {
+        "zones": {
+          "kind": "instance",
+          "min": 2
+        }
+      }
+    },
+    {
+      "text": "The load balancer forwards to a web server in the first zone…",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer"
+          },
+          "to": {
+            "kind": "instance",
+            "where": {
+              "zone": "a"
+            }
+          }
+        }
+      }
+    },
+    {
+      "text": "…and to one in the second zone.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer"
+          },
+          "to": {
+            "kind": "instance",
+            "where": {
+              "zone": "b"
+            }
+          }
+        }
+      }
+    },
+    {
+      "text": "No web server has a public IP address.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "public": false
+          }
+        }
+      }
+    },
+    {
+      "text": "Every web server sends orders to a queue.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "queue"
+          },
+          "each": true
+        }
+      }
+    },
+    {
+      "text": "An order that keeps failing is kept for inspection.",
+      "check": {
+        "option": {
+          "kind": "queue",
+          "is": {
+            "deadLetter": true
+          }
+        }
+      }
+    },
+    {
+      "text": "A function writes the orders to a table.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "function"
+          },
+          "to": {
+            "kind": "table"
+          }
+        }
+      }
+    },
+    {
+      "text": "The queue triggers the function.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "queue"
+          },
+          "to": {
+            "kind": "function"
+          }
+        }
+      }
+    },
+    {
+      "text": "The web servers never write to the table themselves.",
+      "check": {
+        "notConnected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "table"
+          }
+        }
+      }
+    },
+    {
+      "text": "A parameter holds the queue's address (its URL).",
+      "check": {
+        "refersTo": {
+          "from": {
+            "kind": "parameter"
+          },
+          "to": {
+            "kind": "queue"
+          }
+        }
+      }
+    },
+    {
+      "text": "Every web server may read the parameters.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "parameter"
+          },
+          "each": true
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $50 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 50
+      },
+      "hint": "The Cost tab shows what each component costs. Smaller sizes, or fewer always-on components, cost less."
+    }
+  ],
+  "solution": {
+    "notes": "Two private `t3.micro` web servers in two zones behind an internet-facing load balancer; a standard queue with a dead-letter queue; a function triggered by the queue that writes to an on-demand table; a parameter with the queue's URL that both web servers may read.\n\nThe burst at the opening of sales lands in the queue, which has no practical throughput limit, and the function drains it as fast as its concurrency allows. The on-demand table needs no capacity planning for the spike. The web tier stays small because it only accepts orders.\n\nPriced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $40 a month in us-east-1, before any usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-orders-practical",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "tickets-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web-a",
+          "kind": "instance",
+          "name": "tickets-web-a",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "a"
+          }
+        },
+        {
+          "id": "web-b",
+          "kind": "instance",
+          "name": "tickets-web-b",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "b"
+          }
+        },
+        {
+          "id": "orders",
+          "kind": "queue",
+          "name": "tickets-orders",
+          "options": {
+            "fifo": false,
+            "deadLetter": true
+          }
+        },
+        {
+          "id": "worker",
+          "kind": "function",
+          "name": "tickets-worker",
+          "options": {
+            "runtime": "python3.13",
+            "memoryMb": 256,
+            "inVpc": false
+          }
+        },
+        {
+          "id": "table",
+          "kind": "table",
+          "name": "tickets-order-table",
+          "options": {
+            "partitionKey": "orderId",
+            "sortKey": "",
+            "billing": "on-demand",
+            "read": 5,
+            "write": 5
+          }
+        },
+        {
+          "id": "url",
+          "kind": "parameter",
+          "name": "tickets-queue-url",
+          "options": {
+            "path": "/tickets/queue-url",
+            "refersTo": "orders",
+            "value": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web-a"
+        },
+        {
+          "from": "lb",
+          "to": "web-b"
+        },
+        {
+          "from": "web-a",
+          "to": "orders"
+        },
+        {
+          "from": "web-b",
+          "to": "orders"
+        },
+        {
+          "from": "orders",
+          "to": "worker"
+        },
+        {
+          "from": "worker",
+          "to": "table"
+        },
+        {
+          "from": "web-a",
+          "to": "url"
+        },
+        {
+          "from": "web-b",
+          "to": "url"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html",
+    "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html",
+    "https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html"
+  ],
+  "checkedOn": "2026-12-04"
+}

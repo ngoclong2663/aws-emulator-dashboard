@@ -13,7 +13,7 @@ const task = z.string().regex(/^[1-4]\.[1-5]$/u, "a task statement such as 2.1")
 const link = z.url({ protocol: /^https$/u });
 
 /** Words a unit can't be called: they are pages of their own under /course. */
-const RESERVED_UNITS = ["results", "exam", "practical"];
+const RESERVED_UNITS = ["results", "exam", "practical", "labs"];
 /** Words a lesson can't be called: they are pages of their own under /course/<unit>. */
 const RESERVED_LESSONS = ["quiz", "lab"];
 

@@ -1,0 +1,207 @@
+{
+  "id": "two-zone-web",
+  "unit": 5,
+  "title": "A web tier that survives the loss of a zone",
+  "tasks": [
+    "2.2",
+    "3.2"
+  ],
+  "minutes": 30,
+  "region": "us-east-1",
+  "scenario": "An online booking site runs on one server and one database, both in the same Availability Zone. Last month a problem in that zone took the whole site down for two hours.\n\nThe business asks for a design that keeps taking bookings if any one Availability Zone fails. Bookings can't be lost when that happens, and customers shouldn't need a new address to reach the site.",
+  "requirements": [
+    {
+      "text": "Customers reach the site through one internet-facing load balancer.",
+      "check": {
+        "has": {
+          "kind": "balancer",
+          "where": {
+            "scheme": "internet-facing"
+          }
+        }
+      }
+    },
+    {
+      "text": "At least two web servers run the site.",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "min": 2
+        }
+      }
+    },
+    {
+      "text": "The web servers are spread over two Availability Zones.",
+      "check": {
+        "zones": {
+          "kind": "instance",
+          "min": 2
+        }
+      },
+      "hint": "Set **Availability Zone** to the second zone (b) on one of the instances."
+    },
+    {
+      "text": "The load balancer forwards to a server in the first zone…",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer"
+          },
+          "to": {
+            "kind": "instance",
+            "where": {
+              "zone": "a"
+            }
+          }
+        }
+      }
+    },
+    {
+      "text": "…and to a server in the second zone.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer"
+          },
+          "to": {
+            "kind": "instance",
+            "where": {
+              "zone": "b"
+            }
+          }
+        }
+      }
+    },
+    {
+      "text": "No web server has a public IP address.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "public": false
+          }
+        }
+      }
+    },
+    {
+      "text": "Every web server can reach the database.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "database"
+          },
+          "each": true
+        }
+      }
+    },
+    {
+      "text": "The database keeps a standby in another zone and fails over to it.",
+      "check": {
+        "option": {
+          "kind": "database",
+          "is": {
+            "multiAz": true
+          }
+        }
+      },
+      "hint": "Turn on **Multi-AZ** on the database."
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $80 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 80
+      },
+      "hint": "The Cost tab shows what each component costs. Smaller sizes, or fewer always-on components, cost less."
+    }
+  ],
+  "solution": {
+    "notes": "Two `t3.micro` web servers, one in each Availability Zone, both behind one internet-facing load balancer. The load balancer itself runs in both zones and stops sending requests to a server whose health check fails, so customers keep the same address. The database is Multi-AZ: RDS keeps a synchronous standby in the other zone and moves the database's DNS name to it on failure, usually within a minute or two, without losing committed bookings.\n\nMulti-AZ roughly doubles the database's price; it is the cost of not losing data when a zone fails. A read replica wouldn't do here: it is copied asynchronously, so recent bookings could be lost, and it isn't promoted on its own.\n\nOn AWS you would usually put the web servers in an Auto Scaling group across both zones, so a failed server is replaced too. Designs place fixed instances, which is enough to show the idea.\n\nPriced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $71 a month in us-east-1, before any usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-two-zone-web",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "booking-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web-a",
+          "kind": "instance",
+          "name": "booking-web-a",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "a"
+          }
+        },
+        {
+          "id": "web-b",
+          "kind": "instance",
+          "name": "booking-web-b",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "b"
+          }
+        },
+        {
+          "id": "db",
+          "kind": "database",
+          "name": "booking-db",
+          "options": {
+            "engine": "postgres",
+            "instanceClass": "db.t3.micro",
+            "storageGb": 20,
+            "multiAz": true
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web-a"
+        },
+        {
+          "from": "lb",
+          "to": "web-b"
+        },
+        {
+          "from": "web-a",
+          "to": "db"
+        },
+        {
+          "from": "web-b",
+          "to": "db"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html",
+    "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+    "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html"
+  ],
+  "checkedOn": "2026-12-04"
+}
