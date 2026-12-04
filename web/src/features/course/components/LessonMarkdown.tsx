@@ -10,12 +10,13 @@ type THastElement = { type: "element"; tagName: string; properties?: { className
 const textOf = (node: THastElement | THastText | undefined): string =>
   !node ? "" : node.type === "text" ? node.value : (node.children ?? []).map((c) => textOf(c)).join("");
 
+// Prose at most about 75 characters a line (readable); tables use the article's full width.
 const COMPONENTS: Components = {
   h2: ({ children }) => <h2 className="mt-7 mb-2 text-xl leading-7 font-bold">{children}</h2>,
   h3: ({ children }) => <h3 className="mt-5 mb-1.5 text-base font-bold">{children}</h3>,
-  p: ({ children }) => <p className="my-3 leading-6">{children}</p>,
-  ul: ({ children }) => <ul className="my-3 flex list-disc flex-col gap-1.5 pl-6 leading-6">{children}</ul>,
-  ol: ({ children }) => <ol className="my-3 flex list-decimal flex-col gap-1.5 pl-6 leading-6">{children}</ol>,
+  p: ({ children }) => <p className="my-3 max-w-[65ch] leading-6">{children}</p>,
+  ul: ({ children }) => <ul className="my-3 flex max-w-[65ch] list-disc flex-col gap-1.5 pl-6 leading-6">{children}</ul>,
+  ol: ({ children }) => <ol className="my-3 flex max-w-[65ch] list-decimal flex-col gap-1.5 pl-6 leading-6">{children}</ol>,
   blockquote: ({ children }) => <blockquote className="my-4 rounded-lg bg-raised px-4 py-1 [&_p]:my-2">{children}</blockquote>,
   a: ({ href = "", children }) =>
     href.startsWith("/") ? (
