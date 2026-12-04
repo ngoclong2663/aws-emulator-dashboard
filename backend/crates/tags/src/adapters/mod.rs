@@ -16,6 +16,8 @@ mod aws_design;
 mod aws_diagram;
 mod aws_tags;
 mod price_list;
+mod saved_prices;
 
 pub use aws_tags::AwsTagStore;
 pub use price_list::AwsPriceList;
+pub use saved_prices::FileSavedPrices;

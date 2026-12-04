@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::model::{
@@ -89,7 +90,7 @@ impl PriceKey {
 }
 
 /// One price tier: from `begin` up to `end` (None: no end) units, in dollars per unit.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Tier {
     pub begin: String,
     pub end: Option<String>,
@@ -132,13 +133,16 @@ pub fn problem(code: &str) -> CostProblem {
         "NO_CREDENTIALS" => {
             "No AWS credentials were found. Prices come from AWS's Price List API with your own credentials: set AWS_PROFILE (or run aws sso login), then restart the console's API."
         }
+        "NO_PRICES" => {
+            "No AWS credentials were found, and there are no saved prices for this region. Run make prices to save AWS's public prices (no credentials needed), or set AWS_PROFILE (or run aws sso login), then restart the console's API."
+        }
         "ACCESS_DENIED" => {
             "AWS refused your credentials for the Price List API. They need pricing:GetProducts."
         }
         _ => "AWS's Price List API couldn't be reached.",
     };
     let code = match code {
-        "NO_CREDENTIALS" | "ACCESS_DENIED" => code,
+        "NO_CREDENTIALS" | "NO_PRICES" | "ACCESS_DENIED" => code,
         _ => "PRICE_LIST_FAILED",
     };
     CostProblem {
@@ -312,6 +316,75 @@ pub fn choose_price(price_list: &[String], usage: Option<&str>) -> Option<Price>
         }
     }
     None
+}
+
+// --- Saved prices (prices/<region>.json, written by scripts/prices.py from AWS's public price files). ---
+
+/// One product of a saved price file: only the attributes the price keys filter on.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SavedProduct {
+    pub sku: String,
+    pub usage: String,
+    pub attrs: HashMap<String, String>,
+    pub tiers: Vec<Tier>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedPrices {
+    pub version: u32,
+    pub region: String,
+    /// The day the file was made ("2026-12-04").
+    pub saved_on: String,
+    /// Not stored per product: true of every product in the file (its region, "AWS Region").
+    pub implied: HashMap<String, String>,
+    pub products: HashMap<String, Vec<SavedProduct>>,
+}
+
+/// The price GetProducts would give for this key, from a saved file: the products every filter
+/// matches, then, as [`choose_price`], the first by SKU whose usage type starts with `usage`.
+pub fn saved_price(saved: &SavedPrices, key: &PriceKey) -> Option<Price> {
+    let mut matches: Vec<&SavedProduct> = saved
+        .products
+        .get(&key.service)
+        .into_iter()
+        .flatten()
+        .filter(|p| {
+            key.filters
+                .iter()
+                .all(|(field, value)| match saved.implied.get(field) {
+                    Some(implied) => implied == value,
+                    None => p.attrs.get(field) == Some(value),
+                })
+                && key
+                    .usage
+                    .as_deref()
+                    .is_none_or(|u| without_region(&p.usage).starts_with(u))
+        })
+        .collect();
+    matches.sort_by(|a, b| a.sku.cmp(&b.sku));
+    matches
+        .into_iter()
+        .find(|p| !p.tiers.is_empty())
+        .map(|p| Price {
+            tiers: p.tiers.clone(),
+        })
+}
+
+/// Where the prices came from: `aws` (the Price List API) or `saved` (a saved file, of `saved_on`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriceOrigin {
+    pub source: &'static str,
+    pub saved_on: Option<String>,
+}
+
+impl PriceOrigin {
+    pub fn live() -> Self {
+        Self {
+            source: "aws",
+            saved_on: None,
+        }
+    }
 }
 
 // --- What each resource is charged for. ---
@@ -939,8 +1012,17 @@ fn priced<T, I>(
     (out, prices.map(|_| format_cents(total)), unpriced)
 }
 
-fn source_of(prices: Option<&Prices>) -> Option<String> {
-    prices.filter(|p| !p.is_empty()).map(|_| "aws".to_owned())
+/// The answer's `source` and `savedOn`: None without prices.
+fn source_of(prices: Option<&Prices>, origin: &PriceOrigin) -> (Option<String>, Option<String>) {
+    match prices.filter(|p| !p.is_empty()) {
+        Some(_) => (
+            Some(origin.source.to_owned()),
+            (origin.source == "saved")
+                .then(|| origin.saved_on.clone())
+                .flatten(),
+        ),
+        None => (None, None),
+    }
 }
 
 /// The estimate of tagged resources.
@@ -950,7 +1032,9 @@ pub fn estimate(
     prices: Option<&Prices>,
     region: &str,
     problem: Option<CostProblem>,
+    origin: &PriceOrigin,
 ) -> TagCost {
+    let (source, saved_on) = source_of(prices, origin);
     let (items, total, unpriced) = priced(resources, plans, prices, |r, c| CostItem {
         arn: r.arn,
         service: r.service,
@@ -968,7 +1052,8 @@ pub fn estimate(
         region: region.to_owned(),
         currency: "USD".to_owned(),
         hours_per_month: HOURS_PER_MONTH,
-        source: source_of(prices),
+        source,
+        saved_on,
         problem,
         items,
         total,
@@ -993,7 +1078,9 @@ pub fn estimate_items(
     prices: Option<&Prices>,
     region: &str,
     problem: Option<CostProblem>,
+    origin: &PriceOrigin,
 ) -> CostEstimate {
+    let (source, saved_on) = source_of(prices, origin);
     let (items, total, unpriced) = priced(items, plans, prices, |i, c| EstimateItem {
         id: i.id,
         name: i.name,
@@ -1009,7 +1096,8 @@ pub fn estimate_items(
         region: region.to_owned(),
         currency: "USD".to_owned(),
         hours_per_month: HOURS_PER_MONTH,
-        source: source_of(prices),
+        source,
+        saved_on,
         problem,
         items,
         total,
@@ -1121,5 +1209,61 @@ mod tests {
         );
         assert_eq!(queue.charge, "use");
         assert_eq!(keys_of(&[p.clone(), p, queue]).len(), 3);
+    }
+
+    #[test]
+    fn saved_prices_pick_as_get_products() {
+        let saved: SavedPrices = serde_json::from_str(
+            r#"{"version":1,"region":"us-east-1","savedOn":"2026-12-04",
+            "implied":{"regionCode":"us-east-1","locationType":"AWS Region"},
+            "products":{"AmazonEC2":[
+              {"sku":"B","usage":"BoxUsage:t3.micro","attrs":{"instanceType":"t3.micro","tenancy":"Shared"},"tiers":[{"begin":"0","end":null,"price":"0.0104000000"}]},
+              {"sku":"A","usage":"USE1-BoxUsage:t3.micro","attrs":{"instanceType":"t3.micro","tenancy":"Shared"},"tiers":[{"begin":"0","end":null,"price":"0.0200000000"}]},
+              {"sku":"C","usage":"DedicatedUsage:t3.micro","attrs":{"instanceType":"t3.micro","tenancy":"Dedicated"},"tiers":[{"begin":"0","end":null,"price":"0.0300000000"}]}
+            ]}}"#,
+        )
+        .unwrap();
+        let key = |region: &str, tenancy: &str, usage: &str| PriceKey {
+            service: "AmazonEC2".into(),
+            filters: vec![
+                ("regionCode".into(), region.into()),
+                ("locationType".into(), "AWS Region".into()),
+                ("instanceType".into(), "t3.micro".into()),
+                ("tenancy".into(), tenancy.into()),
+            ],
+            usage: Some(usage.into()),
+        };
+        // The first by SKU, with the region prefix of the usage type ignored.
+        assert_eq!(
+            saved_price(&saved, &key("us-east-1", "Shared", "BoxUsage:")),
+            Some(price(&[("0", None, "0.0200000000")]))
+        );
+        assert_eq!(
+            saved_price(&saved, &key("us-east-1", "Dedicated", "DedicatedUsage:")),
+            Some(price(&[("0", None, "0.0300000000")]))
+        );
+        // Another region, or a filter no product matches: no price.
+        assert_eq!(
+            saved_price(&saved, &key("eu-west-1", "Shared", "BoxUsage:")),
+            None
+        );
+        assert_eq!(
+            saved_price(&saved, &key("us-east-1", "Host", "BoxUsage:")),
+            None
+        );
+        let origin = PriceOrigin {
+            source: "saved",
+            saved_on: Some("2026-12-04".into()),
+        };
+        let found: Prices = HashMap::from([("k".to_owned(), None)]);
+        assert_eq!(
+            source_of(Some(&found), &origin),
+            (Some("saved".into()), Some("2026-12-04".into()))
+        );
+        assert_eq!(
+            source_of(Some(&found), &PriceOrigin::live()),
+            (Some("aws".into()), None)
+        );
+        assert_eq!(source_of(None, &origin), (None, None));
     }
 }

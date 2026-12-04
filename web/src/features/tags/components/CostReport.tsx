@@ -13,11 +13,15 @@ import type { TCostProblemCode, TTagCost } from "../types";
 
 const PROBLEM_TITLES: Record<TCostProblemCode, string> = {
   NO_CREDENTIALS: "No AWS credentials",
+  NO_PRICES: "No prices for this region",
   ACCESS_DENIED: "AWS refused the credentials",
   PRICE_LIST_FAILED: "No prices right now",
 };
 
 const none = <span className="text-muted-foreground">-</span>;
+
+const sourceText = (c: Pick<TTagCost, "source" | "savedOn">) =>
+  c.source === "aws" ? ", from AWS's Price List API" : c.source === "saved" ? `, from AWS's public price list saved on ${c.savedOn}` : "";
 
 function ResourceCell({ row }: { row: TCostRow }) {
   const name = <span className="inline-block max-w-56 whitespace-normal [overflow-wrap:anywhere]">{row.name}</span>;
@@ -50,11 +54,13 @@ export function CostReport({ cost: c, rows, disclaimer }: CostReportProps) {
       {c.problem ? (
         <ConsoleAlert type="warning" title={PROBLEM_TITLES[c.problem.code]}>
           <p>{c.problem.message}</p>
-          {c.problem.code === "NO_CREDENTIALS" ? (
+          {c.problem.code === "NO_CREDENTIALS" || c.problem.code === "NO_PRICES" ? (
             <p className="mt-1">
-              For example: <code className="font-mono text-[13px]">AWS_PROFILE=my-profile make be</code>. The resources are listed below without prices.
+              For example: <code className="font-mono text-[13px]">make prices</code> or <code className="font-mono text-[13px]">AWS_PROFILE=my-profile make be</code>. The
+              resources are listed below without prices.
             </p>
           ) : null}
+          {c.source === "saved" ? <p className="mt-1">Saved prices from {c.savedOn} are shown instead.</p> : null}
         </ConsoleAlert>
       ) : null}
       {c.unpriced > 0 ? (
@@ -65,7 +71,7 @@ export function CostReport({ cost: c, rows, disclaimer }: CostReportProps) {
 
       <ConsoleContainer
         title="Estimated monthly cost"
-        description={`On-demand prices in ${c.region}, ${c.hoursPerMonth} hours a month${c.source === "aws" ? ", from AWS's Price List API" : ""}.`}
+        description={`On-demand prices in ${c.region}, ${c.hoursPerMonth} hours a month${sourceText(c)}.`}
       >
         <p className="num text-3xl font-bold text-foreground" data-testid="cost-total">
           {c.total === null ? "-" : money(c.total)}

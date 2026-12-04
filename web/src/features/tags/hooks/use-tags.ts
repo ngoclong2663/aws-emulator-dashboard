@@ -12,6 +12,6 @@ export const useTaggedResources = (key: string, value: string | null) =>
 export const useTagDiagram = (key: string, value: string | null, enabled: boolean) =>
   useQuery({ queryKey: tagKeys.diagram(key, value), queryFn: () => fetchTagDiagram(key, value), enabled: enabled && Boolean(key) });
 
-/** Only while the cost is shown: it may call AWS's Price List API. */
+/** Only while the cost is shown: it may call AWS's Price List API (or read the saved prices). */
 export const useTagCost = (key: string, value: string | null, enabled: boolean) =>
   useQuery({ queryKey: tagKeys.cost(key, value), queryFn: () => fetchTagCost(key, value), enabled: enabled && Boolean(key) });

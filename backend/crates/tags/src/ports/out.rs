@@ -1,11 +1,14 @@
-use std::collections::{BTreeSet, HashMap};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 
 use crate::{
     domain::{
         CostProblem, Extra, Found, TaggedResource, Wiring,
-        cost::{CostFact, Price, PriceKey},
+        cost::{CostFact, Price, PriceKey, SavedPrices},
         design::DesignFact,
     },
     error::TagsError,
@@ -30,6 +33,13 @@ pub trait TagStore: Send + Sync + 'static {
     async fn cost_facts(&self, resources: &[TaggedResource]) -> R<HashMap<String, CostFact>>;
     /// What each of these resources is for the architecture designer, by ARN: only their kinds are read.
     async fn design_facts(&self, resources: &[TaggedResource]) -> R<HashMap<String, DesignFact>>;
+}
+
+/// AWS's public prices saved by `make prices` in prices/<region>.json: no credentials needed.
+#[async_trait]
+pub trait SavedPriceFiles: Send + Sync + 'static {
+    /// The region's saved file, or None when there is none.
+    async fn saved(&self, region: &str) -> Option<Arc<SavedPrices>>;
 }
 
 /// AWS's real Price List API, with the user's own AWS credentials: never the emulator.

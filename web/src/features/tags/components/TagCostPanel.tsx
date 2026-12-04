@@ -7,7 +7,7 @@ import { CostReport } from "./CostReport";
 
 type TagCostPanelProps = { tagKey: string; tagValue: string | null };
 
-/** What the tag's resources would cost a month on AWS: what they are from the emulator, prices from AWS's Price List API. */
+/** What the tag's resources would cost a month on AWS: what they are from the emulator, prices from AWS's Price List API or the saved public prices. */
 export function TagCostPanel({ tagKey, tagValue }: TagCostPanelProps) {
   const { cost, rows } = useTagCostView(tagKey, tagValue);
   if (cost.isError) return <p className="py-6 text-center text-muted-foreground">Couldn&apos;t load the cost: {cost.error?.message}</p>;

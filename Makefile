@@ -33,7 +33,7 @@ endef
 
 .DEFAULT_GOAL := help
 .PHONY: help web web-rust emulator emulator-build emulator-stop emulator-restart emulator-logs emulator-status install check build \
-	be fe docker-memory backend backend-image backend-build backend-stop backend-logs backend-test backend-check parity tf-aws-check tf-init tf-plan tf-apply tf-destroy \
+	be fe docker-memory backend backend-image backend-build backend-stop backend-logs backend-test backend-check prices parity tf-aws-check tf-init tf-plan tf-apply tf-destroy \
 	console-image console console-stop local-deploy local-deploy-test local-deploy-down
 
 help: ## List the targets
@@ -116,6 +116,7 @@ backend: emulator backend-build backend-stop ## Start the Rust API on 127.0.0.1:
 		-v emulator-console-target:/work/target \
 		-e BACKEND_BIND=0.0.0.0 -e BACKEND_PORT=$(BACKEND_PORT) -e EMULATOR_PORT=$(EMULATOR_PORT) \
 		-e CORS_ORIGIN=http://localhost:$(WEB_PORT) \
+		-v $(CURDIR)/prices:/prices:ro -e PRICES_DIR=/prices \
 		$(RUST_IMAGE) /work/target/debug/emulator-console-api >/dev/null
 	@printf "Waiting for the Rust API"; \
 	for i in $$(seq 30); do \
@@ -149,6 +150,9 @@ backend-test: ## Run the Rust unit tests
 backend-check: ## cargo fmt --check and clippy -D warnings
 	$(CARGO_ANY) fmt --all --check
 	$(CARGO_ANY) clippy --workspace --all-targets -- -D warnings
+
+prices: ## Save AWS's public on-demand prices in prices/ (no AWS credentials; downloads several GB, keeps a few MB). REGIONS="us-east-1 ..." for some
+	python3 -I scripts/prices.py $(if $(REGIONS),--regions $(REGIONS))
 
 parity: ## Compare the Next.js and Rust APIs step by step (needs both running, e.g. make web-rust)
 	python3 scripts/api-parity.py
@@ -214,7 +218,7 @@ console: emulator ## Run the console in a container on http://127.0.0.1:$(BACKEN
 	@docker stop $(CONSOLE) >/dev/null 2>&1 || true
 	@docker run -d --rm --name $(CONSOLE) --network container:$(CONTAINER) --memory=1g \
 		-e PORT=$(BACKEND_PORT) -e EMULATOR_PORT=$(EMULATOR_PORT) -e EMULATOR_FILES_DIR=$(EMULATOR_DIR) \
-		-v $(EMULATOR_DIR):$(EMULATOR_DIR):ro $(CONSOLE_IMAGE) >/dev/null
+		-v $(EMULATOR_DIR):$(EMULATOR_DIR):ro -v $(CURDIR)/prices:/prices:ro -e PRICES_DIR=/prices $(CONSOLE_IMAGE) >/dev/null
 	@for i in $$(seq 60); do \
 		if curl -sf http://127.0.0.1:$(BACKEND_PORT)/api/v1/health >/dev/null; then echo "Console: http://127.0.0.1:$(BACKEND_PORT)"; exit 0; fi; \
 		sleep 1; done; echo "The console didn't start: docker logs $(CONSOLE)"; exit 1

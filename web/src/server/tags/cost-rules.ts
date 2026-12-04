@@ -4,7 +4,7 @@
  * each finds exactly one product. Amounts are integers (bigint), so both APIs give the same cents.
  */
 
-import type { TCostCharge, TCostCharges, TCostFact, TCostLine, TCostProblem, TCostRate, TTaggedResource, TTagCost } from "@/features/tags/types";
+import type { TCostCharge, TCostCharges, TCostFact, TCostLine, TCostProblem, TCostRate, TCostSource, TTaggedResource, TTagCost } from "@/features/tags/types";
 
 import { order } from "./rules";
 
@@ -106,6 +106,34 @@ export function choosePrice(priceList: string[], usage: string | null): TPrice |
     if (tiers.length) return { tiers };
   }
   return null;
+}
+
+// --- Saved prices (prices/<region>.json, written by scripts/prices.py from AWS's public price files). ---
+
+/** One product of a saved price file: only the attributes the price keys filter on. */
+export type TSavedProduct = { sku: string; usage: string; attrs: Record<string, string>; tiers: TTier[] };
+export type TSavedPrices = {
+  version: number;
+  region: string;
+  /** The day the file was made ("2026-12-04"). */
+  savedOn: string;
+  /** Not stored per product: true of every product in the file (its region, "AWS Region"). */
+  implied: Record<string, string>;
+  products: Record<string, TSavedProduct[]>;
+};
+
+/**
+ * The price GetProducts would give for this key, from a saved file: the products every filter
+ * matches, then, as choosePrice, the first by SKU whose usage type starts with `usage`.
+ */
+export function savedPrice(saved: TSavedPrices, key: TPriceKey): TPrice | null {
+  const matches = (saved.products[key.service] ?? []).filter(
+    (p) =>
+      key.filters.every(([field, value]) => (field in saved.implied ? saved.implied[field] === value : p.attrs[field] === value)) &&
+      (key.usage === null || withoutRegion(p.usage).startsWith(key.usage)),
+  );
+  const first = matches.sort((a, b) => order(a.sku, b.sku)).find((p) => p.tiers.length > 0);
+  return first ? { tiers: first.tiers } : null;
 }
 
 // --- What each resource is charged for. ---
@@ -327,6 +355,8 @@ export function keysOf(plans: TPlan[]): TPriceKey[] {
 
 type TResource = Omit<TTaggedResource, "tags">;
 type TPrices = Map<string, TPrice | null> | null;
+/** Where the prices came from: AWS's Price List API, or a saved file of AWS's public prices (and its day). */
+export type TPriceOrigin = { source: TCostSource; savedOn: string | null };
 
 /** One resource's charges with AWS's prices; `missing` counts monthly lines without a price. */
 function chargesOf(plan: TPlan, prices: TPrices): { charges: TCostCharges; cents: bigint | null; missing: number } {
@@ -357,7 +387,7 @@ function chargesOf(plan: TPlan, prices: TPrices): { charges: TCostCharges; cents
  * Resources' charges and their total (`prices` null: none to be had; empty when nothing needed
  * one, so nothing was asked of AWS).
  */
-export function priced<TItem>(items: TItem[], plans: TPlan[], prices: TPrices, region: string, problem: TCostProblem | null) {
+export function priced<TItem>(items: TItem[], plans: TPlan[], prices: TPrices, region: string, problem: TCostProblem | null, origin: TPriceOrigin) {
   let total = ZERO;
   let unpriced = 0;
   const out = items.map((item, i) => {
@@ -370,7 +400,8 @@ export function priced<TItem>(items: TItem[], plans: TPlan[], prices: TPrices, r
     region,
     currency: "USD" as const,
     hoursPerMonth: HOURS_PER_MONTH,
-    source: prices && prices.size > 0 ? ("aws" as const) : null,
+    source: prices && prices.size > 0 ? origin.source : null,
+    savedOn: prices && prices.size > 0 && origin.source === "saved" ? origin.savedOn : null,
     problem,
     items: out,
     total: prices ? formatCents(total) : null,
@@ -379,6 +410,6 @@ export function priced<TItem>(items: TItem[], plans: TPlan[], prices: TPrices, r
 }
 
 /** The estimate of tagged resources. */
-export function estimate(resources: TResource[], plans: TPlan[], prices: TPrices, region: string, problem: TCostProblem | null): TTagCost {
-  return priced(resources, plans, prices, region, problem);
+export function estimate(resources: TResource[], plans: TPlan[], prices: TPrices, region: string, problem: TCostProblem | null, origin: TPriceOrigin): TTagCost {
+  return priced(resources, plans, prices, region, problem, origin);
 }

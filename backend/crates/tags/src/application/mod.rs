@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     domain::{Found, rules},
     error::TagsError,
-    ports::out::{PriceList, TagStore},
+    ports::out::{PriceList, SavedPriceFiles, TagStore},
 };
 
 mod cost;
@@ -18,15 +18,22 @@ mod list_tags;
 pub struct TagsUseCases {
     store: Arc<dyn TagStore>,
     prices: Arc<dyn PriceList>,
+    saved: Arc<dyn SavedPriceFiles>,
     region: String,
 }
 
 impl TagsUseCases {
     /// `region` is the stack's (the emulator's): prices are that region's.
-    pub fn new(store: Arc<dyn TagStore>, prices: Arc<dyn PriceList>, region: String) -> Self {
+    pub fn new(
+        store: Arc<dyn TagStore>,
+        prices: Arc<dyn PriceList>,
+        saved: Arc<dyn SavedPriceFiles>,
+        region: String,
+    ) -> Self {
         Self {
             store,
             prices,
+            saved,
             region,
         }
     }

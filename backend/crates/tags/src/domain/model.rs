@@ -163,7 +163,7 @@ pub struct CostItem {
     pub note: Option<String>,
 }
 
-/// `NO_CREDENTIALS`, `ACCESS_DENIED` or `PRICE_LIST_FAILED`.
+/// `NO_CREDENTIALS`, `NO_PRICES`, `ACCESS_DENIED` or `PRICE_LIST_FAILED`.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct CostProblem {
     pub code: String,
@@ -176,8 +176,10 @@ pub struct TagCost {
     pub region: String,
     pub currency: String,
     pub hours_per_month: i64,
-    /// `aws`, or None without prices.
+    /// `aws` (the Price List API), `saved` (`make prices`), or None without prices.
     pub source: Option<String>,
+    /// The day the saved prices were made, when `source` is `saved`.
+    pub saved_on: Option<String>,
     pub problem: Option<CostProblem>,
     pub items: Vec<CostItem>,
     pub total: Option<String>,
@@ -208,6 +210,7 @@ pub struct CostEstimate {
     pub currency: String,
     pub hours_per_month: i64,
     pub source: Option<String>,
+    pub saved_on: Option<String>,
     pub problem: Option<CostProblem>,
     pub items: Vec<EstimateItem>,
     pub total: Option<String>,

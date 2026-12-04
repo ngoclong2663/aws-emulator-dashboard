@@ -6,7 +6,7 @@ import { CostReport } from "@/features/tags/components/CostReport";
 import { useDesignCost } from "../hooks/use-design-cost";
 import type { TDesign } from "../model/design";
 
-/** What the design would cost a month on AWS, before anything exists: prices from AWS's Price List API. */
+/** What the design would cost a month on AWS, before anything exists: prices from AWS's Price List API or the saved public prices. */
 export function DesignCostPanel({ design }: { design: TDesign }) {
   const { cost, rows, empty, updating } = useDesignCost(design);
   if (empty) return <p className="py-6 text-center text-muted-foreground">Add a component on the Design tab to see what it would cost.</p>;

@@ -22,6 +22,11 @@ export const PROBLEMS: Record<TCostProblemCode, TCostProblem> = {
     message:
       "No AWS credentials were found. Prices come from AWS's Price List API with your own credentials: set AWS_PROFILE (or run aws sso login), then restart the console's API.",
   },
+  NO_PRICES: {
+    code: "NO_PRICES",
+    message:
+      "No AWS credentials were found, and there are no saved prices for this region. Run make prices to save AWS's public prices (no credentials needed), or set AWS_PROFILE (or run aws sso login), then restart the console's API.",
+  },
   ACCESS_DENIED: { code: "ACCESS_DENIED", message: "AWS refused your credentials for the Price List API. They need pricing:GetProducts." },
   PRICE_LIST_FAILED: { code: "PRICE_LIST_FAILED", message: "AWS's Price List API couldn't be reached." },
 };

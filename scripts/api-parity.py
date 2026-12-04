@@ -1618,11 +1618,13 @@ def scenario(base, sfx, with_lambda=True):
     must("cost secret line", [(l["label"], l["quantity"], l["unit"]) for l in secret.get("lines", [])] == [("Secret", "1", "secret-months")])
     rates = {i["name"]: [r["label"] for r in i["perUse"]] for i in items if i["charge"] == "use"}
     must("cost per use", rates.get(tfifo) == ["Requests"] and rates.get(tbus) == ["Custom events"])
-    if cost.get("source") == "aws":
+    if cost.get("source") in ("aws", "saved"):
+        # With credentials, AWS's Price List API; without, the saved public prices (make prices).
         price = {i["name"]: i["perUse"][0]["unitPrice"] for i in items if kind(i) == "sqs:queue"}
         must("cost aws prices", (secret.get("monthly"), price.get(tfifo), cost.get("total")) == ("0.40", "0.0000005", "0.40"))
+        must("cost price source", (cost.get("source") == "aws" and cost.get("savedOn") is None) or bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", cost.get("savedOn") or "")))
     else:
-        must("cost without prices", cost.get("total") is None and (cost.get("problem") or {}).get("code") in ("NO_CREDENTIALS", "ACCESS_DENIED", "PRICE_LIST_FAILED") and all(l["unitPrice"] is None for i in items for l in i["lines"]))
+        must("cost without prices", cost.get("total") is None and (cost.get("problem") or {}).get("code") in ("NO_PRICES", "ACCESS_DENIED", "PRICE_LIST_FAILED") and all(l["unitPrice"] is None for i in items for l in i["lines"]))
     same("cost unknown value", f"/tags/cost?key={tk}&value=nope-{sfx}")
     step("tags cost no key", "GET", "/tags/cost", exact=True, expect=400)
     step("tags cost value too long", "GET", f"/tags/cost?key={tk}&value={'v' * 257}", exact=True, expect=400)
@@ -1672,11 +1674,15 @@ def scenario(base, sfx, with_lambda=True):
         ("table", "fixed"), ("queue", "use"), ("fn", "use"), ("role", "free"), ("odd", "unpriced")])
     must("estimate lines", [(l["label"], l["quantity"]) for l in by.get("web", {}).get("lines", [])] == [("t3.micro, Linux", "730"), ("Public IPv4 address", "730")]
         and [(l["label"], l["quantity"]) for l in by.get("cache", {}).get("lines", [])] == [("2 × cache.t3.micro, Valkey", "1460")])
-    if estimate.get("source") == "aws":
-        # The same as tf-demo applied (epic 16): $70.91.
+    if estimate.get("source") in ("aws", "saved"):
+        # The same as tf-demo applied (epic 16): $70.91, from the Price List API or the saved prices.
         must("estimate tf-demo total", estimate.get("total") == "70.91" and by.get("db", {}).get("monthly") == "15.44")
     else:
-        must("estimate without prices", estimate.get("total") is None and (estimate.get("problem") or {}).get("code") in ("NO_CREDENTIALS", "ACCESS_DENIED", "PRICE_LIST_FAILED"))
+        must("estimate without prices", estimate.get("total") is None and (estimate.get("problem") or {}).get("code") in ("NO_PRICES", "ACCESS_DENIED", "PRICE_LIST_FAILED"))
+    # A region with no saved file (make prices saves the designer's 14): AWS's API with credentials, else NO_PRICES.
+    _, unsaved = step("cost estimate unsaved region", "POST", "/cost/estimate", {"region": "af-south-1", "items": [est("web", "w", "ec2", "instance", design["items"][2]["fact"])]}, exact=True, expect=200)
+    unsaved = unsaved or {}
+    must("estimate unsaved region", unsaved.get("source") == "aws" or ((unsaved.get("problem") or {}).get("code") in ("NO_PRICES", "ACCESS_DENIED", "PRICE_LIST_FAILED") and unsaved.get("source") is None and unsaved.get("savedOn") is None))
     step("cost estimate free only", "POST", "/cost/estimate", {"region": "eu-west-1", "items": [est("a", "v", "ec2", "vpc")]}, exact=True, expect=200)
     step("cost estimate whole float", "POST", "/cost/estimate", {"region": "us-east-1", "items": [est("a", "a", "ec2", "volume", {"kind": "volume", "sizeGb": 8.0, "volumeType": "gp3"})]}, exact=True, expect=200)
     one = lambda fact: {"region": "us-east-1", "items": [est("a", "a", "ec2", "volume", fact)]}

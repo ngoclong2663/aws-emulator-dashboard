@@ -17,7 +17,7 @@ use sqs::{SqsState, SqsUseCases, adapters::AwsQueueStore};
 use ssm::{SsmState, SsmUseCases, adapters::AwsParameterStore};
 use tags::{
     TagsState, TagsUseCases,
-    adapters::{AwsPriceList, AwsTagStore},
+    adapters::{AwsPriceList, AwsTagStore, FileSavedPrices},
 };
 use vpc::{VpcState, VpcUseCases, adapters::AwsNetworkStore};
 
@@ -84,6 +84,7 @@ pub fn build_state(config: &AppConfig) -> AppState {
             use_cases: TagsUseCases::new(
                 Arc::new(AwsTagStore::new(aws.clone())),
                 Arc::new(AwsPriceList::new()),
+                Arc::new(FileSavedPrices::new()),
                 aws.settings().emulator_region.clone(),
             ),
         },

@@ -88,16 +88,23 @@ export type TCostCharges = {
 
 export type TCostItem = Omit<TTaggedResource, "tags"> & TCostCharges;
 
-export type TCostProblemCode = "NO_CREDENTIALS" | "ACCESS_DENIED" | "PRICE_LIST_FAILED";
+export type TCostProblemCode = "NO_CREDENTIALS" | "NO_PRICES" | "ACCESS_DENIED" | "PRICE_LIST_FAILED";
 export type TCostProblem = { code: TCostProblemCode; message: string };
+export type TCostSource = "aws" | "saved";
 
 export type TTagCost = {
   /** The stack's region: prices are this region's. */
   region: string;
   currency: "USD";
   hoursPerMonth: number;
-  /** "aws": prices from AWS's Price List API. Null: no prices (see `problem`), or nothing needed one. */
-  source: "aws" | null;
+  /**
+   * "aws": AWS's Price List API, with the API's AWS credentials. "saved": AWS's public price files,
+   * saved in prices/<region>.json by `make prices` (no credentials needed). Null: no prices (see
+   * `problem`), or nothing needed one.
+   */
+  source: TCostSource | null;
+  /** The day the saved prices were made ("2026-12-04"), when `source` is "saved". */
+  savedOn: string | null;
   problem: TCostProblem | null;
   items: TCostItem[];
   /** Every priced monthly line added up. Null without prices. */
