@@ -7,11 +7,16 @@ use aws_sdk_sqs::types::QueueAttributeName;
 use futures::future::try_join_all;
 use shared::aws::{Clients, aws_failure};
 
-use super::{AwsTagStore, aws_diagram::forwards_to};
+use super::{
+    AwsTagStore,
+    aws_diagram::{forwards_to, launch_template_of, records_of},
+    aws_tags::distributions,
+};
 use crate::{
     domain::{
         TaggedResource,
-        design::{DesignFact, allow_statements},
+        design::{DesignFact, DnsRecord, allow_statements},
+        diagram::plain_dns,
     },
     error::TagsError,
 };
@@ -31,6 +36,31 @@ fn last_part(arn: Option<&str>) -> Option<String> {
 
 fn text(value: Option<&str>, fallback: &str) -> String {
     value.unwrap_or(fallback).to_owned()
+}
+
+/// The role in an instance profile; None when the profile is gone (a terminated instance still
+/// names it after a destroy deleted it).
+async fn role_of_profile(c: &Clients, name: &str) -> R<Option<String>> {
+    match c
+        .iam
+        .get_instance_profile()
+        .instance_profile_name(name)
+        .send()
+        .await
+    {
+        Ok(out) => Ok(out
+            .instance_profile()
+            .and_then(|p| p.roles().first())
+            .map(|role| role.role_name().to_owned())),
+        Err(e) => {
+            let failure = aws_failure(e);
+            if failure.code.as_deref() == Some("NoSuchEntity") {
+                Ok(None)
+            } else {
+                Err(failure.into())
+            }
+        }
+    }
 }
 
 async fn instances(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
@@ -62,29 +92,14 @@ async fn instances(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
             let volume =
                 volume_id.and_then(|id| volumes.iter().find(|v| v.volume_id() == Some(id)));
             let role = match last_part(i.iam_instance_profile().and_then(|p| p.arn())) {
-                Some(profile) => match c
-                    .iam
-                    .get_instance_profile()
-                    .instance_profile_name(profile)
-                    .send()
-                    .await
-                {
-                    Ok(out) => out
-                        .instance_profile()
-                        .and_then(|p| p.roles().first())
-                        .map(|role| role.role_name().to_owned()),
-                    Err(e) => {
-                        let failure = aws_failure(e);
-                        // A terminated instance still names its profile after a destroy deleted it.
-                        if failure.code.as_deref() == Some("NoSuchEntity") {
-                            None
-                        } else {
-                            return Err(failure.into());
-                        }
-                    }
-                },
-                None => None,
+                Some(profile) if !profile.is_empty() => role_of_profile(c, &profile).await?,
+                _ => None,
             };
+            let group = i
+                .tags()
+                .iter()
+                .find(|t| t.key() == Some("aws:autoscaling:groupName"))
+                .map(|t| text(t.value(), ""));
             Ok(Some((
                 r.arn.clone(),
                 DesignFact::Instance {
@@ -96,6 +111,7 @@ async fn instances(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
                         .and_then(|v| v.volume_type())
                         .map(|t| t.as_str().to_owned()),
                     role,
+                    group,
                 },
             )))
         }
@@ -485,6 +501,174 @@ async fn roles(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
     .await
 }
 
+async fn auto_scaling_groups(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
+    if rs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all = all!(c.autoscaling.describe_auto_scaling_groups());
+    let found = try_join_all(rs.iter().map(|r| {
+        let all = &all;
+        async move {
+            let Some(g) = all
+                .iter()
+                .find(|g| g.auto_scaling_group_name() == Some(r.id.as_str()))
+            else {
+                return Ok::<_, TagsError>(None);
+            };
+            let (data, policies) = tokio::try_join!(launch_template_of(c, g), async {
+                let out = c
+                    .autoscaling
+                    .describe_policies()
+                    .set_auto_scaling_group_name(g.auto_scaling_group_name().map(str::to_owned))
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+                Ok::<_, TagsError>(out.scaling_policies().to_vec())
+            })?;
+            let ebs = data
+                .as_ref()
+                .and_then(|d| d.block_device_mappings().first())
+                .and_then(|m| m.ebs());
+            let profile = data
+                .as_ref()
+                .and_then(|d| d.iam_instance_profile())
+                .and_then(|p| p.name().map(str::to_owned).or_else(|| last_part(p.arn())));
+            let cpu = policies.iter().find(|p| {
+                p.policy_type() == Some("TargetTrackingScaling")
+                    && p.target_tracking_configuration()
+                        .and_then(|t| t.predefined_metric_specification())
+                        .and_then(|m| m.predefined_metric_type())
+                        .map(|t| t.as_str())
+                        == Some("ASGAverageCPUUtilization")
+            });
+            let role = match profile {
+                Some(profile) if !profile.is_empty() => role_of_profile(c, &profile).await?,
+                _ => None,
+            };
+            Ok(Some((
+                r.arn.clone(),
+                DesignFact::Group {
+                    instance_type: text(
+                        data.as_ref()
+                            .and_then(|d| d.instance_type())
+                            .map(|t| t.as_str()),
+                        "",
+                    ),
+                    volume_gb: ebs.and_then(|e| e.volume_size()).map(i64::from),
+                    volume_type: ebs
+                        .and_then(|e| e.volume_type())
+                        .map(|t| t.as_str().to_owned()),
+                    min: i64::from(g.min_size().unwrap_or(0)),
+                    max: i64::from(g.max_size().unwrap_or(0)),
+                    desired: i64::from(g.desired_capacity().unwrap_or(0)),
+                    cpu_target: cpu
+                        .and_then(|p| p.target_tracking_configuration())
+                        .and_then(|t| t.target_value()),
+                    role,
+                },
+            )))
+        }
+    }))
+    .await?;
+    Ok(found.into_iter().flatten().collect())
+}
+
+async fn topics(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
+    try_join_all(rs.iter().map(|r| async move {
+        let out = c
+            .sns
+            .get_topic_attributes()
+            .topic_arn(&r.arn)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        let fifo = out
+            .attributes()
+            .and_then(|a| a.get("FifoTopic"))
+            .map(String::as_str)
+            == Some("true");
+        Ok::<_, TagsError>((r.arn.clone(), DesignFact::Topic { fifo }))
+    }))
+    .await
+}
+
+async fn cdns(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
+    if rs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all = distributions(c).await?;
+    Ok(rs
+        .iter()
+        .filter_map(|r| {
+            let d = all.iter().find(|d| d.id() == r.id)?;
+            Some((
+                r.arn.clone(),
+                DesignFact::Cdn {
+                    price_class: d.price_class().as_str().to_owned(),
+                    domain_name: d.domain_name().to_owned(),
+                },
+            ))
+        })
+        .collect())
+}
+
+async fn zones(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
+    try_join_all(rs.iter().map(|r| async move {
+        let (zone, records) = tokio::try_join!(
+            async {
+                let call = c.route53.get_hosted_zone().id(&r.id).send();
+                Ok::<_, TagsError>(call.await.map_err(aws_failure)?)
+            },
+            records_of(c, &r.id),
+        )?;
+        let records = records
+            .iter()
+            .filter(|x| x.r#type().as_str() == "A" && x.alias_target().is_some())
+            .map(|x| DnsRecord {
+                name: plain_dns(Some(x.name())),
+                failover: x.failover().map(|f| f.as_str().to_owned()),
+                weight: x.weight(),
+            })
+            .collect();
+        Ok::<_, TagsError>((
+            r.arn.clone(),
+            DesignFact::Dns {
+                domain: plain_dns(zone.hosted_zone().map(|z| z.name())),
+                records,
+            },
+        ))
+    }))
+    .await
+}
+
+async fn apis(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
+    try_join_all(rs.iter().map(|r| async move {
+        let (api, stage) = tokio::join!(
+            c.apigateway.get_api().api_id(&r.id).send(),
+            c.apigateway
+                .get_stage()
+                .api_id(&r.id)
+                .stage_name("$default")
+                .send(),
+        );
+        let api = api.map_err(aws_failure)?;
+        // No $default stage: no throttling to read.
+        let settings = stage.ok().and_then(|s| s.default_route_settings().cloned());
+        Ok::<_, TagsError>((
+            r.arn.clone(),
+            DesignFact::Api {
+                endpoint: text(api.api_endpoint(), ""),
+                throttle_rate: settings.as_ref().and_then(|s| s.throttling_rate_limit()),
+                throttle_burst: settings
+                    .as_ref()
+                    .and_then(|s| s.throttling_burst_limit())
+                    .map(i64::from),
+            },
+        ))
+    }))
+    .await
+}
+
 impl AwsTagStore {
     pub(super) async fn read_design_facts(
         &self,
@@ -526,7 +710,25 @@ impl AwsTagStore {
             secrets(&c, &secret),
             roles(&c, &role),
         )?;
-        Ok([a, b, d, e, f, g, h, i, j, k, l, m, n]
+        let (asg, topic, cdn, zone, api) = (
+            kinds("autoscaling", "auto-scaling-group"),
+            kinds("sns", "topic"),
+            kinds("cloudfront", "distribution"),
+            kinds("route53", "hostedzone"),
+            kinds("apigateway", "api"),
+        );
+        let (o, p, q, s, t) = tokio::try_join!(
+            auto_scaling_groups(&c, &asg),
+            topics(&c, &topic),
+            cdns(&c, &cdn),
+            zones(&c, &zone),
+            apis(&c, &api),
+        )?;
+        let nats = kinds("ec2", "natgateway")
+            .into_iter()
+            .map(|r| (r.arn.clone(), DesignFact::Nat))
+            .collect();
+        Ok([a, b, d, e, f, g, h, i, j, k, l, m, n, o, p, q, s, t, nats]
             .into_iter()
             .flatten()
             .collect())

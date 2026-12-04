@@ -38,14 +38,32 @@ impl TagsUseCases {
         }
     }
 
-    /// Every tagged resource, once each.
+    /// Every tagged resource, once each. A deleted NAT gateway is gone, and costs nothing.
     async fn everything(&self) -> Result<Vec<Found>, TagsError> {
-        let (tagged, databases, caches, roles) = tokio::try_join!(
+        let (tagged, databases, caches, roles, groups, distributions, zones, apis) = tokio::try_join!(
             self.store.tagged(),
             self.store.databases(),
             self.store.caches(),
-            self.store.roles()
+            self.store.roles(),
+            self.store.groups(),
+            self.store.distributions(),
+            self.store.zones(),
+            self.store.apis(),
         )?;
-        Ok(rules::merge(vec![tagged, databases, caches, roles]))
+        let mut all = rules::merge(vec![
+            tagged,
+            databases,
+            caches,
+            roles,
+            groups,
+            distributions,
+            zones,
+            apis,
+        ]);
+        if all.iter().any(|f| rules::nat_gateway_id(&f.arn).is_some()) {
+            let gone = self.store.gone_nat_gateways().await?;
+            all.retain(|f| rules::nat_gateway_id(&f.arn).is_none_or(|id| !gone.contains(&id)));
+        }
+        Ok(all)
     }
 }

@@ -1649,6 +1649,55 @@ def scenario(base, sfx, with_lambda=True):
     # tf-demo has an instance, a balancer, a database, a cache, a function, a role with statements.
     _, held = step("tags design held", "GET", "/tags/design?key=Project&value=tf-demo")
     steps.append(("tags design held values", 200, held, True, 200))
+    # Epic 18 M4: the Tier B kinds (Auto Scaling group, SNS topic, NAT gateway, CloudFront, Route 53, HTTP API),
+    # on two stacks held like tf-demo: Project=edge (all six) and Project=dual (failover aliases, a FIFO topic).
+    # Compared exactly; the checks of what they hold run only when the stack is applied (asked of the Next.js API,
+    # so both runs have the same steps).
+    for stack in ("edge", "dual"):
+        q = f"key=Project&value={stack}"
+        held = {}
+        for what in ("resources", "diagram", "design", "cost"):
+            _, held[what] = step(f"tags {stack} {what}", "GET", f"/tags/{what}?{q}", expect=200)
+            steps.append((f"tags {stack} {what} values", 200, held[what], True, 200))
+        if not (call(BASES["next"], "GET", f"/tags/resources?{q}")[1] or {}).get("resources"):
+            continue
+        res = held["resources"].get("resources", []) if isinstance(held["resources"], dict) else []
+        kinds = {f"{r['service']}:{r['type']}" for r in res}
+        must(f"tags {stack} found by service", {"autoscaling:auto-scaling-group", "route53:hostedzone", "sns:topic", "ec2:natgateway"} <= kinds
+             and (stack != "edge" or {"cloudfront:distribution", "apigateway:api"} <= kinds))
+        group = next((r for r in res if r["type"] == "auto-scaling-group"), {})
+        must(f"tags {stack} group by name", group.get("id") == group.get("name") == f"{stack}-{'web' if stack == 'edge' else 'fleet'}")
+        dg = held["diagram"] if isinstance(held["diagram"], dict) else {}
+        link_kinds = {l["kind"] for l in dg.get("links", [])}
+        must(f"tags {stack} link kinds", {"member", "alias", "subscription", "target"} <= link_kinds and (stack != "edge" or {"origin", "integration"} <= link_kinds))
+        node = {n["arn"]: n for n in dg.get("nodes", [])}
+        must(f"tags {stack} target group to group", any(l["kind"] == "target" and node.get(l["to"], {}).get("type") == "auto-scaling-group" for l in dg.get("links", [])))
+        must(f"tags {stack} group placed", len(node.get(group.get("arn"), {}).get("subnetIds", [])) == 2)
+        must(f"tags {stack} nat placed", all(len(n["subnetIds"]) == 1 for n in dg.get("nodes", []) if n["type"] == "natgateway"))
+        alias = sorted(l["label"] for l in dg.get("links", []) if l["kind"] == "alias")
+        must(f"tags {stack} alias labels", alias == ([""] if stack == "edge" else ["primary", "secondary"]))
+        if stack == "edge":
+            origins = sorted((l["label"], node.get(l["to"], {}).get("type")) for l in dg.get("links", []) if l["kind"] == "origin")
+            must("tags edge origins", origins == [("/edge-lb/*", "loadbalancer"), ("default", "bucket")])
+            routes = sorted(l["label"] for l in dg.get("links", []) if l["kind"] == "integration")
+            must("tags edge integrations", routes == ["$default", "ANY /edge-status", "ANY /edge-status/{proxy+}"])
+        design = held["design"] if isinstance(held["design"], dict) else {}
+        facts = [n.get("fact") or {} for n in design.get("nodes", [])]
+        by_kind = lambda k: [f for f in facts if f.get("kind") == k]
+        must(f"design {stack} group fact", [sorted(f) for f in by_kind("group")] == [["cpuTarget", "desired", "instanceType", "kind", "max", "min", "role", "volumeGb", "volumeType"]])
+        must(f"design {stack} instances in the group", any(f.get("group") == group.get("name") for f in by_kind("instance")))
+        must(f"design {stack} topic fact", by_kind("topic") == [{"kind": "topic", "fifo": stack == "dual"}])
+        must(f"design {stack} nat fact", by_kind("nat") and all(f == {"kind": "nat"} for f in by_kind("nat")))
+        dns = by_kind("dns")
+        must(f"design {stack} dns fact", len(dns) == 1 and dns[0]["domain"] == f"{stack}.example" and all(set(r) == {"name", "failover", "weight"} for r in dns[0]["records"]))
+        if stack == "edge":
+            must("design edge cdn fact", [sorted(f) for f in by_kind("cdn")] == [["domainName", "kind", "priceClass"]])
+            must("design edge api fact", [(f["throttleRate"], f["throttleBurst"]) for f in by_kind("api")] == [(200, 100)])
+        cost = held["cost"] if isinstance(held["cost"], dict) else {}
+        charge = {f"{i['service']}:{i['type']}": i["charge"] for i in cost.get("items", [])}
+        must(f"cost {stack} charges", charge.get("autoscaling:auto-scaling-group") == "free" and charge.get("ec2:launch-template") == "free"
+             and charge.get("route53:hostedzone") == "use" and charge.get("sns:topic") == ("unpriced" if stack == "dual" else "use")
+             and (stack != "edge" or (charge.get("cloudfront:distribution") == "unpriced" and charge.get("apigateway:api") == "use")))
     # --- POST /cost/estimate: resources a design describes, priced before they exist (epic 17).
     def est(i, name, service, type_, fact=None):
         return {"id": i, "name": name, "service": service, "type": type_, "fact": fact}
@@ -1692,6 +1741,31 @@ def scenario(base, sfx, with_lambda=True):
                         ("bad service", {"region": "us-east-1", "items": [est("a", "a", "EC2", "vpc")]}), ("bad kind", one({"kind": "zzz"})),
                         ("float", one({"kind": "volume", "sizeGb": 8.5, "volumeType": "gp3"})), ("bad text", one({"kind": "volume", "sizeGb": 8, "volumeType": "gp3;"})),
                         ("bool", one({"kind": "queue", "fifo": "yes"})), ("fact not object", one(3)), ("long name", {"region": "us-east-1", "items": [est("a", "n" * 257, "ec2", "vpc")]})):
+        step(f"cost estimate {label}", "POST", "/cost/estimate", body, exact=True, expect=400)
+    # Epic 18 M4: the Tier B kinds. A group and its launch template are free (its instances are priced one by one).
+    tier_b = {"region": "us-east-1", "items": [
+        est("asg", "shop-web", "autoscaling", "auto-scaling-group"),
+        est("lt", "shop-web", "ec2", "launch-template"),
+        est("topic", "shop-events", "sns", "topic", {"kind": "topic", "fifo": False}),
+        est("fifo", "shop-orders.fifo", "sns", "topic", {"kind": "topic", "fifo": True}),
+        est("nat", "shop-nat", "ec2", "natgateway", {"kind": "nat"}),
+        est("cdn", "shop-cdn", "cloudfront", "distribution", {"kind": "cdn", "priceClass": "PriceClass_100"}),
+        est("dns", "shop.example", "route53", "hostedzone", {"kind": "dns"}),
+        est("api", "shop-api", "apigateway", "api", {"kind": "api"}),
+    ]}
+    _, tb = step("cost estimate tier b", "POST", "/cost/estimate", tier_b, exact=True, expect=200)
+    tb = tb or {}
+    tby = {i["id"]: i for i in tb.get("items", [])}
+    must("estimate tier b charges", [(i["id"], i["charge"]) for i in tb.get("items", [])] == [
+        ("asg", "free"), ("lt", "free"), ("topic", "use"), ("fifo", "unpriced"), ("nat", "fixed"), ("cdn", "unpriced"), ("dns", "use"), ("api", "use")])
+    must("estimate tier b notes", tby.get("topic", {}).get("note") == "Deliveries to SQS queues and Lambda functions cost nothing more."
+         and (tby.get("dns", {}).get("note") or "").startswith("The hosted zone's monthly charge") and (tby.get("cdn", {}).get("note") or "").startswith("CloudFront is paid"))
+    if tb.get("source") in ("aws", "saved"):
+        # SNS gives its first million publishes free: the rate shown is the first tier that costs something.
+        rate = lambda i: [r["unitPrice"] for r in tby.get(i, {}).get("perUse", [])]
+        must("estimate tier b rates", (rate("topic"), rate("dns"), rate("api")) == (["0.0000005"], ["0.0000004"], ["0.000001"]))
+    for label, fact in (("bad price class", {"kind": "cdn", "priceClass": "Price/Class"}), ("no price class", {"kind": "cdn"}), ("topic fifo text", {"kind": "topic", "fifo": "no"})):
+        body = {"region": "us-east-1", "items": [est("a", "a", "cloudfront", "distribution", fact)]}
         step(f"cost estimate {label}", "POST", "/cost/estimate", body, exact=True, expect=400)
     sm("DeleteSecret", SecretId=tsecret, ForceDeleteWithoutRecovery=True)
     for _ in range(20):  # a table can't be deleted while it is still being created

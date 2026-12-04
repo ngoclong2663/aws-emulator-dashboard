@@ -2,7 +2,7 @@
 //! (`GET /tags/design`), and the pure rule that reads a role's policies.
 
 use percent_encoding::percent_decode_str;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use serde_json::Value;
 
 use super::{DiagramLink, DiagramNode};
@@ -30,6 +30,8 @@ pub enum DesignFact {
         volume_type: Option<String>,
         /// The role of its instance profile.
         role: Option<String>,
+        /// The Auto Scaling group that launched it (its aws:autoscaling:groupName tag).
+        group: Option<String>,
     },
     Balancer {
         balancer_type: String,
@@ -95,6 +97,56 @@ pub enum DesignFact {
     Role {
         statements: Vec<AllowStatement>,
     },
+    /// From its launch template: type, root volume, the role of its instance profile.
+    /// `cpu_target`: a target tracking policy on average CPU.
+    Group {
+        instance_type: String,
+        volume_gb: Option<i64>,
+        volume_type: Option<String>,
+        min: i64,
+        max: i64,
+        desired: i64,
+        #[serde(serialize_with = "js_number")]
+        cpu_target: Option<f64>,
+        role: Option<String>,
+    },
+    Topic {
+        fifo: bool,
+    },
+    Nat,
+    Cdn {
+        price_class: String,
+        domain_name: String,
+    },
+    /// Its alias A records, in Route 53's order.
+    Dns {
+        domain: String,
+        records: Vec<DnsRecord>,
+    },
+    /// The $default stage's throttling.
+    Api {
+        endpoint: String,
+        #[serde(serialize_with = "js_number")]
+        throttle_rate: Option<f64>,
+        throttle_burst: Option<i64>,
+    },
+}
+
+/// An alias A record: its name without the final dot, failover role, weight.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DnsRecord {
+    pub name: String,
+    pub failover: Option<String>,
+    pub weight: Option<i64>,
+}
+
+/// A number as JavaScript writes it: 50, not 50.0.
+fn js_number<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+    match value {
+        Some(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => serializer.serialize_i64(*n as i64),
+        Some(n) => serializer.serialize_f64(*n),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// A node of the diagram with what the resource is.
@@ -213,6 +265,45 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&fact).unwrap(),
             serde_json::json!({ "kind": "queue", "fifo": true, "url": "u", "deadLetterArn": null })
+        );
+        assert_eq!(
+            serde_json::to_string(&DesignFact::Nat).unwrap(),
+            r#"{"kind":"nat"}"#
+        );
+        let fact = DesignFact::Api {
+            endpoint: "https://a".into(),
+            throttle_rate: Some(100.0),
+            throttle_burst: Some(50),
+        };
+        assert_eq!(
+            serde_json::to_string(&fact).unwrap(),
+            r#"{"kind":"api","endpoint":"https://a","throttleRate":100,"throttleBurst":50}"#
+        );
+        let fact = DesignFact::Group {
+            instance_type: "t3.micro".into(),
+            volume_gb: Some(8),
+            volume_type: Some("gp3".into()),
+            min: 2,
+            max: 4,
+            desired: 2,
+            cpu_target: Some(50.5),
+            role: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&fact).unwrap(),
+            serde_json::json!({ "kind": "group", "instanceType": "t3.micro", "volumeGb": 8, "volumeType": "gp3", "min": 2, "max": 4, "desired": 2, "cpuTarget": 50.5, "role": null })
+        );
+        let fact = DesignFact::Dns {
+            domain: "edge.example".into(),
+            records: vec![DnsRecord {
+                name: "www.edge.example".into(),
+                failover: Some("PRIMARY".into()),
+                weight: None,
+            }],
+        };
+        assert_eq!(
+            serde_json::to_value(&fact).unwrap(),
+            serde_json::json!({ "kind": "dns", "domain": "edge.example", "records": [{ "name": "www.edge.example", "failover": "PRIMARY", "weight": null }] })
         );
     }
 }

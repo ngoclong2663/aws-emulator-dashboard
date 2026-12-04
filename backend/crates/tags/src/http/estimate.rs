@@ -30,7 +30,7 @@ fn fields_of(kind: &str) -> Option<&'static [(&'static str, Field)]> {
         ],
         "volume" => &[("sizeGb", Int(1_000_000.0)), ("volumeType", Text)],
         "balancer" => &[("balancerType", Text), ("publicZones", Int(64.0))],
-        "nat" | "address" | "serverless-cache" | "bus" | "secret" => &[],
+        "nat" | "address" | "serverless-cache" | "bus" | "secret" | "dns" | "api" => &[],
         "database" => &[
             ("instanceClass", Text),
             ("engine", Text),
@@ -49,6 +49,8 @@ fn fields_of(kind: &str) -> Option<&'static [(&'static str, Field)]> {
         "function" => &[("arm", Bool), ("memoryMb", Int(10240.0))],
         "queue" => &[("fifo", Bool)],
         "parameter" => &[("advanced", Bool)],
+        "topic" => &[("fifo", Bool)],
+        "cdn" => &[("priceClass", Text)],
         _ => return None,
     })
 }
@@ -175,6 +177,12 @@ fn fact_of(raw: Option<&Value>, n: usize) -> Result<Option<CostFact>, String> {
         "queue" => CostFact::Queue { fifo: b("fifo") },
         "bus" => CostFact::Bus,
         "secret" => CostFact::Secret,
+        "topic" => CostFact::Topic { fifo: b("fifo") },
+        "cdn" => CostFact::Cdn {
+            price_class: t("priceClass"),
+        },
+        "dns" => CostFact::Dns,
+        "api" => CostFact::Api,
         _ => CostFact::Parameter {
             advanced: b("advanced"),
         },
@@ -327,6 +335,30 @@ mod tests {
             )),
             "Resource 1: fact.sizeGb must be a whole number from 0 to 1000000"
         );
+        assert_eq!(
+            message(one(json!({ "kind": "topic", "fifo": "no" }))),
+            "Resource 1: fact.fifo must be true or false"
+        );
+        assert_eq!(
+            message(one(json!({ "kind": "cdn", "priceClass": "" }))),
+            "Resource 1: fact.priceClass must be 1 to 64 letters, digits, spaces or . _ -"
+        );
+        let new_kinds = json!({ "region": "us-east-1", "items": [
+            { "id": "t", "name": "t", "service": "sns", "type": "topic", "fact": { "kind": "topic", "fifo": false } },
+            { "id": "c", "name": "c", "service": "cloudfront", "type": "distribution", "fact": { "kind": "cdn", "priceClass": "PriceClass_100" } },
+            { "id": "d", "name": "d", "service": "route53", "type": "hostedzone", "fact": { "kind": "dns" } },
+            { "id": "a", "name": "a", "service": "apigateway", "type": "api", "fact": { "kind": "api" } },
+        ]});
+        let (_, items) = parse(&new_kinds).expect("valid");
+        assert_eq!(items[0].fact, Some(CostFact::Topic { fifo: false }));
+        assert_eq!(
+            items[1].fact,
+            Some(CostFact::Cdn {
+                price_class: "PriceClass_100".into()
+            })
+        );
+        assert_eq!(items[2].fact, Some(CostFact::Dns));
+        assert_eq!(items[3].fact, Some(CostFact::Api));
         assert_eq!(
             message(one(
                 json!({ "kind": "volume", "sizeGb": 1, "volumeType": "gp3!" })

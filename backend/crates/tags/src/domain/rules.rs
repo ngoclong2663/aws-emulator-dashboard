@@ -21,6 +21,24 @@ pub fn parse_arn(arn: &str) -> ArnParts {
     if service == "sqs" {
         return part("queue", resource);
     }
+    // A topic's ARN ends with its name; a subscription's adds its ID.
+    if service == "sns" {
+        let name = resource.split(':').next().unwrap_or_default().to_owned();
+        return part("topic", name);
+    }
+    // autoScalingGroup:<uuid>:autoScalingGroupName/<name>: known by its name. Lowercase, as the
+    // estimate API takes types.
+    if service == "autoscaling" && resource.starts_with("autoScalingGroup:") {
+        let name = resource.split("autoScalingGroupName/").nth(1);
+        return part("auto-scaling-group", name.unwrap_or(&resource).to_owned());
+    }
+    // An HTTP API: arn:aws:apigateway:<region>::/apis/<id>.
+    if service == "apigateway"
+        && let Some(rest) = resource.strip_prefix("/apis/")
+    {
+        let id = rest.split('/').next().unwrap_or_default().to_owned();
+        return part("api", id);
+    }
     let Some(cut) = resource.find(['/', ':']) else {
         return part(&resource, resource.clone());
     };
@@ -39,6 +57,12 @@ pub fn parse_arn(arn: &str) -> ArnParts {
         id = id.split(':').next().unwrap_or_default().to_owned();
     }
     part(kind, id)
+}
+
+/// The ID of the NAT gateway an ARN names, if it names one.
+pub fn nat_gateway_id(arn: &str) -> Option<String> {
+    let p = parse_arn(arn);
+    (p.service == "ec2" && p.kind == "natgateway").then_some(p.id)
 }
 
 /// The `Name` tag, else the service's own name (a security group's), else one from the ID: a load
@@ -176,6 +200,44 @@ mod tests {
         assert_eq!(
             parts("arn:aws:elasticache:us-east-1:0:replicationgroup:tf"),
             t("elasticache", "replicationgroup", "tf")
+        );
+        assert_eq!(
+            parts("arn:aws:sns:us-east-1:0:alerts"),
+            t("sns", "topic", "alerts")
+        );
+        assert_eq!(
+            parts("arn:aws:sns:us-east-1:0:alerts:7f1c-sub"),
+            t("sns", "topic", "alerts")
+        );
+        assert_eq!(
+            parts(
+                "arn:aws:autoscaling:us-east-1:0:autoScalingGroup:1a2b:autoScalingGroupName/edge-web"
+            ),
+            t("autoscaling", "auto-scaling-group", "edge-web")
+        );
+        assert_eq!(
+            parts("arn:aws:autoscaling:us-east-1:0:autoScalingGroup:1a2b"),
+            t("autoscaling", "auto-scaling-group", "autoScalingGroup:1a2b")
+        );
+        assert_eq!(
+            parts("arn:aws:autoscaling:us-east-1:0:scalingPolicy:1:autoScalingGroupName/g"),
+            t("autoscaling", "scalingPolicy", "1:autoScalingGroupName/g")
+        );
+        assert_eq!(
+            parts("arn:aws:apigateway:us-east-1::/apis/a1b2c3"),
+            t("apigateway", "api", "a1b2c3")
+        );
+        assert_eq!(
+            parts("arn:aws:apigateway:us-east-1::/apis/a1b2c3/stages/$default"),
+            t("apigateway", "api", "a1b2c3")
+        );
+        assert_eq!(
+            parts("arn:aws:cloudfront::0:distribution/E1"),
+            t("cloudfront", "distribution", "E1")
+        );
+        assert_eq!(
+            parts("arn:aws:route53:::hostedzone/Z1"),
+            t("route53", "hostedzone", "Z1")
         );
     }
 

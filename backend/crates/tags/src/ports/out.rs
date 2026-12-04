@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
 
@@ -25,6 +25,15 @@ pub trait TagStore: Send + Sync + 'static {
     async fn databases(&self) -> R<Vec<Found>>;
     async fn caches(&self) -> R<Vec<Found>>;
     async fn roles(&self) -> R<Vec<Found>>;
+    /// It leaves out Auto Scaling groups, CloudFront distributions, Route 53 hosted zones and
+    /// HTTP APIs too, which have tags (measured): read from each service.
+    async fn groups(&self) -> R<Vec<Found>>;
+    async fn distributions(&self) -> R<Vec<Found>>;
+    async fn zones(&self) -> R<Vec<Found>>;
+    async fn apis(&self) -> R<Vec<Found>>;
+    /// The IDs of the NAT gateways deleted or being deleted: EC2 lists a deleted one, with its
+    /// tags, for about an hour (measured).
+    async fn gone_nat_gateways(&self) -> R<HashSet<String>>;
     /// For these `service:type` kinds, by resource ID: the VPC, and a security group's name.
     async fn extras(&self, kinds: &BTreeSet<String>) -> R<HashMap<String, Extra>>;
     /// Where these resources sit and how they link, as the services say: only their kinds are read.

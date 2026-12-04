@@ -34,6 +34,11 @@ pub struct Clients {
     pub lambda: aws_sdk_lambda::Client,
     pub logs: aws_sdk_cloudwatchlogs::Client,
     pub tagging: aws_sdk_resourcegroupstagging::Client,
+    pub autoscaling: aws_sdk_autoscaling::Client,
+    pub sns: aws_sdk_sns::Client,
+    pub cloudfront: aws_sdk_cloudfront::Client,
+    pub route53: aws_sdk_route53::Client,
+    pub apigateway: aws_sdk_apigatewayv2::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -137,6 +142,13 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
     let iam = aws_sdk_iam::config::Builder::from(&config)
         .region(Region::new("us-east-1"))
         .build();
+    // Global services: their API lives in us-east-1 whatever the emulator's region.
+    let cloudfront = aws_sdk_cloudfront::config::Builder::from(&config)
+        .region(Region::new("us-east-1"))
+        .build();
+    let route53 = aws_sdk_route53::config::Builder::from(&config)
+        .region(Region::new("us-east-1"))
+        .build();
 
     Ok(Clients {
         s3: aws_sdk_s3::Client::from_conf(s3),
@@ -157,6 +169,11 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         lambda: aws_sdk_lambda::Client::new(&config),
         logs: aws_sdk_cloudwatchlogs::Client::new(&config),
         tagging: aws_sdk_resourcegroupstagging::Client::new(&config),
+        autoscaling: aws_sdk_autoscaling::Client::new(&config),
+        sns: aws_sdk_sns::Client::new(&config),
+        cloudfront: aws_sdk_cloudfront::Client::from_conf(cloudfront),
+        route53: aws_sdk_route53::Client::from_conf(route53),
+        apigateway: aws_sdk_apigatewayv2::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

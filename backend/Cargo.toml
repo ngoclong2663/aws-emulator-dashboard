@@ -60,6 +60,11 @@ aws-sdk-lambda = "1"
 aws-sdk-cloudwatchlogs = "1"
 aws-sdk-resourcegroupstagging = "1"
 aws-sdk-pricing = "1"
+aws-sdk-autoscaling = "1"
+aws-sdk-sns = "1"
+aws-sdk-cloudfront = "1"
+aws-sdk-route53 = "1"
+aws-sdk-apigatewayv2 = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Workspace crates
@@ -109,5 +114,25 @@ opt-level = 0
 debug = false
 
 [profile.dev.package.aws-sdk-resourcegroupstagging]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-autoscaling]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-sns]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-cloudfront]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-route53]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-apigatewayv2]
 opt-level = 0
 debug = false

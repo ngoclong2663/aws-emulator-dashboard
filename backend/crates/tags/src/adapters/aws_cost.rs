@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use futures::future::try_join_all;
 use shared::aws::{Clients, aws_failure};
 
-use super::AwsTagStore;
+use super::{AwsTagStore, aws_tags::distributions};
 use crate::{
     domain::{TaggedResource, cost::CostFact},
     error::TagsError,
@@ -292,6 +292,22 @@ async fn parameters(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
     ))
 }
 
+async fn cdns(c: &Clients, rs: &[&TaggedResource]) -> R<Facts> {
+    if rs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all = distributions(c).await?;
+    Ok(matched(
+        rs,
+        &all,
+        |d| Some(d.id()),
+        |d| CostFact::Cdn {
+            price_class: d.price_class().as_str().to_owned(),
+        },
+        false,
+    ))
+}
+
 /// Facts known from the ARN alone.
 fn from_arns(all: &[TaggedResource]) -> Facts {
     all.iter()
@@ -305,6 +321,11 @@ fn from_arns(all: &[TaggedResource]) -> Facts {
                 },
                 ("events", "event-bus") => CostFact::Bus,
                 ("secretsmanager", "secret") => CostFact::Secret,
+                ("sns", "topic") => CostFact::Topic {
+                    fifo: r.id.ends_with(".fifo"),
+                },
+                ("route53", "hostedzone") => CostFact::Dns,
+                ("apigateway", "api") => CostFact::Api,
                 _ => return None,
             };
             Some((r.arn.clone(), fact))
@@ -325,6 +346,7 @@ impl AwsTagStore {
             kinds("elasticloadbalancing", "loadbalancer"),
             kinds("rds", "db"),
         );
+        let distribution = kinds("cloudfront", "distribution");
         let (group, cluster, bucket, table, function, parameter) = (
             kinds("elasticache", "replicationgroup"),
             kinds("elasticache", "cluster"),
@@ -343,9 +365,10 @@ impl AwsTagStore {
             tables(&c, &table),
             functions(&c, &function),
             parameters(&c, &parameter),
+            cdns(&c, &distribution),
         )?;
-        let (a, b, d, e, f, g, h, i, j) = lists;
-        Ok([from_arns(all), a, b, d, e, f, g, h, i, j]
+        let (a, b, d, e, f, g, h, i, j, k) = lists;
+        Ok([from_arns(all), a, b, d, e, f, g, h, i, j, k]
             .into_iter()
             .flatten()
             .collect())

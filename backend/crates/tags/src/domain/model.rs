@@ -73,8 +73,10 @@ pub struct DiagramNode {
     pub public: Option<bool>,
 }
 
-/// `listener`, `target`, `trigger`, `rule` or `network`, as in the Next.js API. Ordered by its
-/// fields, as the Next.js API sorts them.
+/// `listener`, `target`, `trigger`, `rule`, `network`, `subscription` (topic → queue or
+/// function), `origin` (distribution → bucket or load balancer), `alias` (hosted zone → what its
+/// alias records point to), `integration` (HTTP API → function) or `member` (Auto Scaling group →
+/// its instances), as in the Next.js API. Ordered by its fields, as the Next.js API sorts them.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DiagramLink {
     pub from: String,

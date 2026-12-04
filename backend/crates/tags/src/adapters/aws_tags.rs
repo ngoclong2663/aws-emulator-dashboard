@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use async_trait::async_trait;
 use futures::future::try_join_all;
@@ -27,6 +27,25 @@ impl AwsTagStore {
     pub(super) async fn clients(&self) -> R<Clients> {
         Ok(self.aws.get().await?)
     }
+}
+
+/// Every CloudFront distribution.
+pub(super) async fn distributions(
+    c: &Clients,
+) -> R<Vec<aws_sdk_cloudfront::types::DistributionSummary>> {
+    let pages = c
+        .cloudfront
+        .list_distributions()
+        .into_paginator()
+        .send()
+        .collect::<Result<Vec<_>, _>>()
+        .await
+        .map_err(aws_failure)?;
+    Ok(pages
+        .iter()
+        .filter_map(|p| p.distribution_list())
+        .flat_map(|l| l.items().iter().cloned())
+        .collect())
 }
 
 fn owned(value: Option<&str>) -> String {
@@ -132,6 +151,116 @@ impl TagStore for AwsTagStore {
             })
         }))
         .await
+    }
+
+    async fn groups(&self) -> R<Vec<Found>> {
+        let c = self.clients().await?;
+        let groups = all!(c.autoscaling.describe_auto_scaling_groups());
+        Ok(groups
+            .iter()
+            .map(|g| Found {
+                arn: owned(g.auto_scaling_group_arn()),
+                tags: to_tags(g.tags().iter().map(|t| (t.key(), t.value()))),
+                vpc_id: None,
+            })
+            .collect())
+    }
+
+    async fn distributions(&self) -> R<Vec<Found>> {
+        let c = self.clients().await?;
+        let client = &c.cloudfront;
+        let all = distributions(&c).await?;
+        try_join_all(all.iter().map(|d| async move {
+            let out = client
+                .list_tags_for_resource()
+                .resource(d.arn())
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            let items = out.tags().map(|t| t.items()).unwrap_or_default();
+            Ok::<_, TagsError>(Found {
+                arn: d.arn().to_owned(),
+                tags: to_tags(items.iter().map(|t| (Some(t.key()), t.value()))),
+                vpc_id: None,
+            })
+        }))
+        .await
+    }
+
+    async fn zones(&self) -> R<Vec<Found>> {
+        let c = self.clients().await?;
+        let zones = all!(c.route53.list_hosted_zones());
+        let ids: Vec<String> = zones
+            .iter()
+            .map(|z| z.id().replacen("/hostedzone/", "", 1))
+            .collect();
+        let mut tags: HashMap<String, Tags> = HashMap::new();
+        // At most 10 a call.
+        for chunk in ids.chunks(10) {
+            let out = c
+                .route53
+                .list_tags_for_resources()
+                .resource_type(aws_sdk_route53::types::TagResourceType::Hostedzone)
+                .set_resource_ids(Some(chunk.to_vec()))
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            for set in out.resource_tag_sets() {
+                let pairs = set.tags().iter().map(|t| (t.key(), t.value()));
+                tags.insert(owned(set.resource_id()), to_tags(pairs));
+            }
+        }
+        Ok(ids
+            .into_iter()
+            .map(|id| Found {
+                arn: format!("arn:aws:route53:::hostedzone/{id}"),
+                tags: tags.remove(&id).unwrap_or_default(),
+                vpc_id: None,
+            })
+            .collect())
+    }
+
+    async fn apis(&self) -> R<Vec<Found>> {
+        let c = self.clients().await?;
+        let region = &self.aws.settings().emulator_region;
+        let mut found = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let out = c
+                .apigateway
+                .get_apis()
+                .set_next_token(token)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            found.extend(out.items().iter().map(|a| {
+                Found {
+                    arn: format!("arn:aws:apigateway:{region}::/apis/{}", owned(a.api_id())),
+                    tags: a
+                        .tags()
+                        .map(|t| t.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                        .unwrap_or_default(),
+                    vpc_id: None,
+                }
+            }));
+            token = out
+                .next_token()
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned);
+            if token.is_none() {
+                return Ok(found);
+            }
+        }
+    }
+
+    async fn gone_nat_gateways(&self) -> R<HashSet<String>> {
+        let c = self.clients().await?;
+        let all = all!(c.ec2.describe_nat_gateways());
+        Ok(all
+            .iter()
+            .filter(|g| matches!(g.state().map(|s| s.as_str()), Some("deleted" | "deleting")))
+            .filter_map(|g| g.nat_gateway_id().map(str::to_owned))
+            .collect())
     }
 
     async fn extras(&self, kinds: &BTreeSet<String>) -> R<HashMap<String, Extra>> {

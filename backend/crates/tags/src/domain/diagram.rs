@@ -1,7 +1,12 @@
 //! Pure rules of the diagram: labels, and links matched to the tagged resources. The same as the
 //! Next.js API's.
 
-use std::collections::{BTreeSet, HashMap};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::LazyLock,
+};
+
+use regex::Regex;
 
 use super::{DiagramLink, DiagramNode, Place, TagDiagram, TaggedResource, Wiring, rules};
 
@@ -32,6 +37,55 @@ pub fn bus_and_rule(id: &str) -> (&str, &str) {
     match id.rfind('/') {
         Some(cut) => (&id[..cut], &id[cut + 1..]),
         None => ("default", id),
+    }
+}
+
+/// A DNS name as an alias or origin names it: lowercase, without the final dot or the
+/// `dualstack.` prefix.
+pub fn plain_dns(name: Option<&str>) -> String {
+    let lower = name.unwrap_or_default().to_lowercase();
+    let trimmed = lower.strip_suffix('.').unwrap_or(&lower);
+    trimmed
+        .strip_prefix("dualstack.")
+        .unwrap_or(trimmed)
+        .to_owned()
+}
+
+static S3_DOMAIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(.+)\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$").expect("a valid pattern")
+});
+
+/// The bucket an S3 origin's domain names: `<bucket>.s3.<region>.amazonaws.com` or
+/// `<bucket>.s3.amazonaws.com`.
+pub fn bucket_of_domain(domain: &str) -> Option<String> {
+    let plain = plain_dns(Some(domain));
+    S3_DOMAIN
+        .captures(&plain)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str().to_owned())
+}
+
+static INVOKE_URI: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"functions/(arn:[^/]+)/invocations").expect("a valid pattern"));
+
+/// The function an integration calls: its invoke ARN
+/// (`…:lambda:path/2015-03-31/functions/<arn>/invocations`) or the function's ARN.
+pub fn function_of_uri(uri: Option<&str>) -> Option<String> {
+    let uri = uri.filter(|u| !u.is_empty())?;
+    let arn = INVOKE_URI
+        .captures(uri)
+        .and_then(|c| c.get(1))
+        .map_or(uri, |m| m.as_str());
+    Some(arn.to_owned())
+}
+
+/// An alias record's routing as a label: "primary" or "secondary" (failover), "weighted", or
+/// nothing (simple).
+pub fn alias_label(failover: Option<&str>, weight: Option<i64>) -> String {
+    match (failover.filter(|f| !f.is_empty()), weight) {
+        (Some(f), _) => f.to_lowercase(),
+        (None, Some(_)) => "weighted".to_owned(),
+        (None, None) => String::new(),
     }
 }
 
@@ -169,6 +223,48 @@ mod tests {
         assert_eq!(listener_label("HTTP", None), "HTTP");
         assert_eq!(bus_and_rule("shop/big"), ("shop", "big"));
         assert_eq!(bus_and_rule("nightly"), ("default", "nightly"));
+        assert_eq!(alias_label(Some("PRIMARY"), None), "primary");
+        assert_eq!(alias_label(None, Some(0)), "weighted");
+        assert_eq!(alias_label(None, None), "");
+    }
+
+    #[test]
+    fn dns_names_buckets_and_functions() {
+        assert_eq!(plain_dns(Some("Shop.Example.")), "shop.example");
+        assert_eq!(
+            plain_dns(Some("dualstack.web-1.us-east-1.elb.amazonaws.com.")),
+            "web-1.us-east-1.elb.amazonaws.com"
+        );
+        assert_eq!(plain_dns(None), "");
+        assert_eq!(
+            bucket_of_domain("edge-assets.s3.us-east-1.amazonaws.com").as_deref(),
+            Some("edge-assets")
+        );
+        assert_eq!(
+            bucket_of_domain("edge-assets.s3.amazonaws.com").as_deref(),
+            Some("edge-assets")
+        );
+        assert_eq!(
+            bucket_of_domain("my.site.s3-website-us-east-1.amazonaws.com").as_deref(),
+            Some("my.site")
+        );
+        assert_eq!(
+            bucket_of_domain("Edge-Assets.S3.amazonaws.com.").as_deref(),
+            Some("edge-assets")
+        );
+        assert_eq!(bucket_of_domain("web-1.us-east-1.elb.amazonaws.com"), None);
+        assert_eq!(bucket_of_domain("s3.amazonaws.com"), None);
+        let arn = "arn:aws:lambda:us-east-1:0:function:orders";
+        assert_eq!(
+            function_of_uri(Some(&format!(
+                "arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/{arn}/invocations"
+            )))
+            .as_deref(),
+            Some(arn)
+        );
+        assert_eq!(function_of_uri(Some(arn)).as_deref(), Some(arn));
+        assert_eq!(function_of_uri(Some("")), None);
+        assert_eq!(function_of_uri(None), None);
     }
 
     #[test]

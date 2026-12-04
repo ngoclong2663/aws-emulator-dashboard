@@ -69,6 +69,14 @@ pub enum CostFact {
     Parameter {
         advanced: bool,
     },
+    Topic {
+        fifo: bool,
+    },
+    Cdn {
+        price_class: String,
+    },
+    Dns,
+    Api,
 }
 
 /// A GetProducts query: TERM_MATCH filters, then the product whose usage type (without its region
@@ -390,7 +398,7 @@ impl PriceOrigin {
 // --- What each resource is charged for. ---
 
 /// Kinds with no charge of their own. IAM is free too.
-const FREE: [&str; 17] = [
+const FREE: [&str; 19] = [
     "ec2:vpc",
     "ec2:subnet",
     "ec2:security-group",
@@ -408,6 +416,8 @@ const FREE: [&str; 17] = [
     "events:rule",
     "rds:subgrp",
     "elasticache:subnetgroup",
+    "ec2:launch-template",
+    "autoscaling:auto-scaling-group",
 ];
 
 pub const NOTE_STOPPED: &str = "Stopped: no instance hours. Its volumes and addresses still count.";
@@ -419,6 +429,12 @@ pub const NOTE_SERVERLESS: &str =
 pub const NOTE_BUCKET: &str = "Every object counted as S3 Standard.";
 pub const NOTE_ADVANCED: &str = "Advanced parameters cost extra and aren't priced.";
 pub const NOTE_UNKNOWN: &str = "The console doesn't price this kind of resource.";
+pub const NOTE_FIFO_TOPIC: &str =
+    "FIFO topics are paid per publish and per GB of payload, which aren't priced yet.";
+pub const NOTE_TOPIC: &str = "Deliveries to SQS queues and Lambda functions cost nothing more.";
+pub const NOTE_CDN: &str = "CloudFront is paid per GB out and per request at each edge location, which AWS's regional price files don't hold: not priced.";
+pub const NOTE_ZONE: &str =
+    "The hosted zone's monthly charge is in AWS's global price file, not the region's: not added.";
 
 fn engine_name(engine: &str) -> Option<&'static str> {
     match engine {
@@ -909,7 +925,70 @@ pub fn plan_of(service: &str, kind: &str, fact: Option<&CostFact>, region: &str)
                 free()
             }
         }
+        CostFact::Topic { fifo: true } => unpriced(NOTE_FIFO_TOPIC),
+        CostFact::Topic { fifo: false } => {
+            let key = at.key(
+                "AmazonSNS",
+                &[
+                    ("productFamily", "API Request"),
+                    ("group", "SNS-Requests-Tier1"),
+                ],
+                Some("Requests-Tier1"),
+            );
+            plan(
+                Vec::new(),
+                vec![at.rate(
+                    "Publishes (the first million a month are free)",
+                    "requests (64 KB)",
+                    key,
+                )],
+                Some(NOTE_TOPIC),
+            )
+        }
+        CostFact::Cdn { .. } => unpriced(NOTE_CDN),
+        CostFact::Dns => {
+            let key = at.key(
+                "AmazonRoute53",
+                &[("productFamily", "DNS Query")],
+                Some("DNS-Queries"),
+            );
+            plan(
+                Vec::new(),
+                vec![at.rate(
+                    "DNS queries (alias queries to AWS resources are free)",
+                    "queries",
+                    key,
+                )],
+                Some(NOTE_ZONE),
+            )
+        }
+        CostFact::Api => {
+            let key = at.key(
+                "AmazonApiGateway",
+                &[
+                    ("productFamily", "API Calls"),
+                    ("operation", "ApiGatewayHttpApi"),
+                ],
+                Some("ApiGatewayHttpRequest"),
+            );
+            plan(
+                Vec::new(),
+                vec![at.rate("Requests", "requests (512 KB)", key)],
+                None,
+            )
+        }
     }
+}
+
+/// The price shown for a per-use rate: the first tier that costs something (SNS gives its first
+/// million publishes free), else the first.
+pub fn per_use_price(price: &Price) -> Option<String> {
+    price
+        .tiers
+        .iter()
+        .find(|t| to_scaled(&t.price, 10) > 0)
+        .or_else(|| price.tiers.first())
+        .map(|t| plain_price(&t.price))
 }
 
 /// Every price the plans need, once each, in the order first needed.
@@ -975,8 +1054,7 @@ fn charges_of(plan: &Plan, prices: Option<&Prices>) -> Charges {
         .map(|rate| CostRate {
             label: rate.label.clone(),
             unit: rate.unit.clone(),
-            unit_price: price_of(&rate.key)
-                .and_then(|p| p.tiers.first().map(|t| plain_price(&t.price))),
+            unit_price: price_of(&rate.key).and_then(|p| per_use_price(&p)),
         })
         .collect();
     Charges {
@@ -1209,6 +1287,91 @@ mod tests {
         );
         assert_eq!(queue.charge, "use");
         assert_eq!(keys_of(&[p.clone(), p, queue]).len(), 3);
+    }
+
+    #[test]
+    fn plans_of_the_tier_b_kinds() {
+        let region = "us-east-1";
+        assert_eq!(
+            plan_of("autoscaling", "auto-scaling-group", None, region).charge,
+            "free"
+        );
+        assert_eq!(
+            plan_of("ec2", "launch-template", None, region).charge,
+            "free"
+        );
+        let topic = plan_of(
+            "sns",
+            "topic",
+            Some(&CostFact::Topic { fifo: false }),
+            region,
+        );
+        assert_eq!(topic.charge, "use");
+        assert_eq!(topic.note, Some(NOTE_TOPIC));
+        assert_eq!(
+            topic.per_use[0].label,
+            "Publishes (the first million a month are free)"
+        );
+        assert_eq!(
+            topic.per_use[0].key.id(),
+            "AmazonSNS|regionCode=us-east-1|locationType=AWS Region|productFamily=API Request|group=SNS-Requests-Tier1|Requests-Tier1"
+        );
+        let fifo = plan_of(
+            "sns",
+            "topic",
+            Some(&CostFact::Topic { fifo: true }),
+            region,
+        );
+        assert_eq!(
+            (fifo.charge, fifo.note),
+            ("unpriced", Some(NOTE_FIFO_TOPIC))
+        );
+        let cdn = CostFact::Cdn {
+            price_class: "PriceClass_100".into(),
+        };
+        let cdn = plan_of("cloudfront", "distribution", Some(&cdn), region);
+        assert_eq!((cdn.charge, cdn.note), ("unpriced", Some(NOTE_CDN)));
+        let dns = plan_of("route53", "hostedzone", Some(&CostFact::Dns), region);
+        assert_eq!((dns.charge, dns.note), ("use", Some(NOTE_ZONE)));
+        assert_eq!(dns.per_use[0].unit, "queries");
+        assert_eq!(dns.per_use[0].key.usage.as_deref(), Some("DNS-Queries"));
+        let api = plan_of("apigateway", "api", Some(&CostFact::Api), region);
+        assert_eq!((api.charge, api.note), ("use", None));
+        assert_eq!(api.per_use[0].unit, "requests (512 KB)");
+        assert_eq!(
+            api.per_use[0].key.usage.as_deref(),
+            Some("ApiGatewayHttpRequest")
+        );
+        // Without a fact, the new kinds the console doesn't read are unknown.
+        assert_eq!(
+            plan_of("sns", "topic", None, region).note,
+            Some(NOTE_UNKNOWN)
+        );
+    }
+
+    #[test]
+    fn per_use_shows_the_first_tier_that_costs_something() {
+        let sns = price(&[
+            ("0", Some("1000000"), "0.0000000000"),
+            ("1000000", None, "0.0000005000"),
+        ]);
+        assert_eq!(per_use_price(&sns).as_deref(), Some("0.0000005"));
+        let free = price(&[("0", None, "0.0000000000")]);
+        assert_eq!(per_use_price(&free).as_deref(), Some("0"));
+        assert_eq!(per_use_price(&price(&[])), None);
+        let flat = price(&[("0", None, "0.20")]);
+        assert_eq!(per_use_price(&flat).as_deref(), Some("0.2"));
+        // In a charge: the per-use rate shows it.
+        let topic = plan_of(
+            "sns",
+            "topic",
+            Some(&CostFact::Topic { fifo: false }),
+            "us-east-1",
+        );
+        let prices: Prices = HashMap::from([(topic.per_use[0].key.id(), Some(sns))]);
+        let got = charges_of(&topic, Some(&prices));
+        assert_eq!(got.per_use[0].unit_price.as_deref(), Some("0.0000005"));
+        assert_eq!(got.cents, None);
     }
 
     #[test]

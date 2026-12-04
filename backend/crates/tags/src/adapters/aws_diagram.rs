@@ -7,11 +7,14 @@ use aws_sdk_elasticloadbalancingv2::types::Action;
 use futures::future::try_join_all;
 use shared::aws::{Clients, aws_failure};
 
-use super::AwsTagStore;
+use super::{AwsTagStore, aws_tags::distributions};
 use crate::{
     domain::{
         DiagramLink, GroupRule, Place, SubnetFact, TaggedResource, Wiring,
-        diagram::{bus_and_rule, listener_label, permission_label},
+        diagram::{
+            alias_label, bucket_of_domain, bus_and_rule, function_of_uri, listener_label,
+            permission_label, plain_dns,
+        },
         rules,
     },
     error::TagsError,
@@ -45,6 +48,79 @@ fn link(from: &str, to: &str, kind: &str, label: String) -> DiagramLink {
 /// An instance is known by its ID only.
 fn instance_arn(id: &str) -> String {
     format!("arn:aws:ec2:::instance/{id}")
+}
+
+/// An Auto Scaling group is known by its name.
+fn group_arn(name: &str) -> String {
+    format!("arn:aws:autoscaling:::autoScalingGroup::autoScalingGroupName/{name}")
+}
+
+fn distribution_arn(id: &str) -> String {
+    format!("arn:aws:cloudfront:::distribution/{id}")
+}
+
+/// The launch template data an Auto Scaling group launches its instances with.
+pub(super) async fn launch_template_of(
+    c: &Clients,
+    g: &aws_sdk_autoscaling::types::AutoScalingGroup,
+) -> R<Option<aws_sdk_ec2::types::ResponseLaunchTemplateData>> {
+    let spec = g.launch_template().or_else(|| {
+        g.mixed_instances_policy()
+            .and_then(|m| m.launch_template())
+            .and_then(|l| l.launch_template_specification())
+    });
+    let Some(spec) = spec else { return Ok(None) };
+    let Some(id) = spec.launch_template_id().filter(|id| !id.is_empty()) else {
+        return Ok(None);
+    };
+    let out = c
+        .ec2
+        .describe_launch_template_versions()
+        .launch_template_id(id)
+        .versions(spec.version().unwrap_or("$Default"))
+        .send()
+        .await
+        .map_err(aws_failure)?;
+    Ok(out
+        .launch_template_versions()
+        .first()
+        .and_then(|v| v.launch_template_data())
+        .cloned())
+}
+
+/// Every record of a hosted zone, page by page (Route 53 pages by the next record's name, type
+/// and set).
+pub(super) async fn records_of(
+    c: &Clients,
+    zone_id: &str,
+) -> R<Vec<aws_sdk_route53::types::ResourceRecordSet>> {
+    let mut all = Vec::new();
+    let mut next: (
+        Option<String>,
+        Option<aws_sdk_route53::types::RrType>,
+        Option<String>,
+    ) = (None, None, None);
+    loop {
+        let out = c
+            .route53
+            .list_resource_record_sets()
+            .hosted_zone_id(zone_id)
+            .set_start_record_name(next.0)
+            .set_start_record_type(next.1)
+            .set_start_record_identifier(next.2)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        all.extend(out.resource_record_sets().iter().cloned());
+        if !out.is_truncated() {
+            return Ok(all);
+        }
+        next = (
+            out.next_record_name().map(str::to_owned),
+            out.next_record_type().cloned(),
+            out.next_record_identifier().map(str::to_owned),
+        );
+    }
 }
 
 /// The target groups an action forwards to.
@@ -387,6 +463,198 @@ async fn rules_of(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
     Ok((vec![], links.concat()))
 }
 
+async fn nat_gateways(c: &Clients) -> R<Piece> {
+    let places = all!(c.ec2.describe_nat_gateways())
+        .iter()
+        .filter_map(|g| {
+            let arn = format!("arn:aws:ec2:::natgateway/{}", g.nat_gateway_id()?);
+            Some(place(&arn, owned([g.subnet_id()]), vec![]))
+        })
+        .collect();
+    Ok((places, vec![]))
+}
+
+/// Groups sit in their subnets with their launch template's security groups, link to their
+/// instances, and are the targets of their target groups.
+async fn auto_scaling_groups(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
+    let all = all!(c.autoscaling.describe_auto_scaling_groups());
+    let pieces = try_join_all(
+        all.iter()
+            .filter_map(|g| {
+                let arn = group_arn(g.auto_scaling_group_name()?);
+                nodes.holds(&arn).then_some((g, arn))
+            })
+            .map(|(g, arn)| async move {
+                let data = launch_template_of(c, g).await?;
+                let groups: Vec<String> = data
+                    .iter()
+                    .flat_map(|d| {
+                        d.security_group_ids().iter().cloned().chain(
+                            d.network_interfaces()
+                                .iter()
+                                .flat_map(|n| n.groups().iter().cloned()),
+                        )
+                    })
+                    .collect();
+                let subnets = g
+                    .vpc_zone_identifier()
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(|s| s.trim().to_owned())
+                    .collect();
+                let members = g
+                    .instances()
+                    .iter()
+                    .filter_map(|i| i.instance_id())
+                    .map(|id| link(&arn, &instance_arn(id), "member", String::new()));
+                let targets = g
+                    .target_group_arns()
+                    .iter()
+                    .map(|tg| link(tg, &arn, "target", String::new()));
+                let links = members.chain(targets).collect::<Vec<_>>();
+                Ok::<_, TagsError>((place(&arn, subnets, groups), links))
+            }),
+    )
+    .await?;
+    let (places, links): (Vec<_>, Vec<_>) = pieces.into_iter().unzip();
+    Ok((places, links.concat()))
+}
+
+async fn topics(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
+    let links = try_join_all(nodes.of("sns", "topic").into_iter().map(|t| async move {
+        let subscriptions = all!(c.sns.list_subscriptions_by_topic().topic_arn(&t.arn));
+        Ok::<_, TagsError>(
+            subscriptions
+                .iter()
+                .filter_map(|s| s.endpoint())
+                .map(|to| link(&t.arn, to, "subscription", String::new()))
+                .collect::<Vec<_>>(),
+        )
+    }))
+    .await?;
+    Ok((vec![], links.concat()))
+}
+
+/// Distributions and alias records name what they point to by DNS name.
+async fn edges(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
+    let (distributions, balancers) = tokio::try_join!(distributions(c), async {
+        if nodes.has("elasticloadbalancing", &["loadbalancer"]) {
+            Ok::<_, TagsError>(all!(c.elb.describe_load_balancers()))
+        } else {
+            Ok(Vec::new())
+        }
+    })?;
+    let balancer_named = |name: &str| {
+        balancers
+            .iter()
+            .find(|b| plain_dns(b.dns_name()) == name)
+            .and_then(|b| b.load_balancer_arn())
+            .map(str::to_owned)
+    };
+    let mut links = Vec::new();
+    if nodes.has("cloudfront", &["distribution"]) {
+        for d in &distributions {
+            let from = distribution_arn(d.id());
+            if !nodes.holds(&from) {
+                continue;
+            }
+            let origins = d.origins().map(|o| o.items()).unwrap_or_default();
+            // Labelled with the behaviour that uses the origin: "default", or its path pattern.
+            let default = d
+                .default_cache_behavior()
+                .map(|b| (b.target_origin_id(), "default"));
+            let others = d
+                .cache_behaviors()
+                .map(|b| b.items())
+                .unwrap_or_default()
+                .iter()
+                .map(|b| (b.target_origin_id(), b.path_pattern()));
+            for (id, label) in default.into_iter().chain(others) {
+                let Some(origin) = origins.iter().find(|o| o.id() == id) else {
+                    continue;
+                };
+                let to = match bucket_of_domain(origin.domain_name()) {
+                    Some(bucket) => Some(format!("arn:aws:s3:::{bucket}")),
+                    None => balancer_named(&plain_dns(Some(origin.domain_name()))),
+                };
+                if let Some(to) = to {
+                    links.push(link(&from, &to, "origin", label.to_owned()));
+                }
+            }
+        }
+    }
+    let zones = nodes.of("route53", "hostedzone");
+    let records = try_join_all(
+        zones
+            .iter()
+            .map(|zone| async move { Ok::<_, TagsError>((zone, records_of(c, &zone.id).await?)) }),
+    )
+    .await?;
+    for (zone, records) in &records {
+        for r in records {
+            let name = plain_dns(r.alias_target().map(|a| a.dns_name()));
+            if name.is_empty() {
+                continue;
+            }
+            let distribution = distributions
+                .iter()
+                .find(|d| plain_dns(Some(d.domain_name())) == name);
+            let to = match distribution {
+                Some(d) => Some(distribution_arn(d.id())),
+                None => balancer_named(&name),
+            };
+            let label = alias_label(r.failover().map(|f| f.as_str()), r.weight());
+            if let Some(to) = to {
+                links.push(link(&zone.arn, &to, "alias", label));
+            }
+        }
+    }
+    Ok((vec![], links))
+}
+
+async fn http_apis(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
+    let links = try_join_all(
+        nodes
+            .of("apigateway", "api")
+            .into_iter()
+            .map(|api| async move {
+                let (integrations, routes) = tokio::try_join!(
+                    async {
+                        let call = c.apigateway.get_integrations().api_id(&api.id).send();
+                        Ok::<_, TagsError>(call.await.map_err(aws_failure)?)
+                    },
+                    async {
+                        let call = c.apigateway.get_routes().api_id(&api.id).send();
+                        Ok::<_, TagsError>(call.await.map_err(aws_failure)?)
+                    },
+                )?;
+                // Labelled with the route key ("$default", "ANY /orders").
+                let links = routes
+                    .items()
+                    .iter()
+                    .filter_map(|r| {
+                        let target = r.target().unwrap_or_default();
+                        let id = target.strip_prefix("integrations/").unwrap_or(target);
+                        let integration = integrations
+                            .items()
+                            .iter()
+                            .find(|i| i.integration_id() == Some(id))?;
+                        let to = function_of_uri(integration.integration_uri())?;
+                        Some(link(
+                            &api.arn,
+                            &to,
+                            "integration",
+                            r.route_key().unwrap_or_default().to_owned(),
+                        ))
+                    })
+                    .collect::<Vec<_>>();
+                Ok::<_, TagsError>(links)
+            }),
+    )
+    .await?;
+    Ok((vec![], links.concat()))
+}
+
 /// The rules of these security groups that let another group in.
 async fn group_rules(c: &Clients, ids: BTreeSet<String>) -> R<Vec<GroupRule>> {
     if ids.is_empty() {
@@ -486,7 +754,44 @@ impl AwsTagStore {
                         }
                     },
                 )?;
-                Ok::<_, TagsError>(vec![a, b, d, e, f, g, h])
+                let (i, j, k, l, m) = tokio::try_join!(
+                    async {
+                        if has("ec2", &["natgateway"]) {
+                            nat_gateways(&c).await
+                        } else {
+                            none().await
+                        }
+                    },
+                    async {
+                        if has("autoscaling", &["auto-scaling-group"]) {
+                            auto_scaling_groups(&c, &nodes).await
+                        } else {
+                            none().await
+                        }
+                    },
+                    async {
+                        if has("sns", &["topic"]) {
+                            topics(&c, &nodes).await
+                        } else {
+                            none().await
+                        }
+                    },
+                    async {
+                        if has("cloudfront", &["distribution"]) || has("route53", &["hostedzone"]) {
+                            edges(&c, &nodes).await
+                        } else {
+                            none().await
+                        }
+                    },
+                    async {
+                        if has("apigateway", &["api"]) {
+                            http_apis(&c, &nodes).await
+                        } else {
+                            none().await
+                        }
+                    },
+                )?;
+                Ok::<_, TagsError>(vec![a, b, d, e, f, g, h, i, j, k, l, m])
             },
         )?;
         let (places, links): (Vec<_>, Vec<_>) = pieces.into_iter().unzip();
