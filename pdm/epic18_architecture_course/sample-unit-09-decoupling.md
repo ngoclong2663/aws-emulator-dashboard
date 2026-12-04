@@ -1,6 +1,8 @@
 # Sample: Unit 9, Decoupling (draft for review)
 
 > Draft content for [epic 18](epic18_architecture_course.md) M1, written from AWS documentation and our measured notes. Fact-checked against AWS docs and What's New posts on 2026-12-04 (three claims corrected, missing exam topics added; sources at the end) ([sqs.md](../../docs/aws-emulator/sqs.md), [eventbridge.md](../../docs/aws-emulator/eventbridge.md), [lambda.md](../../docs/aws-emulator/lambda.md)). Checked on 2026-12-04. Once the format is agreed, it moves to `web/src/features/course/content/saa-c03/units/09-decoupling/` as lesson files, `quiz.json` and a lab file. The console-page names in **Try it** steps are checked against the pages during M1.
+>
+> **Moved (M1, 2026-12-04):** the lessons and the quiz now live in [web/src/features/course/content/saa-c03/units/09-decoupling/](../../web/src/features/course/content/saa-c03/units/09-decoupling/), which is the copy to edit. This file keeps the lab draft until M2 builds labs.
 
 | | |
 |---|---|

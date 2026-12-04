@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M0 built (2026-12-04); M1 to M4 planned |
+| **Status** | M0 and M1 built (2026-12-04); M2 to M4 planned |
 | **Goal** | A learner prepares for the AWS Certified Solutions Architect – Associate exam (SAA-C03) in the console: short lessons, hands-on steps on the emulator, labs designed in the Architecture designer and graded on what they actually deploy, quizzes, practice exams in the real format, and a practical exam |
 | **Depends on** | Architecture designer (Epic 17: designs, checks, cost, Terraform, "Open as a design"), Resources by tag (Epic 16), every service page (Epics 1–14) for the hands-on steps |
 | **Background** | [tagging.md](../../docs/aws-emulator/tagging.md), [terraform.md](../../docs/aws-emulator/terraform.md), the per-service notes in [docs/aws-emulator/](../../docs/aws-emulator/) |
@@ -80,21 +80,33 @@ About 70 lessons, 200 quiz questions, 10 labs, 3 practice exams (195 more questi
 | The bought course's table of contents (private checklist) | Every topic is in a unit. What it adds beyond the exam guide (SES, Pinpoint, Instance Scheduler) is left out, because the exam guide doesn't list it |
 | Topics counted over the 780 bought questions | Every topic asked more than twice is in a unit. Most-asked after EC2 and S3: Lambda, Auto Scaling, ALB, CloudFront, SQS, Route 53, EFS, ECS, disaster recovery (RPO and RTO), Direct Connect, Storage Gateway, API Gateway |
 
-**Kept checked:** `course.json` holds the in-scope list with its date, and a test fails if a service on it isn't in any lesson's `services`. When AWS updates the list, the test shows what to write.
+**To keep it checked (M3):** `course.json` will hold the in-scope list with its date, and the build will fail if a service on it isn't in any lesson's `services`. When AWS updates the list, the test shows what to write.
 
 ## Content format
-Content lives in the repo, is reviewed like code, and is checked with zod at build time, as designs are.
+Content lives in the repo, is reviewed like code, and is checked with zod when the app is built (`features/course/model/schema.ts`): a mistake in a lesson or a question fails `make build`, with the file it's in.
 
 ```
 web/src/features/course/content/saa-c03/
-  course.json                  units in order, task statements, domain weights
-  units/09-decoupling/
-    unit.json                  title, task statements, lessons in order
-    sqs.md, sns.md, …          lessons: Markdown with frontmatter (tasks, services, refs, checkedOn)
+  course.json                  the exam, its domains and task statements, the outline of all 17 units
+  units/09-decoupling/         <NN>-<slug>: a written unit (the slug is its URL: /course/decoupling)
+    unit.json                  title, summary, task statements, and each lesson's metadata in order
+                               (id, title, minutes, tasks, services, refs, checkedOn)
+    sqs.md, sns.md, …          the lessons: plain Markdown (GitHub flavour), one file per lesson ID
     quiz.json                  the unit's questions
-    lab-queue-worker.json      a lab
-  exams/practice-1.json …      practice exam questions (not shared with the quizzes)
+  exams/practice-1.json …      practice exam questions, not shared with the quizzes (M3)
 ```
+
+The app bundles these files when it's built (`import.meta.glob`, with a Turbopack rule that loads `*.md?raw` as text), so nothing is read from disk while it runs and the container image needs no extra files. Lesson metadata is in `unit.json` rather than in frontmatter, so no YAML parser is needed. Unit and lesson names that are pages of their own (`results`, `exam`, `practical`; `quiz`, `lab`) are refused.
+
+**Try it** is a fenced block in a lesson, with JSON:
+````
+```tryit
+{ "title": "A dead-letter queue, then a redrive", "href": "/sqs",
+  "steps": ["Create a queue…", { "text": "In a shell…", "code": "aws events create-event-bus …" }],
+  "note": "What the emulator shows, or doesn't" }
+```
+````
+It renders as a box with the steps, a copy button on each command, and **Open the page**. Commands use the AWS CLI where the console can't create something (EventBridge rules, queue policies).
 
 **Question:**
 ```json
@@ -171,7 +183,7 @@ Checks are a small fixed vocabulary run on a `TDesign`: `has`, `count`, `option`
 | Milestone | Worth it? | What |
 |---|---|---|
 | **M0: Prices without AWS credentials** | **Yes, first** (decided 2026-12-04) | See below. Learners have no AWS credentials; without prices, the cost-optimized domain (20%) and every `costAtMost` check fall away |
-| **M1: Course shell, one full unit, the quiz** | **Yes** | Content format and zod checks, `/course` pages, lessons with Try it, practice-mode quizzes, progress. Content: unit 0 and **unit 9 (Decoupling)**, where the emulator really delivers messages and runs functions. Draft: [sample-unit-09-decoupling.md](sample-unit-09-decoupling.md) |
+| **M1: Course shell, one full unit, the quiz** | **Yes** | Content format and zod checks, `/course` pages, lessons with Try it, practice-mode quizzes, progress. Content: unit 0 and **unit 9 (Decoupling)**, where the emulator really delivers messages and runs functions. **Built** (below) |
 | **M2: Labs graded on the deployed stack** | **Yes** | The check vocabulary, `/designer?lab=`, **Check my deployed stack**, the practical exam engine. Labs for units 2, 5, 6, 9, 12 |
 | **M3: All Tier A and C content, exam mode** | **Yes** | Units 1 to 16 (lessons and quizzes), exam mode, practice exam 1, missed-question deck |
 | **M4: Tier B in the designer** | Maybe | Measure Auto Scaling, SNS, NAT gateway, CloudFront, Route 53, API Gateway on the emulator; add what works to the designer with labs; practice exams 2 and 3 |
@@ -201,6 +213,19 @@ Today both APIs price with `GetProducts`, which needs signed requests, so a lear
   - The test stand-in's EC2 file turned out to be the emulator's sample (dedicated priced as shared, Windows at exactly twice Linux); the saved file has AWS's real prices (t3.micro Windows $0.0196, dedicated Linux $0.011).
   - Rust unit tests for the picker and the region check; parity steps for the source, `savedOn`, and a region without a saved file.
 
+## Built (M1)
+- **Pages** (`app/(console)/course/`, `features/course/`): `/course` (the next step, readiness by domain from the latest answer to each question, all 17 units with lessons done and the best quiz, past attempts), `/course/<unit>` (task statements, contents, status), `/course/<unit>/<lesson>` (the lesson, its sources with the date checked, the unit's lessons with ticks, **Mark as done and continue**), `/course/<unit>/quiz` (the test page) and `/course/results/<attempt>`. "Course" is in the navigation next to the designer.
+- **The test page**: every question at once in a new random order, a score bar that stays at the top on wider screens (Score `7 / 12`, Correct, Incorrect), radio buttons or checkboxes with "(Select TWO.)", **Submit** (enabled once the right number is ticked) that marks right options green and a wrong pick red, submitting again replaces the answer, **View explanation** in a dialog in the test format, **Start over** and **Finish and review**. A reload continues the same attempt, in the same order.
+- **Results**: Score, Correct, Incorrect, Unanswered; correct ÷ total by domain; every question with the learner's picks marked and the explanation inline; filters All, Wrong only, Unanswered; **Read again** links to the lesson. An attempt's ID starts with its question set's (`unit-decoupling.3f9a…`), so the server sends only those questions; the answers stay in the browser.
+- **Progress** (`store/course-store.ts`, Zustand `persist`, key `emulator-console-course`): lessons done and up to 100 attempts, each with its order and answers. Scores are computed from the current answer key, so a corrected question rescores old attempts. What doesn't parse is dropped.
+- **Content**: unit 0, *The exam and this course* (3 lessons: the format and scoring, checked against the exam guide on 2026-12-04; reading a question; this course and the emulator, with the shell setup) and a 5-question quiz on reading qualifiers; unit 9, *Decoupling* (6 lessons and 12 questions, from the fact-checked draft).
+- **Checked:**
+  - Both Try it boxes were run on a fresh emulator: the SQS one (two receives, then the third poll returns nothing and the message is in the dead-letter queue; redrive) and the EventBridge one, with the lesson's own commands (the rule matches, the delivery fails and the rule's target shows `refused`, the policy command fixes it, and the next event arrives).
+  - All 47 reference links answer 200.
+  - A browser test (62 checks): navigation, lesson ticks, Try it boxes, answering right and wrong, resubmitting, Select TWO, the dialog, the same attempt after a reload, the results and its filters, the course page's scores, a new attempt after finishing, no sideways scroll at 390 px.
+  - Next 16 keeps the previous page mounted (hidden) after a client navigation, so tests count only visible elements.
+- **In the emulator, Lambda event source mappings don't deliver**, so the SQS lesson marks that part "on AWS only".
+
 ## Scope
 **In:** SAA-C03 only; English; original content; self-study in the browser.
 **Out (for now):** accounts, teachers and classes, certificates of completion, other exams (Developer, SysOps), videos, translations.
@@ -225,4 +250,4 @@ Today both APIs price with `GetProducts`, which needs signed requests, so a lear
 
 ## Open questions
 - Who reviews each unit after its fact-check pass? (Someone who knows AWS well; the author can't be the only reviewer.)
-- Lessons as plain Markdown, or MDX (`@next/mdx`) for diagrams and Try it buttons inside the text? Check Next 16's docs in `node_modules/next/dist/docs/` first.
+- ~~Markdown or MDX?~~ Plain Markdown with ```tryit blocks (M1): no MDX compiler, and content stays data that the build checks. Diagrams can be a ```diagram block later.
