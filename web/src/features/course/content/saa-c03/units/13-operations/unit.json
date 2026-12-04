@@ -1,0 +1,108 @@
+{
+  "number": 13,
+  "slug": "operations",
+  "title": "Monitoring, governance and cost",
+  "summary": "How to watch a workload, audit and govern what changes, operate it as code, and see, attribute and limit what it costs, with the Well-Architected Framework as the yardstick.",
+  "tasks": ["1.2", "2.2", "4.1", "4.2", "4.3", "4.4"],
+  "lessons": [
+    {
+      "id": "monitoring",
+      "title": "CloudWatch, X-Ray and AWS Health",
+      "minutes": 6,
+      "tasks": ["2.2"],
+      "services": ["CloudWatch", "X-Ray", "Health Dashboard", "Managed Grafana", "Managed Service for Prometheus", "EventBridge"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+        "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html",
+        "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Install-CloudWatch-Agent.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/manage-detailed-monitoring.html",
+        "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/WhatIsCloudWatchLogs.html",
+        "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html",
+        "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html",
+        "https://docs.aws.amazon.com/xray/latest/devguide/aws-xray.html",
+        "https://docs.aws.amazon.com/xray/latest/devguide/xray-daemon-eos.html",
+        "https://docs.aws.amazon.com/health/latest/ug/what-is-aws-health.html",
+        "https://docs.aws.amazon.com/grafana/latest/userguide/what-is-Amazon-Managed-Service-Grafana.html",
+        "https://docs.aws.amazon.com/prometheus/latest/userguide/what-is-Amazon-Managed-Service-Prometheus.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "audit-config",
+      "title": "CloudTrail and AWS Config",
+      "minutes": 6,
+      "tasks": ["1.2", "2.2"],
+      "services": ["CloudTrail", "Config", "EventBridge", "Organizations"],
+      "refs": [
+        "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/how-cloudtrail-works.html",
+        "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html",
+        "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html",
+        "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html",
+        "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html",
+        "https://docs.aws.amazon.com/config/latest/developerguide/WhatIsConfig.html",
+        "https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config.html",
+        "https://docs.aws.amazon.com/config/latest/developerguide/remediation.html",
+        "https://docs.aws.amazon.com/config/latest/developerguide/conformance-packs.html",
+        "https://docs.aws.amazon.com/config/latest/developerguide/aggregate-data.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "operations",
+      "title": "Systems Manager, CloudFormation and Service Catalog",
+      "minutes": 6,
+      "tasks": ["2.2", "1.2"],
+      "services": ["Systems Manager", "CloudFormation", "Service Catalog", "Proton", "License Manager", "Parameter Store"],
+      "refs": [
+        "https://docs.aws.amazon.com/systems-manager/latest/userguide/what-is-systems-manager.html",
+        "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html",
+        "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html",
+        "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-advanced-parameters.html",
+        "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/Welcome.html",
+        "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html",
+        "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html",
+        "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/what-is-cfnstacksets.html",
+        "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html",
+        "https://docs.aws.amazon.com/servicecatalog/latest/adminguide/introduction.html",
+        "https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints-launch.html",
+        "https://docs.aws.amazon.com/proton/latest/userguide/proton-end-of-support.html",
+        "https://docs.aws.amazon.com/license-manager/latest/userguide/license-manager.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "cost-tools",
+      "title": "Cost Explorer, Budgets and cost reports",
+      "minutes": 7,
+      "tasks": ["4.1", "4.2", "4.3", "4.4"],
+      "services": ["Cost Explorer", "Budgets", "Cost and Usage Report", "Organizations", "Compute Optimizer"],
+      "refs": [
+        "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/consolidated-billing.html",
+        "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html",
+        "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-allocation-backfill.html",
+        "https://docs.aws.amazon.com/cost-management/latest/userguide/ce-what-is.html",
+        "https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html",
+        "https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html",
+        "https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html",
+        "https://docs.aws.amazon.com/cur/latest/userguide/what-is-data-exports.html",
+        "https://docs.aws.amazon.com/cur/latest/userguide/dataexports-migrate.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "well-architected",
+      "title": "The Well-Architected Framework and Tool",
+      "minutes": 4,
+      "tasks": ["4.1", "2.2", "1.2"],
+      "services": ["Well-Architected Tool"],
+      "refs": [
+        "https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html",
+        "https://aws.amazon.com/architecture/well-architected/",
+        "https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/design-principles.html",
+        "https://aws.amazon.com/well-architected-tool/faqs/",
+        "https://docs.aws.amazon.com/wellarchitected/latest/userguide/lenses.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

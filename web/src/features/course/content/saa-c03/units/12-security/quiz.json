@@ -1,0 +1,614 @@
+[
+  {
+    "id": "q-12-01",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "EBS",
+      "KMS"
+    ],
+    "lesson": "kms",
+    "type": "single",
+    "stem": "A company encrypts its EBS volumes with the default AWS managed key `aws/ebs`. It must now share snapshots of one volume with a partner's AWS account so the partner can create volumes from them. What should a solutions architect do?",
+    "explanation": "A snapshot can be shared only if the partner can use its key, and an AWS managed key can't be shared. Copy the snapshot with a customer managed key, allow the partner in that key's policy, then share the copy.",
+    "options": [
+      {
+        "text": "Share the snapshot with the partner's account ID. Because AWS manages `aws/ebs`, the partner's account is granted use of the key automatically when the snapshot is shared.",
+        "correct": false,
+        "why": "AWS managed keys can't be used by another account, so the partner couldn't create a volume from the snapshot."
+      },
+      {
+        "text": "Edit the key policy of `aws/ebs` to allow the partner's account, then share the snapshot.",
+        "correct": false,
+        "why": "You can't change the policy of an AWS managed key."
+      },
+      {
+        "text": "Copy the snapshot with a customer managed key whose key policy allows the partner, and share the copy.",
+        "correct": true,
+        "why": "A customer managed key can be shared through its key policy, and the partner's account also allows its users in IAM."
+      },
+      {
+        "text": "Copy the snapshot without encryption and share the unencrypted copy.",
+        "correct": false,
+        "why": "A copy of an encrypted snapshot can't be made unencrypted, and removing encryption would weaken the protection anyway."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-modifying-snapshot-permissions.html",
+      "https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-02",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "KMS",
+      "IAM",
+      "Lambda"
+    ],
+    "lesson": "kms",
+    "type": "single",
+    "stem": "A Lambda function's execution role has an IAM policy that allows `kms:Decrypt` on a customer managed key. Calls to decrypt with that key still fail with `AccessDeniedException`. The key was created by another team with a custom key policy. What is the most likely cause?",
+    "explanation": "KMS is one of the few services where IAM policies alone aren't enough: the key policy must allow the principal, or trust the account so IAM policies take effect.",
+    "options": [
+      {
+        "text": "The key policy neither names the role nor allows the account to delegate access through IAM policies.",
+        "correct": true,
+        "why": "Without that statement in the key policy, no IAM policy can grant use of the key."
+      },
+      {
+        "text": "Lambda functions can only use AWS managed keys.",
+        "correct": false,
+        "why": "Lambda can use customer managed keys for its own settings and in function code."
+      },
+      {
+        "text": "Automatic rotation is on, so the old key material is no longer available for decryption.",
+        "correct": false,
+        "why": "Rotation keeps older key material, so data encrypted earlier still decrypts."
+      },
+      {
+        "text": "The role also needs `kms:GenerateDataKey` before it can call `Decrypt`.",
+        "correct": false,
+        "why": "Decrypt doesn't depend on GenerateDataKey permission; that's only needed to create new data keys."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html",
+      "https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-03",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "KMS",
+      "S3"
+    ],
+    "lesson": "kms",
+    "type": "single",
+    "stem": "An application must encrypt video files of up to 2 GB on its own servers before uploading them, and the key protecting them must stay under the company's KMS key policy. What should the application do?",
+    "explanation": "KMS Encrypt takes at most 4 KB. Large data uses envelope encryption: a data key from GenerateDataKey encrypts the file locally, and only the small encrypted data key is stored with it.",
+    "options": [
+      {
+        "text": "Call the KMS `Encrypt` operation on each file and upload the result.",
+        "correct": false,
+        "why": "Encrypt accepts at most 4 KB of plaintext, far less than a video file."
+      },
+      {
+        "text": "Call `GenerateDataKey`, encrypt the file locally with the plaintext data key, discard it, and store the encrypted data key with the file.",
+        "correct": true,
+        "why": "This is envelope encryption; the AWS Encryption SDK does it for you."
+      },
+      {
+        "text": "Upload the files unencrypted and rely on SSE-S3 default encryption.",
+        "correct": false,
+        "why": "SSE-S3 encrypts only after upload, with keys the company's key policy doesn't control, so the requirement isn't met."
+      },
+      {
+        "text": "Export the KMS key's material to the application servers once, keep it in memory, and encrypt each file directly with it using AES-256.",
+        "correct": false,
+        "why": "KMS key material can't be exported; that's the point of KMS."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/kms/latest/developerguide/kms-cryptography.html",
+      "https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-04",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "CloudHSM",
+      "KMS"
+    ],
+    "lesson": "encryption-choices",
+    "type": "single",
+    "stem": "A payment company must keep its encryption keys in single-tenant hardware security modules that only its own staff can administer. Its existing application uses the PKCS #11 interface. Which solution meets these requirements?",
+    "explanation": "Single tenancy, exclusive control of the keys and a standard interface such as PKCS #11 point to CloudHSM.",
+    "options": [
+      {
+        "text": "KMS customer managed keys with automatic rotation.",
+        "correct": false,
+        "why": "KMS is a multi-tenant service with AWS APIs, not PKCS #11, and its HSMs aren't dedicated to one customer."
+      },
+      {
+        "text": "KMS keys with imported key material.",
+        "correct": false,
+        "why": "Imported material still lives in KMS's shared HSMs and is used through the KMS API."
+      },
+      {
+        "text": "Secrets Manager secrets holding the keys, encrypted with a customer managed key.",
+        "correct": false,
+        "why": "The keys would be readable by the application and processed outside any HSM."
+      },
+      {
+        "text": "An AWS CloudHSM cluster with HSMs in two Availability Zones.",
+        "correct": true,
+        "why": "CloudHSM gives dedicated HSMs that the customer administers, with PKCS #11, JCE and CNG libraries."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/cloudhsm/latest/userguide/introduction.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-05",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "RDS",
+      "KMS"
+    ],
+    "lesson": "encryption-choices",
+    "type": "single",
+    "stem": "An auditor finds that a production RDS for MySQL DB instance was created without encryption. The company must encrypt it at rest. Which approach works?",
+    "explanation": "RDS encryption can only be chosen when an instance is created. The documented route is to snapshot, copy the snapshot with encryption and restore a new instance (a blue/green deployment is another documented way).",
+    "options": [
+      {
+        "text": "Modify the DB instance and turn on encryption with a maintenance window.",
+        "correct": false,
+        "why": "An existing instance can't be encrypted in place."
+      },
+      {
+        "text": "Create an encrypted read replica of the DB instance in another Availability Zone, wait for it to catch up, then promote it to be the new primary.",
+        "correct": false,
+        "why": "A read replica of an unencrypted instance can't be encrypted."
+      },
+      {
+        "text": "Turn on EBS encryption by default in the Region and reboot the instance.",
+        "correct": false,
+        "why": "That setting affects new EBS volumes, not the storage of an existing RDS instance."
+      },
+      {
+        "text": "Snapshot it, copy the snapshot with encryption, restore a new DB instance from the copy and switch the application to it.",
+        "correct": true,
+        "why": "An encrypted copy of an unencrypted snapshot is allowed, and an instance restored from it is encrypted."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-06",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "S3",
+      "KMS"
+    ],
+    "lesson": "encryption-choices",
+    "type": "single",
+    "stem": "A bucket uses SSE-KMS with a customer managed key. A new analytics job reads millions of small objects, and KMS request charges have risen sharply, with occasional throttling. Encryption must stay under the same key. What should the architect do?",
+    "explanation": "An S3 Bucket Key lets S3 make data keys from a short-lived bucket-level key instead of calling KMS for every object, cutting KMS requests by up to 99 percent.",
+    "options": [
+      {
+        "text": "Turn on an S3 Bucket Key for the bucket and copy existing objects so they use it.",
+        "correct": true,
+        "why": "New objects use the Bucket Key at once; existing objects need a copy to benefit."
+      },
+      {
+        "text": "Switch the bucket to DSSE-KMS.",
+        "correct": false,
+        "why": "Dual-layer encryption makes more KMS use, and Bucket Keys don't work with it."
+      },
+      {
+        "text": "Switch the bucket to SSE-C.",
+        "correct": false,
+        "why": "The company would have to send its own key with each request, and the KMS key requirement would no longer be met."
+      },
+      {
+        "text": "Create a second customer managed key and alternate objects between the two keys.",
+        "correct": false,
+        "why": "Requests still go to KMS for every object, and both keys count against the same account quota."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-07",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Secrets Manager",
+      "RDS"
+    ],
+    "lesson": "secrets",
+    "type": "single",
+    "stem": "An application on EC2 connects to an Aurora PostgreSQL cluster with a password stored in a configuration file. Security now requires the password to be removed from the file and changed automatically every 30 days, with the LEAST operational overhead. What should a solutions architect recommend?",
+    "explanation": "Secrets Manager rotates secrets automatically; for an RDS or Aurora master password, managed rotation needs no Lambda function. The instance role gets permission to read the secret.",
+    "options": [
+      {
+        "text": "Store the password as a SecureString parameter in Parameter Store, and run a cron job on one instance that changes the password in the database and the parameter every month.",
+        "correct": false,
+        "why": "Parameter Store has no rotation; the cron job and its error handling become your code to run."
+      },
+      {
+        "text": "Encrypt the configuration file with a KMS key and re-encrypt it after each manual password change.",
+        "correct": false,
+        "why": "The password is still in a file and still changed by hand."
+      },
+      {
+        "text": "Let RDS manage the master password in Secrets Manager with automatic rotation, and have the application read the secret using its instance role.",
+        "correct": true,
+        "why": "Managed rotation updates the database and the secret together; the app reads AWSCURRENT at connection time."
+      },
+      {
+        "text": "Store the password in an S3 object with SSE-KMS and grant the instance role read access.",
+        "correct": false,
+        "why": "S3 adds encryption but no rotation, versions by stage, or database integration."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-08",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Systems Manager",
+      "KMS"
+    ],
+    "lesson": "secrets",
+    "type": "single",
+    "stem": "A team has about 500 configuration values per environment: service URLs, feature flags and three API tokens. They want one path per environment, such as `/shop/prod/`, IAM permissions per path, encryption for the tokens, and the lowest cost. Rotation isn't required. What should they use?",
+    "explanation": "Parameter Store's standard tier is free, supports hierarchies and path-based IAM permissions, and SecureString encrypts the tokens with KMS.",
+    "options": [
+      {
+        "text": "One Secrets Manager secret per value.",
+        "correct": false,
+        "why": "About 500 secrets per environment would each have a monthly charge, for values that mostly aren't secret."
+      },
+      {
+        "text": "Parameter Store standard parameters, with SecureString for the three tokens.",
+        "correct": true,
+        "why": "Free, hierarchical, readable with GetParametersByPath, and encrypted where needed."
+      },
+      {
+        "text": "Environment variables baked into each AMI.",
+        "correct": false,
+        "why": "Changing a value means a new AMI, and the tokens end up in every copy of it."
+      },
+      {
+        "text": "A DynamoDB table with one item per value, a partition key per environment, and client-side encryption for the tokens.",
+        "correct": false,
+        "why": "It works, but it's custom code to write and maintain where a managed service fits."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html",
+      "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-advanced-parameters.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-09",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "ACM",
+      "CloudFront"
+    ],
+    "lesson": "edge-protection",
+    "type": "single",
+    "stem": "A team requested a public ACM certificate for `shop.example.com` in eu-west-1, where its application runs. When it edits its CloudFront distribution to use the custom domain, the certificate doesn't appear in the list. What should the team do?",
+    "explanation": "CloudFront uses certificates from ACM in the US East (N. Virginia) Region only.",
+    "options": [
+      {
+        "text": "Request (or import) the certificate in ACM in us-east-1 and choose it in the distribution.",
+        "correct": true,
+        "why": "Certificates for CloudFront must be in us-east-1, whatever Region the origin runs in."
+      },
+      {
+        "text": "Export the certificate from eu-west-1 and upload it to the CloudFront distribution directly.",
+        "correct": false,
+        "why": "An ordinary ACM certificate can't be exported, and the regional rule still applies."
+      },
+      {
+        "text": "Change DNS validation to email validation.",
+        "correct": false,
+        "why": "The validation method doesn't change which Region CloudFront reads certificates from."
+      },
+      {
+        "text": "Move the application to us-east-1 so that the Regions match.",
+        "correct": false,
+        "why": "The origin can stay anywhere; only the certificate has to be in us-east-1."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/acm/latest/userguide/acm-services.html",
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-10",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "WAF",
+      "ELB"
+    ],
+    "lesson": "edge-protection",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A web application runs behind an Application Load Balancer. Logs show two problems: a handful of IP addresses send thousands of requests a minute, and some requests contain SQL injection attempts in query strings. Which actions address both problems?",
+    "explanation": "Both are layer 7 problems that AWS WAF solves on an ALB: a rate-based rule limits each address, and the SQL database managed rule group blocks injection patterns.",
+    "options": [
+      {
+        "text": "Associate an AWS WAF web ACL with the ALB, with a rate-based rule that blocks addresses over a request limit.",
+        "correct": true,
+        "why": "Rate-based rules count requests per address (or other key) over a window and block those over the limit."
+      },
+      {
+        "text": "Add deny rules for the addresses to the ALB's security group.",
+        "correct": false,
+        "why": "Security groups have only allow rules, and the attackers' addresses can change."
+      },
+      {
+        "text": "Rely on Shield Standard, which is already on.",
+        "correct": false,
+        "why": "Shield Standard handles layer 3 and 4 floods, not request-level rate limits or SQL injection."
+      },
+      {
+        "text": "Add the AWS managed SQL database rule group to the same web ACL.",
+        "correct": true,
+        "why": "It inspects query strings, bodies and other parts of the request for SQL injection patterns."
+      },
+      {
+        "text": "Replace the ALB with a Network Load Balancer.",
+        "correct": false,
+        "why": "An NLB can't have a WAF web ACL, so it would remove the protection."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html",
+      "https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-use-case.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-11",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Shield",
+      "CloudFront",
+      "Route 53"
+    ],
+    "lesson": "edge-protection",
+    "type": "single",
+    "stem": "A media company serves a high-profile event through CloudFront and Route 53. It wants 24/7 access to AWS DDoS specialists during an attack and protection against the extra scaling charges that an attack can cause. What should it use?",
+    "explanation": "The Shield Response Team and DDoS cost protection are features of Shield Advanced only.",
+    "options": [
+      {
+        "text": "Shield Standard, which is included at no cost.",
+        "correct": false,
+        "why": "Shield Standard protects automatically but has no response team or cost protection."
+      },
+      {
+        "text": "AWS WAF on the distribution, with the AWS managed rule groups for known bad inputs and IP reputation, and rate-based rules for each path.",
+        "correct": false,
+        "why": "WAF filters requests but offers neither DDoS experts nor billing protection."
+      },
+      {
+        "text": "Shield Advanced on the CloudFront distribution and the hosted zone, with Business or Enterprise Support.",
+        "correct": true,
+        "why": "Shield Advanced adds the Shield Response Team (with Business or Enterprise Support) and credits for scaling charges caused by attacks."
+      },
+      {
+        "text": "GuardDuty with Runtime Monitoring.",
+        "correct": false,
+        "why": "GuardDuty detects threats in accounts and workloads; it doesn't mitigate DDoS attacks."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-summary.html",
+      "https://docs.aws.amazon.com/waf/latest/developerguide/ddos-overview.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-12",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Network Firewall",
+      "VPC"
+    ],
+    "lesson": "network-firewalls",
+    "type": "single",
+    "stem": "Instances in private subnets download packages from the internet through a NAT gateway. A new rule says they may reach only an approved list of domain names, and traffic must be checked against intrusion signatures. Which solution meets the requirement?",
+    "explanation": "Network Firewall's stateful rules filter by domain name and run Suricata-compatible IPS signatures. Routes must send the traffic through the firewall endpoints.",
+    "options": [
+      {
+        "text": "Allow only the approved domains in the instances' security groups.",
+        "correct": false,
+        "why": "Security groups filter by address, port and protocol, not by domain name."
+      },
+      {
+        "text": "Add network ACL rules to the private subnets that allow the current IP addresses of each approved domain and deny all other outbound traffic.",
+        "correct": false,
+        "why": "Addresses behind domains change, and network ACLs can't inspect for intrusions."
+      },
+      {
+        "text": "Associate an AWS WAF web ACL with the NAT gateway.",
+        "correct": false,
+        "why": "WAF can't be attached to a NAT gateway; it protects inbound HTTP to resources such as ALBs."
+      },
+      {
+        "text": "Deploy AWS Network Firewall in dedicated subnets with a domain allow list and IPS rules, and route outbound traffic through it.",
+        "correct": true,
+        "why": "The firewall inspects every flow it receives, allows the listed domains and drops the rest."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html",
+      "https://docs.aws.amazon.com/network-firewall/latest/developerguide/architectures.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-13",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Firewall Manager",
+      "WAF",
+      "Organizations"
+    ],
+    "lesson": "network-firewalls",
+    "type": "single",
+    "stem": "A company has 120 accounts in AWS Organizations and adds more each month. The security team must make sure every Application Load Balancer in every account, including new ones, has the same AWS WAF rules. Which solution needs the LEAST ongoing effort?",
+    "explanation": "Firewall Manager applies WAF policies across an organization and attaches them automatically to new resources and accounts in scope.",
+    "options": [
+      {
+        "text": "A CloudFormation StackSet that creates a web ACL in each account, with teams associating it themselves.",
+        "correct": false,
+        "why": "New ALBs would rely on each team remembering to associate the web ACL."
+      },
+      {
+        "text": "An AWS Firewall Manager WAF policy for ALBs, from a Firewall Manager administrator account, with AWS Config turned on.",
+        "correct": true,
+        "why": "Firewall Manager keeps the rules on every in-scope ALB, now and in future accounts."
+      },
+      {
+        "text": "An AWS Config rule that reports ALBs without a web ACL.",
+        "correct": false,
+        "why": "Config reports the problem but doesn't fix it."
+      },
+      {
+        "text": "An SCP that denies `elasticloadbalancing:CreateLoadBalancer` unless a web ACL exists.",
+        "correct": false,
+        "why": "SCPs can't check whether a web ACL is associated, and it would block teams instead of protecting them."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/waf/latest/developerguide/fms-chapter.html",
+      "https://docs.aws.amazon.com/waf/latest/developerguide/fms-prereq.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-14",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Inspector",
+      "Macie",
+      "EC2",
+      "S3"
+    ],
+    "lesson": "detection",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company must find EC2 instances that run software with known vulnerabilities, and find files in its S3 buckets that contain customers' credit card numbers. Which services should it use?",
+    "explanation": "Inspector scans EC2, ECR images and Lambda for known vulnerabilities; Macie discovers sensitive data in S3.",
+    "options": [
+      {
+        "text": "GuardDuty",
+        "correct": false,
+        "why": "GuardDuty detects suspicious behaviour from logs; it doesn't inventory software vulnerabilities or classify data."
+      },
+      {
+        "text": "Inspector",
+        "correct": true,
+        "why": "It continuously scans instances for CVEs and network exposure."
+      },
+      {
+        "text": "Macie",
+        "correct": true,
+        "why": "Its managed data identifiers detect credit card numbers and other sensitive data in S3 objects."
+      },
+      {
+        "text": "Detective",
+        "correct": false,
+        "why": "Detective helps investigate findings after the fact; it doesn't scan."
+      },
+      {
+        "text": "Artifact",
+        "correct": false,
+        "why": "Artifact provides AWS's compliance reports, not scans of your resources."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/inspector/latest/user/what-is-inspector.html",
+      "https://docs.aws.amazon.com/macie/latest/user/what-is-macie.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-12-15",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Artifact"
+    ],
+    "lesson": "detection",
+    "type": "single",
+    "stem": "An external auditor asks a company to provide AWS's SOC 2 report and evidence that AWS's infrastructure is PCI DSS compliant. How can the company get these documents fastest?",
+    "explanation": "AWS Artifact is the self-service portal for AWS's own compliance reports and agreements.",
+    "options": [
+      {
+        "text": "Download them from AWS Artifact in the console.",
+        "correct": true,
+        "why": "Artifact provides SOC, PCI DSS and ISO reports on demand."
+      },
+      {
+        "text": "Run the PCI DSS standard in Security Hub CSPM and export the results.",
+        "correct": false,
+        "why": "That checks the company's own resources, not AWS's infrastructure."
+      },
+      {
+        "text": "Open a support case and ask AWS to send the reports.",
+        "correct": false,
+        "why": "Slower and unnecessary: the reports are self-service."
+      },
+      {
+        "text": "Export AWS Config compliance history for all accounts.",
+        "correct": false,
+        "why": "Config shows the company's resource compliance, not AWS's audits."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/artifact/latest/ug/what-is-aws-artifact.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

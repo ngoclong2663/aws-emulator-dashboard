@@ -1,0 +1,603 @@
+[
+  {
+    "id": "q-11-01",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Route 53",
+      "ELB"
+    ],
+    "lesson": "route53-records",
+    "type": "single",
+    "stem": "A company hosts `example.com` in Route 53. Customers must reach the website at `example.com` itself (not only `www.example.com`), which is served by an Application Load Balancer. The load balancer's IP addresses change over time. Which record should a solutions architect create?",
+    "explanation": "DNS doesn't allow a CNAME at the zone apex. A Route 53 alias record can sit at the apex and always returns the load balancer's current addresses.",
+    "options": [
+      {
+        "text": "A CNAME record for `example.com` that points to the load balancer's DNS name.",
+        "correct": false,
+        "why": "A CNAME can't be created at the zone apex."
+      },
+      {
+        "text": "An A record for `example.com` with the load balancer's current IP addresses.",
+        "correct": false,
+        "why": "The addresses change, and the record would then send users to the wrong place."
+      },
+      {
+        "text": "An alias A record for `example.com` that targets the load balancer.",
+        "correct": true,
+        "why": "Alias records work at the apex and follow the load balancer's address changes, with no charge for the queries."
+      },
+      {
+        "text": "An MX record for `example.com` that points to the load balancer.",
+        "correct": false,
+        "why": "MX records name mail servers; browsers don't use them."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-02",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Route 53",
+      "VPC"
+    ],
+    "lesson": "route53-records",
+    "type": "single",
+    "stem": "Applications in two VPCs must reach internal services by names such as `orders.internal.example.com`. The names must not be resolvable from the internet. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "A private hosted zone answers only for the VPCs associated with it, using each VPC's built-in resolver.",
+    "options": [
+      {
+        "text": "Create a private hosted zone for `internal.example.com` and associate it with both VPCs.",
+        "correct": true,
+        "why": "Both VPCs resolve the names through their own resolver, and nothing outside them can."
+      },
+      {
+        "text": "Create a public hosted zone for `internal.example.com` with records that point to private IP addresses.",
+        "correct": false,
+        "why": "Anyone on the internet could resolve the names, even if they can't reach the addresses."
+      },
+      {
+        "text": "Run DNS servers on EC2 instances in each VPC and set them in the VPCs' DHCP options.",
+        "correct": false,
+        "why": "It works, but you run, patch and make highly available the DNS servers yourself."
+      },
+      {
+        "text": "Add the names to the `/etc/hosts` file of every instance.",
+        "correct": false,
+        "why": "Every new instance and every address change needs a manual update."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zones-private.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-03",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Route 53"
+    ],
+    "lesson": "routing-policies",
+    "type": "single",
+    "stem": "A team is releasing a new version of its web application in a separate environment behind its own load balancer. It wants 10% of users to reach the new version at first, then to raise the share gradually without changing the application. Which Route 53 routing policy meets these requirements?",
+    "explanation": "Sending a chosen share of traffic to each resource is what weighted routing does.",
+    "options": [
+      {
+        "text": "Latency routing",
+        "correct": false,
+        "why": "It picks the Region with the lowest latency for each user; it doesn't split traffic by shares."
+      },
+      {
+        "text": "Weighted routing, with weights of 90 and 10",
+        "correct": true,
+        "why": "Route 53 returns each record in proportion to its weight, and the weights can be changed at any time."
+      },
+      {
+        "text": "Failover routing, with the new version as the secondary",
+        "correct": false,
+        "why": "The secondary gets traffic only when the primary is unhealthy."
+      },
+      {
+        "text": "Multivalue answer routing",
+        "correct": false,
+        "why": "It returns up to eight healthy records at random, with no control over each one's share."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-weighted.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-04",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Route 53"
+    ],
+    "lesson": "routing-policies",
+    "type": "single",
+    "stem": "A company runs the same application in `eu-central-1` and `us-east-1`. A new law requires that users in European Union countries are always served from the EU Region, even when the US Region would be faster for them. Users everywhere else may use either. Which solution meets these requirements?",
+    "explanation": "\"Where the user is\", rather than \"what's fastest\", is geolocation routing. A default record catches everyone not listed.",
+    "options": [
+      {
+        "text": "Latency routing between the two Regions",
+        "correct": false,
+        "why": "It chooses by latency, so some EU users could be sent to the US Region."
+      },
+      {
+        "text": "Geoproximity routing with a positive bias on the EU Region",
+        "correct": false,
+        "why": "A bias moves the border between Regions, but it doesn't guarantee that every EU country maps to the EU Region."
+      },
+      {
+        "text": "Weighted routing with a higher weight for the EU Region",
+        "correct": false,
+        "why": "Weights split traffic regardless of where users are."
+      },
+      {
+        "text": "Geolocation routing with records for the EU countries pointing to `eu-central-1` and a default record pointing to `us-east-1`",
+        "correct": true,
+        "why": "Route 53 answers by the user's location, and the default record serves everyone else."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-geo.html",
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-05",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "Route 53",
+      "S3"
+    ],
+    "lesson": "routing-policies",
+    "type": "single",
+    "stem": "A company's web application runs behind an Application Load Balancer in one Region. If the application becomes unavailable, users must be sent automatically to a static maintenance page hosted in an S3 bucket. Which solution meets this requirement?",
+    "explanation": "Active-passive failover in DNS: a primary record with a health check (or evaluate target health) and a secondary that takes over when it fails.",
+    "options": [
+      {
+        "text": "Create failover alias records: the primary targets the load balancer with evaluate target health turned on, and the secondary targets the S3 website bucket.",
+        "correct": true,
+        "why": "When the load balancer has no healthy targets, Route 53 answers with the bucket instead."
+      },
+      {
+        "text": "Create two simple records with the same name, one for the load balancer and one for the bucket.",
+        "correct": false,
+        "why": "Route 53 can't have two simple records with the same name, and simple routing doesn't use health."
+      },
+      {
+        "text": "Create weighted records with weights 100 and 0 and no health checks.",
+        "correct": false,
+        "why": "Without health checks, Route 53 treats the records as always healthy and never moves traffic."
+      },
+      {
+        "text": "Create a CloudWatch alarm that emails the team, which then changes the record by hand.",
+        "correct": false,
+        "why": "It's manual, which the word \"automatically\" rules out."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-configuring.html",
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-failover-alias.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-06",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "Route 53",
+      "CloudWatch"
+    ],
+    "lesson": "routing-policies",
+    "type": "single",
+    "stem": "An internal application runs on EC2 instances with only private IP addresses. A Route 53 private hosted zone uses failover routing to send clients to a standby copy when the primary fails. The team created an HTTP health check on the primary instances' private IP addresses, and it always reports unhealthy. Which change makes the failover work?",
+    "explanation": "Route 53's standard health checkers run on the internet and can't reach private IP addresses. A health check that watches a CloudWatch alarm doesn't need to reach the resource.",
+    "options": [
+      {
+        "text": "Change the health check to TCP on the same private IP addresses.",
+        "correct": false,
+        "why": "TCP checks come from the same internet-based checkers, which still can't reach a private address."
+      },
+      {
+        "text": "Raise the failure threshold of the health check to 10.",
+        "correct": false,
+        "why": "The checks fail because the address is unreachable; more attempts don't change that."
+      },
+      {
+        "text": "Create a CloudWatch alarm on a metric that reflects the application's health, and base the Route 53 health check on that alarm.",
+        "correct": true,
+        "why": "Route 53 reads the alarm's data, so the resource can stay private. (Since November 2026, private endpoint health checks from inside the VPC are another option.)"
+      },
+      {
+        "text": "Give the instances Elastic IP addresses and keep the health check on the private ones.",
+        "correct": false,
+        "why": "The health check would still target the private addresses."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html",
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-private-hosted-zones.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-07",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Route 53",
+      "EC2"
+    ],
+    "lesson": "routing-policies",
+    "type": "single",
+    "stem": "A small service runs on six EC2 instances with public IP addresses, without a load balancer. Clients should receive several instance addresses for each DNS query, and addresses of instances that fail a health check must not be returned. Which routing policy meets these requirements at the lowest cost?",
+    "explanation": "Multivalue answer routing returns up to eight healthy records at random. Simple routing can return several values but can't leave out unhealthy ones.",
+    "options": [
+      {
+        "text": "Simple routing with all six addresses in one record",
+        "correct": false,
+        "why": "It returns every address, healthy or not: simple records can't use health checks."
+      },
+      {
+        "text": "Multivalue answer routing with one record and health check per instance",
+        "correct": true,
+        "why": "Route 53 returns up to eight healthy addresses, and leaves out the ones whose checks fail."
+      },
+      {
+        "text": "Latency routing with one record per instance",
+        "correct": false,
+        "why": "Latency routing chooses between Regions, and all six instances are in one."
+      },
+      {
+        "text": "An Application Load Balancer in front of the instances, with an alias record",
+        "correct": false,
+        "why": "It meets the requirement, but costs more than DNS answers, which the question asks to minimise."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-08",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Route 53",
+      "Direct Connect"
+    ],
+    "lesson": "hybrid-dns",
+    "type": "single",
+    "stem": "EC2 instances in a VPC must resolve names in `corp.example.com`, a zone hosted only on the company's on-premises DNS servers. The data centre is connected to the VPC over Direct Connect. Which solution meets this requirement with the LEAST operational overhead?",
+    "explanation": "Queries leaving the VPC for on-premises names go through an outbound Resolver endpoint, with a forwarding rule for the domain.",
+    "options": [
+      {
+        "text": "Create an inbound Resolver endpoint and point the on-premises DNS servers at it.",
+        "correct": false,
+        "why": "Inbound endpoints take queries from on-premises into AWS; this is the other direction."
+      },
+      {
+        "text": "Create a private hosted zone for `corp.example.com` and copy the records into it by hand.",
+        "correct": false,
+        "why": "Two copies of the zone drift apart, and someone must keep them in sync."
+      },
+      {
+        "text": "Run a DNS forwarder on an EC2 instance and set it in the VPC's DHCP options.",
+        "correct": false,
+        "why": "It works, but it's a server to patch, scale and make highly available."
+      },
+      {
+        "text": "Create an outbound Resolver endpoint and a forwarding rule that sends `corp.example.com` queries to the on-premises DNS servers.",
+        "correct": true,
+        "why": "The VPC's resolver forwards those queries over Direct Connect, and the endpoint is managed."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver.html",
+      "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-forwarding-outbound-queries.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-09",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "CloudFront",
+      "S3"
+    ],
+    "lesson": "cloudfront",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company serves images from an S3 bucket through a CloudFront distribution. Users can still download the images straight from the bucket's URL. The bucket must be readable only through CloudFront. Which two steps meet this requirement?",
+    "explanation": "Origin access control signs CloudFront's requests to S3, and the bucket policy then allows only that distribution. Block Public Access stays on.",
+    "options": [
+      {
+        "text": "Turn on S3 static website hosting and use the website endpoint as the origin.",
+        "correct": false,
+        "why": "A website endpoint is a custom origin, which can't use origin access control, and it must be public."
+      },
+      {
+        "text": "Create an origin access control and attach it to the S3 origin in the distribution.",
+        "correct": true,
+        "why": "CloudFront then signs its requests to the bucket."
+      },
+      {
+        "text": "Generate S3 presigned URLs for CloudFront to use.",
+        "correct": false,
+        "why": "Presigned URLs expire and are meant for individual clients, not for a distribution's origin requests."
+      },
+      {
+        "text": "Add a bucket policy that allows `s3:GetObject` to the `cloudfront.amazonaws.com` service principal only when `AWS:SourceArn` is the distribution's ARN.",
+        "correct": true,
+        "why": "Only that distribution can read the objects, and the bucket stays private."
+      },
+      {
+        "text": "Allow public reads in the bucket policy only when the `Referer` header matches the distribution's domain.",
+        "correct": false,
+        "why": "Headers are easy to forge, and the bucket would still be public."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-10",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "CloudFront",
+      "ACM"
+    ],
+    "lesson": "cloudfront",
+    "type": "single",
+    "stem": "A company's application runs in `eu-west-1` behind an Application Load Balancer. The team requested a public certificate for `shop.example.com` in ACM in `eu-west-1` and is now creating a CloudFront distribution for that name. The certificate doesn't appear in the list. What should the team do?",
+    "explanation": "CloudFront only uses ACM certificates from `us-east-1`, wherever the origin is.",
+    "options": [
+      {
+        "text": "Enter the `eu-west-1` certificate's ARN in the distribution's settings by hand.",
+        "correct": false,
+        "why": "CloudFront accepts only ACM certificates in `us-east-1`; an ARN from another Region is refused."
+      },
+      {
+        "text": "Request or import a certificate for `shop.example.com` in ACM in `us-east-1`.",
+        "correct": true,
+        "why": "CloudFront reads viewer certificates from ACM in `us-east-1` only."
+      },
+      {
+        "text": "Create the distribution in `eu-west-1`.",
+        "correct": false,
+        "why": "CloudFront is a global service: distributions don't belong to a Region."
+      },
+      {
+        "text": "Attach the certificate to the load balancer and choose \"origin certificate\" in CloudFront.",
+        "correct": false,
+        "why": "The load balancer's certificate secures CloudFront-to-origin traffic; viewers still need a certificate on the distribution."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-11",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "CloudFront",
+      "S3"
+    ],
+    "lesson": "cloudfront",
+    "type": "single",
+    "stem": "A static website is served by CloudFront from an S3 bucket in `us-east-1`. The site must stay available if S3 in that Region has a problem, with no manual action. Which solution meets this requirement?",
+    "explanation": "Replicate the content to a bucket in another Region and put both buckets in a CloudFront origin group; CloudFront retries reads on the secondary.",
+    "options": [
+      {
+        "text": "Turn on versioning on the bucket.",
+        "correct": false,
+        "why": "Versioning keeps old object versions; it doesn't help when the bucket can't be reached."
+      },
+      {
+        "text": "Raise the cache TTL to one year so the edge always has the content.",
+        "correct": false,
+        "why": "Objects that aren't cached, or that expire, still need the origin."
+      },
+      {
+        "text": "Replicate the bucket to another Region, and create an origin group with the original bucket as primary and the replica as secondary.",
+        "correct": true,
+        "why": "When the primary fails or returns the configured error codes, CloudFront fetches from the secondary. GET and HEAD requests, as a website makes, fail over."
+      },
+      {
+        "text": "Add a Route 53 failover record that points to the S3 bucket's website endpoint as the secondary.",
+        "correct": false,
+        "why": "Users reach the site through CloudFront, so a DNS record for the bucket doesn't change what CloudFront fetches."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/high_availability_origin_failover.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-12",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "CloudFront"
+    ],
+    "lesson": "edge-security",
+    "type": "single",
+    "stem": "A training company sells video courses. Each video is made of hundreds of small segment files under one path. Only subscribers may play the videos, and the company doesn't want to change the URLs its player uses. Which solution meets these requirements?",
+    "explanation": "Many files and unchanged URLs is the case for signed cookies. A signed URL covers one file and changes the URL.",
+    "options": [
+      {
+        "text": "Generate a CloudFront signed URL for each segment file.",
+        "correct": false,
+        "why": "It works per file, but changes every URL, which the player would need to handle."
+      },
+      {
+        "text": "Turn on geographic restriction for the countries where subscribers live.",
+        "correct": false,
+        "why": "It allows or blocks whole countries, not individual subscribers."
+      },
+      {
+        "text": "Generate S3 presigned URLs for the segment files.",
+        "correct": false,
+        "why": "They bypass CloudFront and change every URL."
+      },
+      {
+        "text": "Issue CloudFront signed cookies for the video's path when a subscriber signs in.",
+        "correct": true,
+        "why": "One set of cookies grants access to every file under the path, and the URLs stay the same."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-choosing-signed-urls-cookies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-13",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "CloudFront",
+      "Lambda@Edge"
+    ],
+    "lesson": "edge-security",
+    "type": "single",
+    "stem": "A website behind CloudFront receives millions of requests a second. Every request must have its URL rewritten (for example, adding `index.html` to paths that end in `/`) before the cache lookup. The logic is a few lines of JavaScript with no external calls. Which solution is the MOST cost-effective?",
+    "explanation": "Light, high-volume work on viewer requests is what CloudFront Functions are for: sub-millisecond, cheaper, millions of requests a second.",
+    "options": [
+      {
+        "text": "A CloudFront Function on the viewer request event",
+        "correct": true,
+        "why": "It runs the rewrite at the edge on every request, at the lowest price per request."
+      },
+      {
+        "text": "A Lambda@Edge function on the viewer request event",
+        "correct": false,
+        "why": "It works, but it costs more per request and is built for heavier logic."
+      },
+      {
+        "text": "A Lambda@Edge function on the origin response event",
+        "correct": false,
+        "why": "Origin events run only on cache misses and after the origin answered, too late to change the cache lookup."
+      },
+      {
+        "text": "An Application Load Balancer rule that redirects the paths",
+        "correct": false,
+        "why": "Every request would reach the origin, and redirects add a round trip."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/edge-functions-choosing.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-14",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Global Accelerator"
+    ],
+    "lesson": "global-accelerator",
+    "type": "single",
+    "stem": "A gaming company runs multiplayer servers behind Network Load Balancers in three Regions. The game uses UDP. Players worldwide need low latency, and the company's partners must allow-list a small, fixed set of IP addresses that won't change if a Region is added or fails. Which solution meets these requirements?",
+    "explanation": "UDP, fixed IPs and multi-Region routing over the AWS network are the clues for Global Accelerator.",
+    "options": [
+      {
+        "text": "A CloudFront distribution with the three load balancers as origins",
+        "correct": false,
+        "why": "CloudFront serves HTTP and HTTPS, not UDP, and its edge IPs change."
+      },
+      {
+        "text": "Route 53 latency routing to the three load balancers",
+        "correct": false,
+        "why": "Clients get each load balancer's addresses, which aren't a small fixed set, and traffic crosses the internet."
+      },
+      {
+        "text": "A Global Accelerator standard accelerator with a UDP listener and an endpoint group in each Region",
+        "correct": true,
+        "why": "Two static anycast addresses front all three Regions, and traffic rides the AWS network to the nearest healthy one."
+      },
+      {
+        "text": "An Elastic IP address on each load balancer, shared with the partners",
+        "correct": false,
+        "why": "Partners would list addresses per Region, change them when a Region is added, and nothing would route users to the nearest one."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/global-accelerator/latest/dg/what-is-global-accelerator.html",
+      "https://docs.aws.amazon.com/global-accelerator/latest/dg/introduction-benefits-of-migrating.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-11-15",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "CloudFront",
+      "WAF",
+      "ELB"
+    ],
+    "lesson": "global-accelerator",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A news website runs on Application Load Balancers in two Regions. Readers worldwide complain that pages and images load slowly, and the site has been hit by SQL injection attempts. Which two actions meet these requirements?",
+    "explanation": "Caching near readers is CloudFront's job; filtering SQL injection is a layer 7 rule in AWS WAF, attached to the distribution so it runs at the edge.",
+    "options": [
+      {
+        "text": "Put a CloudFront distribution in front of the load balancers.",
+        "correct": true,
+        "why": "Pages and images are cached at edge locations near readers."
+      },
+      {
+        "text": "Put a Global Accelerator in front of the load balancers.",
+        "correct": false,
+        "why": "It speeds up the network path but caches nothing, and it doesn't filter HTTP requests."
+      },
+      {
+        "text": "Attach an AWS WAF web ACL with SQL injection rules to the distribution.",
+        "correct": true,
+        "why": "WAF inspects each HTTP request at the edge and blocks SQL injection before it reaches the origin."
+      },
+      {
+        "text": "Add network ACL rules that deny SQL injection.",
+        "correct": false,
+        "why": "Network ACLs filter by address, port and protocol; they can't read HTTP requests."
+      },
+      {
+        "text": "Use Route 53 geolocation routing to send readers to the nearer Region.",
+        "correct": false,
+        "why": "It changes which Region answers, but nothing is cached and nothing is filtered."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html",
+      "https://docs.aws.amazon.com/waf/latest/developerguide/cloudfront-features.html",
+      "https://docs.aws.amazon.com/global-accelerator/latest/dg/what-is-global-accelerator.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

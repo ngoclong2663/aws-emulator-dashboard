@@ -1,0 +1,610 @@
+[
+  {
+    "id": "q-14-01",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Athena",
+      "S3"
+    ],
+    "lesson": "data-lakes",
+    "type": "single",
+    "stem": "A security team keeps CloudTrail logs in an S3 bucket. A few times a month, an analyst needs to run SQL queries over the logs to investigate incidents. The team wants no infrastructure to manage and to pay only when queries run. Which solution meets these requirements?",
+    "explanation": "Athena runs SQL directly on files in S3, with no servers or clusters, and charges per query by the data scanned.",
+    "options": [
+      {
+        "text": "Create a table over the logs and query them with Amazon Athena.",
+        "correct": true,
+        "why": "Athena is serverless, reads the logs where they are, and charges only for the queries that run."
+      },
+      {
+        "text": "Load the logs into an Amazon Redshift provisioned cluster each day.",
+        "correct": false,
+        "why": "A provisioned cluster runs and bills all the time, and loading adds a pipeline the team doesn't need for occasional queries."
+      },
+      {
+        "text": "Launch an Amazon EMR cluster with Hive when an investigation starts.",
+        "correct": false,
+        "why": "It works, but the team must size, start and stop a cluster, which is infrastructure to manage."
+      },
+      {
+        "text": "Send the logs to an Amazon OpenSearch Service domain.",
+        "correct": false,
+        "why": "A domain runs instances all the time, and the requirement is SQL queries a few times a month."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/athena/latest/ug/what-is.html",
+      "https://aws.amazon.com/athena/pricing/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-02",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Athena",
+      "Glue",
+      "S3"
+    ],
+    "lesson": "data-lakes",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company stores 40 TB of clickstream data in S3 as uncompressed CSV files. Most Amazon Athena queries filter on the event date and read 5 of the 60 columns. Queries are slow and expensive. Which two changes reduce the cost of these queries the MOST?",
+    "explanation": "Athena charges for the data it scans. A columnar format such as Parquet lets it read only the needed columns (and compresses well), and partitioning by date lets it skip files outside the queried dates.",
+    "options": [
+      {
+        "text": "Convert the data to compressed Apache Parquet.",
+        "correct": true,
+        "why": "Athena reads only the 5 columns a query uses, from compressed files, so it scans far less data."
+      },
+      {
+        "text": "Partition the data by event date.",
+        "correct": true,
+        "why": "Queries that filter on date read only the matching partitions instead of all 40 TB."
+      },
+      {
+        "text": "Move the CSV files to S3 Intelligent-Tiering.",
+        "correct": false,
+        "why": "It lowers storage cost, but Athena still scans every byte of every CSV file, so query cost and speed don't change."
+      },
+      {
+        "text": "Load the data into Amazon Redshift and query it there.",
+        "correct": false,
+        "why": "It adds a data warehouse and a loading pipeline; the same savings come from changing the file format and layout."
+      },
+      {
+        "text": "Create a separate Athena workgroup for each analyst.",
+        "correct": false,
+        "why": "Workgroups separate users and can cap the data scanned, but they don't make each query scan less."
+      }
+    ],
+    "refs": [
+      "https://aws.amazon.com/athena/pricing/",
+      "https://docs.aws.amazon.com/athena/latest/ug/performance-tuning.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-03",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Glue",
+      "Athena"
+    ],
+    "lesson": "data-lakes",
+    "type": "single",
+    "stem": "Several teams drop new datasets into an S3 data lake every week. The column layout of some datasets changes over time. Analysts must be able to query new data with Athena without a data engineer writing table definitions. What should a solutions architect do with the LEAST operational effort?",
+    "explanation": "A Glue crawler scans the data, infers schemas and partitions, and creates or updates tables in the Glue Data Catalog, which Athena reads.",
+    "options": [
+      {
+        "text": "Write a Lambda function that parses each new file and calls CREATE TABLE in Athena.",
+        "correct": false,
+        "why": "It's custom code that must handle every format and schema change, which is more effort than a managed crawler."
+      },
+      {
+        "text": "Schedule an AWS Glue crawler over the lake to update the Glue Data Catalog.",
+        "correct": true,
+        "why": "The crawler finds new datasets and schema changes and keeps the catalog tables current, so analysts query new data at once."
+      },
+      {
+        "text": "Load each dataset into Amazon Redshift so the schema is fixed.",
+        "correct": false,
+        "why": "It adds a warehouse and loading jobs, and schema changes would break the loads."
+      },
+      {
+        "text": "Turn on S3 Inventory for the bucket and query the inventory reports.",
+        "correct": false,
+        "why": "Inventory lists objects and their metadata; it doesn't describe the columns inside the files."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/glue/latest/dg/add-crawler.html",
+      "https://docs.aws.amazon.com/glue/latest/dg/what-is-glue.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-04",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Lake Formation",
+      "Athena",
+      "Redshift"
+    ],
+    "lesson": "data-lakes",
+    "type": "single",
+    "stem": "A central data lake account serves analysts in 12 other accounts. HR analysts may see the salary column, others may not. Regional analysts may see only the rows for their own country. The rules must apply to queries from Athena and Redshift Spectrum. Which service should the company use?",
+    "explanation": "Lake Formation manages permissions on Data Catalog tables down to columns, rows and cells, shares tables across accounts, and is enforced by Athena, Redshift Spectrum, EMR and Glue.",
+    "options": [
+      {
+        "text": "S3 bucket policies with conditions for each account.",
+        "correct": false,
+        "why": "Bucket policies work on whole objects. They can't hide a column or rows inside a file."
+      },
+      {
+        "text": "IAM policies in each consumer account.",
+        "correct": false,
+        "why": "IAM grants access to S3 objects and catalog tables, not to individual columns or rows of the data."
+      },
+      {
+        "text": "AWS Lake Formation with column- and row-level permissions.",
+        "correct": true,
+        "why": "It grants column and row filters on catalog tables, shares them with other accounts, and Athena and Redshift Spectrum enforce them."
+      },
+      {
+        "text": "AWS Data Exchange data grants to each account.",
+        "correct": false,
+        "why": "Data grants share whole data sets between organizations; they don't filter columns and rows for each team."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/lake-formation/latest/dg/what-is-lake-formation.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-05",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "EMR",
+      "S3",
+      "EC2"
+    ],
+    "lesson": "warehouses-search",
+    "type": "single",
+    "stem": "A company is moving a nightly Apache Spark job from its on-premises Hadoop cluster to AWS. The job runs for 3 hours and can be retried if it's interrupted. The team wants to keep its Spark configuration and pay as little as possible. Which solution is MOST cost-effective?",
+    "explanation": "A transient EMR cluster runs only for the job. With the data in S3, nothing is lost when it shuts down, and task nodes on Spot Instances cut compute cost because they hold no HDFS data.",
+    "options": [
+      {
+        "text": "A long-running EMR cluster on On-Demand Instances, sized for the job.",
+        "correct": false,
+        "why": "It pays for 21 idle hours a day."
+      },
+      {
+        "text": "Rewrite the job as a Lambda function triggered each night.",
+        "correct": false,
+        "why": "A 3-hour Spark job doesn't fit Lambda's 30-minute limit, and rewriting loses the Spark configuration."
+      },
+      {
+        "text": "An Amazon Redshift provisioned cluster running the logic as SQL.",
+        "correct": false,
+        "why": "Rewriting Spark as SQL is a large change, and a provisioned cluster runs all day."
+      },
+      {
+        "text": "A transient EMR cluster with data in S3, using Spot Instances for task nodes.",
+        "correct": true,
+        "why": "The cluster exists only during the job, Spark runs unchanged, and Spot task nodes lower the price; the job can be retried if Spot capacity is reclaimed."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-what-is-emr.html",
+      "https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-master-core-task-nodes.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-06",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Redshift",
+      "S3"
+    ],
+    "lesson": "warehouses-search",
+    "type": "single",
+    "stem": "Analysts use Amazon Redshift for the last 12 months of sales. Five years of older sales data sit in S3 as Parquet files and are queried a few times a quarter. The analysts want to join both in one SQL query without loading the older data into Redshift. What should a solutions architect recommend?",
+    "explanation": "Redshift Spectrum queries data in S3 through external tables, so a query can join warehouse tables with lake data without loading it.",
+    "options": [
+      {
+        "text": "Create external tables over the S3 data and query them with Redshift Spectrum.",
+        "correct": true,
+        "why": "The old data stays in S3, and analysts join it with Redshift tables in the same SQL query."
+      },
+      {
+        "text": "Load all five years into Redshift with the COPY command.",
+        "correct": false,
+        "why": "It meets the query need but loads data the analysts asked not to load, and stores rarely used data in the warehouse."
+      },
+      {
+        "text": "Export the Redshift tables to S3 every night and query everything with Athena.",
+        "correct": false,
+        "why": "It adds a nightly export and moves the analysts off the warehouse they use; Spectrum joins both directly."
+      },
+      {
+        "text": "Set up Redshift auto-copy so that the S3 files load into Redshift tables continuously.",
+        "correct": false,
+        "why": "Auto-copy loads the files into the warehouse, which is exactly what the analysts wanted to avoid for rarely used data."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/redshift/latest/dg/c-using-spectrum.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-07",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "OpenSearch Service",
+      "DynamoDB"
+    ],
+    "lesson": "warehouses-search",
+    "type": "single",
+    "stem": "An online shop stores its product catalogue in DynamoDB. Customers must be able to search products by keywords in names and descriptions, with partial matches and results ranked by relevance. Which solution meets this requirement?",
+    "explanation": "OpenSearch Service is built for full-text search with relevance ranking. The catalogue in DynamoDB can be copied to it continuously, and the shop searches OpenSearch while DynamoDB stays the source of truth.",
+    "options": [
+      {
+        "text": "Add a global secondary index on the product description in DynamoDB.",
+        "correct": false,
+        "why": "An index matches exact key values or key prefixes; it can't rank results or find words inside text."
+      },
+      {
+        "text": "Copy the catalogue into Amazon OpenSearch Service and search it there.",
+        "correct": true,
+        "why": "OpenSearch handles keywords, partial matches and relevance ranking, which DynamoDB doesn't do."
+      },
+      {
+        "text": "Query the catalogue with Amazon Athena after exporting it to S3.",
+        "correct": false,
+        "why": "Athena runs SQL scans over files; it's not a low-latency search engine for customers."
+      },
+      {
+        "text": "Store the catalogue in Amazon Redshift and use LIKE queries.",
+        "correct": false,
+        "why": "A data warehouse is for analytics, and LIKE scans give no relevance ranking at customer-facing latency."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/what-is.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-08",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Amazon MSK",
+      "Kinesis Data Streams"
+    ],
+    "lesson": "streams-sharing-bi",
+    "type": "single",
+    "stem": "A company runs a self-managed Apache Kafka cluster with dozens of producer and consumer applications that use the Kafka client libraries. It wants AWS to manage the brokers, without changing application code. Which service should it use?",
+    "explanation": "Amazon MSK runs open-source Apache Kafka, so existing producers, consumers and tools work after pointing them at the new brokers.",
+    "options": [
+      {
+        "text": "Amazon Kinesis Data Streams.",
+        "correct": false,
+        "why": "It's a similar streaming service with its own API; every producer and consumer would need new code."
+      },
+      {
+        "text": "Amazon SQS FIFO queues.",
+        "correct": false,
+        "why": "SQS is a message queue with a different API and no Kafka topics or consumer groups."
+      },
+      {
+        "text": "Amazon MSK.",
+        "correct": true,
+        "why": "It's managed Apache Kafka, compatible with the existing client libraries and tools."
+      },
+      {
+        "text": "Amazon Kinesis Video Streams.",
+        "correct": false,
+        "why": "It ingests video and other media from devices; it isn't a Kafka replacement."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-09",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Kinesis Video Streams",
+      "Rekognition"
+    ],
+    "lesson": "streams-sharing-bi",
+    "type": "single",
+    "stem": "A home security company sells cameras that must stream live video to AWS. Customers watch live and recorded video in a mobile app, and the company keeps footage for 30 days. Which service should ingest and store the video?",
+    "explanation": "Kinesis Video Streams ingests video from millions of devices, stores it durably for a retention period, indexes it by time, and serves live and recorded playback through HLS or DASH.",
+    "options": [
+      {
+        "text": "Amazon Kinesis Data Streams with a 30-day retention.",
+        "correct": false,
+        "why": "It carries data records for stream processing, not live media with playback for viewers."
+      },
+      {
+        "text": "Amazon S3, with each camera uploading files every minute.",
+        "correct": false,
+        "why": "It stores files but gives no live streaming, playback protocol or time index; the company would build all of that."
+      },
+      {
+        "text": "Amazon MSK with one topic per camera.",
+        "correct": false,
+        "why": "Kafka moves records between applications; it has no media playback for an app."
+      },
+      {
+        "text": "Amazon Kinesis Video Streams with a 30-day retention.",
+        "correct": true,
+        "why": "It's built for device video: ingestion, time-indexed storage for the retention period, and live or recorded playback."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/what-is-kinesis-video.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-10",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Glue",
+      "Data Pipeline",
+      "Step Functions"
+    ],
+    "lesson": "streams-sharing-bi",
+    "type": "single",
+    "stem": "A startup opens a new AWS account. It needs a nightly job that reads new order files from S3, transforms them with Apache Spark, and writes the results to another bucket. It wants a serverless, scheduled solution. What should a solutions architect recommend?",
+    "explanation": "AWS Glue runs serverless Spark jobs on a schedule, and job bookmarks process only new files. AWS Data Pipeline, which older material uses here, has been closed to new customers since July 25, 2024.",
+    "options": [
+      {
+        "text": "An AWS Glue Spark job with a scheduled trigger and job bookmarks.",
+        "correct": true,
+        "why": "It's serverless Spark, runs on a schedule, and bookmarks make each run handle only new files."
+      },
+      {
+        "text": "An AWS Data Pipeline pipeline that runs an EMR activity every night.",
+        "correct": false,
+        "why": "Data Pipeline is no longer available to new customers, and a new account can't create pipelines."
+      },
+      {
+        "text": "A cron job on an EC2 instance that runs Spark.",
+        "correct": false,
+        "why": "It works, but the instance must be managed and patched, which isn't serverless."
+      },
+      {
+        "text": "An Amazon Redshift stored procedure scheduled every night.",
+        "correct": false,
+        "why": "It needs a warehouse and rewriting the Spark logic in SQL; the files would also have to be loaded first."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/datapipeline/latest/DeveloperGuide/migration.html",
+      "https://docs.aws.amazon.com/glue/latest/dg/what-is-glue.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-11",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Amazon Quick",
+      "Athena"
+    ],
+    "lesson": "streams-sharing-bi",
+    "type": "single",
+    "stem": "A company wants interactive dashboards for 400 business users over data queried through Athena. Each sales manager must see only the rows for their own region. Dashboards must load fast, and the company doesn't want Athena to run a query every time someone opens one. Which solution meets these requirements?",
+    "explanation": "Quick Sight (the BI part of AWS Quick, formerly QuickSight) imports data into its in-memory SPICE engine, refreshed on a schedule, so viewing a dashboard doesn't query Athena. Row-level security limits each viewer to their rows.",
+    "options": [
+      {
+        "text": "Build the dashboards in OpenSearch Dashboards over the Athena tables.",
+        "correct": false,
+        "why": "OpenSearch Dashboards explores data indexed in OpenSearch, not Athena tables, and isn't meant for company BI."
+      },
+      {
+        "text": "Build the dashboards in Quick Sight with SPICE datasets and row-level security.",
+        "correct": true,
+        "why": "SPICE serves dashboards from memory without running Athena on each view, and row-level security filters rows per manager."
+      },
+      {
+        "text": "Give each manager an Athena workgroup and a saved query.",
+        "correct": false,
+        "why": "Saved queries aren't interactive dashboards, and every run scans data in Athena."
+      },
+      {
+        "text": "Export results to S3 every hour and share presigned URLs to CSV files.",
+        "correct": false,
+        "why": "Files aren't interactive dashboards, and row-level access would need a separate file per region."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/quicksight/latest/user/spice.html",
+      "https://docs.aws.amazon.com/quick/latest/userguide/what-is.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-12",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Transcribe",
+      "Comprehend"
+    ],
+    "lesson": "ai-services",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A contact centre records customer calls as audio files in S3. Managers want each call converted to text and scored as positive, negative or neutral, without building ML models. Which two services should a solutions architect combine?",
+    "explanation": "Transcribe turns speech in the recordings into text; Comprehend detects the sentiment of that text. Both are ready-made APIs with no model to train.",
+    "options": [
+      {
+        "text": "Amazon Polly.",
+        "correct": false,
+        "why": "Polly turns text into speech, the opposite direction."
+      },
+      {
+        "text": "Amazon Transcribe.",
+        "correct": true,
+        "why": "It converts the call audio into text transcripts."
+      },
+      {
+        "text": "Amazon Lex.",
+        "correct": false,
+        "why": "Lex builds chatbots that hold a conversation; it doesn't analyse recorded calls."
+      },
+      {
+        "text": "Amazon Comprehend.",
+        "correct": true,
+        "why": "It detects positive, negative, neutral or mixed sentiment in the transcripts."
+      },
+      {
+        "text": "Amazon Textract.",
+        "correct": false,
+        "why": "Textract reads text and structure from documents and images, not audio."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/transcribe/latest/dg/what-is.html",
+      "https://docs.aws.amazon.com/comprehend/latest/dg/what-is.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-13",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Textract"
+    ],
+    "lesson": "ai-services",
+    "type": "single",
+    "stem": "An insurance company receives thousands of scanned claim forms as PDFs. It must extract the values of named fields (policy number, claim amount) and the rows of a damage table into a database, and send unclear results to staff for review. Which solution requires the LEAST development effort?",
+    "explanation": "Textract extracts text with its structure: form key-value pairs, tables and answers to queries. Amazon Augmented AI (A2I) routes low-confidence results to human reviewers.",
+    "options": [
+      {
+        "text": "Amazon Rekognition text detection, with custom code to rebuild the fields.",
+        "correct": false,
+        "why": "Rekognition finds words in images but doesn't understand form fields or tables, so the parsing would be custom code."
+      },
+      {
+        "text": "Amazon Comprehend custom entity recognition on the PDFs.",
+        "correct": false,
+        "why": "Comprehend analyses plain text; it doesn't read scanned pages or keep the layout of tables."
+      },
+      {
+        "text": "Amazon Textract forms and tables analysis, with Amazon A2I for human review.",
+        "correct": true,
+        "why": "Textract returns fields and table cells directly, and A2I sends low-confidence results to staff."
+      },
+      {
+        "text": "A custom OCR model trained and hosted in Amazon SageMaker AI.",
+        "correct": false,
+        "why": "It works but means labelling, training and hosting a model, far more effort than a ready-made API."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/textract/latest/dg/what-is.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-14",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Rekognition",
+      "S3",
+      "Lambda"
+    ],
+    "lesson": "ai-services",
+    "type": "single",
+    "stem": "A social app lets users upload profile pictures to S3. Pictures with explicit or violent content must be detected automatically and hidden before other users see them. Which solution meets this requirement with the LEAST effort?",
+    "explanation": "Rekognition content moderation labels unsafe content in images. An S3 event can invoke a Lambda function that calls it for each upload.",
+    "options": [
+      {
+        "text": "Run Amazon Comprehend on each picture's file name and caption.",
+        "correct": false,
+        "why": "Comprehend works on text only, and captions don't reveal what an image shows."
+      },
+      {
+        "text": "Use Amazon Textract to read each picture.",
+        "correct": false,
+        "why": "Textract extracts text and structure from documents; it doesn't judge image content."
+      },
+      {
+        "text": "Train an image classifier in Amazon SageMaker AI and host it on an endpoint.",
+        "correct": false,
+        "why": "It works but takes labelled data, training and hosting; a ready-made API already does this."
+      },
+      {
+        "text": "Call Amazon Rekognition content moderation from a Lambda function on each upload.",
+        "correct": true,
+        "why": "Rekognition labels explicit and violent content, and the function hides pictures that match."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/rekognition/latest/dg/what-is.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-14-15",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "SageMaker AI"
+    ],
+    "lesson": "sagemaker-choosing",
+    "type": "single",
+    "stem": "A team hosts a video-analysis model in SageMaker AI. Requests carry video files of up to 800 MB and each takes up to 15 minutes to process. Requests arrive in bursts with hours of no traffic, and results are needed within minutes, not instantly. Which inference option is MOST cost-effective?",
+    "explanation": "Asynchronous inference queues requests, accepts payloads up to 1 GB and processing up to an hour, and can scale to zero instances when no requests are waiting.",
+    "options": [
+      {
+        "text": "A real-time endpoint with auto scaling.",
+        "correct": false,
+        "why": "Real-time endpoints are built for small requests answered within seconds; 800 MB payloads and 15-minute requests don't fit, and instances keep running during idle hours."
+      },
+      {
+        "text": "Asynchronous inference with scaling to zero when the queue is empty.",
+        "correct": true,
+        "why": "It handles the large payloads and long processing, queues bursts, and costs nothing for instances while idle."
+      },
+      {
+        "text": "Serverless inference.",
+        "correct": false,
+        "why": "Serverless inference suits small, short requests with idle gaps; it can't take payloads or run times this large."
+      },
+      {
+        "text": "Batch transform started for each request.",
+        "correct": false,
+        "why": "Batch transform processes whole datasets; starting a job per request adds minutes of setup each time and doesn't queue bursts."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/sagemaker/latest/dg/deploy-model.html",
+      "https://docs.aws.amazon.com/sagemaker/latest/dg/async-inference.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

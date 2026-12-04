@@ -1,0 +1,301 @@
+[
+  {
+    "id": "q-04-01",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["EBS", "EC2"],
+    "lesson": "ebs-volumes",
+    "type": "single",
+    "stem": "A self-managed PostgreSQL database runs on a Nitro-based EC2 instance with a 500 GiB data volume. Load tests show it needs 12,000 IOPS sustained and 500 MiB/s of throughput. Single-digit millisecond latency is acceptable. Which EBS configuration meets these requirements MOST cost-effectively?",
+    "explanation": "gp3 IOPS and throughput are provisioned separately from size: up to 80,000 IOPS and 2,000 MiB/s today (16,000 and 1,000 before September 2025), so 12,000 IOPS and 500 MiB/s fit either way. io2 is for sub-millisecond latency, higher durability or more IOPS than gp3 allows, none of which is asked.",
+    "options": [
+      { "text": "A gp2 volume made large enough to reach 12,000 IOPS.", "correct": false, "why": "It would take 4,000 GiB (3 IOPS per GiB), eight times the space needed, and gp2 throughput stops at 250 MiB/s, below the 500 MiB/s needed." },
+      { "text": "An io2 volume with 12,000 provisioned IOPS.", "correct": false, "why": "It meets the numbers, but io2 IOPS cost more than gp3 IOPS, and the extra latency and durability of io2 aren't required." },
+      { "text": "A gp3 volume with 12,000 provisioned IOPS and 500 MiB/s of throughput.", "correct": true, "why": "gp3 allows 500 IOPS per GiB and 0.25 MiB/s per IOPS, so 12,000 IOPS and 500 MiB/s fit on 500 GiB, at the lowest price." },
+      { "text": "An st1 volume, which is built for high throughput.", "correct": false, "why": "st1 is an HDD type for large sequential I/O: at most 500 IOPS and 500 MiB/s. A database does small random I/O." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volume-types.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-02",
+    "domain": 4,
+    "task": "4.1",
+    "services": ["EBS"],
+    "lesson": "ebs-volumes",
+    "type": "single",
+    "stem": "A company runs hundreds of 1 TiB gp2 volumes attached to production instances. Monitoring shows none of them uses more than 3,000 IOPS or 125 MiB/s. The company wants to lower its EBS bill without downtime. What should a solutions architect do?",
+    "explanation": "gp3 costs about 20% less per GiB than gp2 and includes 3,000 IOPS and 125 MiB/s at any size. Elastic Volumes changes the type in place while the volume stays attached.",
+    "options": [
+      { "text": "Change each volume's type to gp3 with Elastic Volumes.", "correct": true, "why": "The change happens while the volumes are in use, and the included gp3 baseline covers what they need." },
+      { "text": "Snapshot each volume and restore it as an sc1 volume.", "correct": false, "why": "sc1 is cold HDD storage, too slow for production random I/O, and the restore means replacing volumes on running instances." },
+      { "text": "Change each volume's type to st1.", "correct": false, "why": "st1 suits sequential throughput, not general workloads, and it can't be a boot volume." },
+      { "text": "Shrink each gp2 volume to 500 GiB with Elastic Volumes.", "correct": false, "why": "Elastic Volumes can't decrease a volume's size, and a smaller gp2 volume would also get fewer IOPS (3 per GiB)." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-modify-volume.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-03",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["EC2", "EBS"],
+    "lesson": "kinds",
+    "type": "single",
+    "stem": "A rendering job runs on a fleet of EC2 instances. Each instance writes hundreds of gigabytes of intermediate files that are deleted when its task ends. If an instance fails, its task is simply rerun. The job needs the highest possible local disk performance at the lowest cost. Which storage should a solutions architect choose?",
+    "explanation": "Temporary data that can be regenerated, with the highest I/O and no extra charge, is what instance store is for. Its data is lost on stop or termination, which this job accepts.",
+    "options": [
+      { "text": "An io2 volume with the maximum IOPS on each instance.", "correct": false, "why": "It's fast, but provisioned IOPS are expensive, and durability isn't needed for files that are thrown away." },
+      { "text": "One EFS file system with Max I/O performance mode shared by the fleet.", "correct": false, "why": "A network file system adds latency compared with local disks, and Max I/O is a previous-generation mode with higher latency." },
+      { "text": "A gp3 volume with 80,000 IOPS on each instance.", "correct": false, "why": "Paying for 80,000 provisioned IOPS per instance costs far more than disks included in the instance price." },
+      { "text": "An instance type with NVMe instance store volumes, used as scratch space.", "correct": true, "why": "Instance store is physically attached to the host and included in the instance price. Losing it on stop or failure is acceptable here." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/InstanceStorage.html",
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-04",
+    "domain": 1,
+    "task": "1.3",
+    "services": ["EBS", "KMS"],
+    "lesson": "ebs-volumes",
+    "type": "single",
+    "stem": "An audit finds an unencrypted EBS data volume on a production instance. The data must be encrypted at rest with a customer managed KMS key. What should a solutions architect do?",
+    "explanation": "An existing volume can't be encrypted in place. Its data gets encrypted by creating a new, encrypted volume from a snapshot.",
+    "options": [
+      { "text": "Turn on EBS encryption by default for the Region.", "correct": false, "why": "Encryption by default applies to volumes created afterwards. The existing volume stays unencrypted." },
+      { "text": "Create a snapshot, create a new volume from it encrypted with the customer managed key, and swap the volumes.", "correct": true, "why": "A volume created from a snapshot can be encrypted with the key you choose. The data is then encrypted at rest, in its snapshots and in transit to the instance." },
+      { "text": "Modify the volume with Elastic Volumes and turn on encryption.", "correct": false, "why": "Elastic Volumes changes size, type, IOPS and throughput. It can't change a volume's encryption." },
+      { "text": "Apply SSE-KMS with the key to the S3 bucket that holds the volume's snapshots.", "correct": false, "why": "EBS snapshots are kept in S3 storage that EBS manages. You can't see or configure that bucket." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-snapshots.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-05",
+    "domain": 4,
+    "task": "4.1",
+    "services": ["EBS"],
+    "lesson": "snapshots-amis",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company must keep a monthly snapshot of each EBS volume for 7 years. The snapshots are restored perhaps once a year, and a restore may take a few days. The company also wants protection against someone deleting snapshots by mistake. Which actions meet these requirements MOST cost-effectively?",
+    "explanation": "Long-kept, rarely restored snapshots belong in the EBS Snapshots Archive tier. Recycle Bin keeps deleted snapshots recoverable for a retention period, at no extra charge for the feature.",
+    "options": [
+      { "text": "Enable fast snapshot restore on the monthly snapshots.", "correct": false, "why": "Fast snapshot restore speeds up volume creation and is billed per snapshot, per zone, per hour. It adds cost and protects nothing." },
+      { "text": "Move the monthly snapshots to the EBS Snapshots Archive tier.", "correct": true, "why": "The archive tier costs up to 75% less for snapshots kept 90 days or more. A restore takes up to 72 hours, which the company accepts." },
+      { "text": "Add an S3 Lifecycle rule that moves the snapshots to S3 Glacier Deep Archive.", "correct": false, "why": "Snapshots are stored in S3 that EBS manages. They aren't objects in your bucket, so S3 Lifecycle rules can't reach them." },
+      { "text": "Create a Recycle Bin retention rule for EBS snapshots.", "correct": true, "why": "A deleted snapshot that matches the rule is kept for the retention period and can be recovered." },
+      { "text": "Move the daily snapshots to the archive tier as well.", "correct": false, "why": "Each archived snapshot is a full snapshot, so archiving daily incrementals usually costs more than keeping them in the standard tier." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ebs/latest/userguide/snapshot-archive-considerations.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-fast-snapshot-restore.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-06",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["EBS", "EC2"],
+    "lesson": "snapshots-amis",
+    "type": "single",
+    "stem": "An application's data is on a 2 TiB gp3 volume attached to an instance in us-east-1a. The application is moving to a new instance in us-east-1b. How should the data be moved?",
+    "explanation": "A (single-AZ) volume attaches only to instances in its own Availability Zone. A snapshot belongs to the Region, so a new volume can be created from it in any zone.",
+    "options": [
+      { "text": "Detach the volume and attach it to the instance in us-east-1b.", "correct": false, "why": "A volume can only be attached to instances in the zone where it was created." },
+      { "text": "Modify the volume's Availability Zone with Elastic Volumes.", "correct": false, "why": "Elastic Volumes changes size, type and performance. A volume's zone can't be changed." },
+      { "text": "Enable Multi-Attach and attach the volume to both instances.", "correct": false, "why": "Multi-Attach works only for Provisioned IOPS SSD volumes, not gp3, and only with instances in the same zone." },
+      { "text": "Create a snapshot of the volume, then create a volume from the snapshot in us-east-1b.", "correct": true, "why": "Snapshots are stored per Region, so the new volume can be created in any zone of the Region and attached to the new instance." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-snapshots.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-07",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["EFS", "EC2 Auto Scaling"],
+    "lesson": "efs",
+    "type": "single",
+    "stem": "A content management system runs on Linux instances in an Auto Scaling group across three Availability Zones. Every instance must read and write the same uploaded files, with POSIX permissions. The storage must stay available if a zone fails, and the team doesn't want to manage capacity. Which solution meets these requirements?",
+    "explanation": "Shared Linux files across zones, with no capacity to manage, is what a Regional EFS file system does: mount targets in each zone, data stored across zones.",
+    "options": [
+      { "text": "An io2 volume with Multi-Attach, attached to every instance.", "correct": false, "why": "Multi-Attach works only within one zone, for up to 16 instances, and needs a cluster-aware file system." },
+      { "text": "An EFS Regional file system mounted on every instance.", "correct": true, "why": "EFS is NFS with POSIX permissions, stores data across zones, and grows with the files." },
+      { "text": "An EFS One Zone file system mounted on every instance.", "correct": false, "why": "One Zone keeps data in a single zone, so a zone failure makes the files unavailable." },
+      { "text": "An FSx for Windows File Server file system mapped on every instance.", "correct": false, "why": "It serves SMB with Windows ACLs and needs Active Directory. Linux instances with POSIX permissions fit EFS." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/efs/latest/ug/features.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-08",
+    "domain": 4,
+    "task": "4.1",
+    "services": ["EFS"],
+    "lesson": "efs",
+    "type": "single",
+    "stem": "A Regional EFS file system holds 20 TB of project files. Most files are not opened again after their first month. When an old project is reopened, its files are read many times over the next few days and must be fast. Which change lowers storage cost MOST while meeting these requirements?",
+    "explanation": "Lifecycle management moves files that haven't been read into Infrequent Access. Setting the transition back to Standard on first access makes a reopened project fast again.",
+    "options": [
+      { "text": "Recreate the file system as One Zone and copy the files.", "correct": false, "why": "It lowers the price but gives up the multi-zone durability and availability the file system has, and doesn't tier cold files." },
+      { "text": "Switch the file system to Provisioned throughput.", "correct": false, "why": "Throughput mode affects performance and its billing, not the price of storing cold files." },
+      { "text": "Set lifecycle management to move files to IA after 30 days without access, and back to Standard on first access.", "correct": true, "why": "Cold files are billed at the IA rate, and a file that is read again returns to Standard for fast repeated reads." },
+      { "text": "Run a nightly script that moves month-old files to S3 Glacier Flexible Retrieval.", "correct": false, "why": "The files leave the file system, so the application can't open them by path, and restores take hours. It's also more to operate." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/efs/latest/ug/lifecycle-management-efs.html",
+      "https://docs.aws.amazon.com/efs/latest/ug/features.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-09",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["EFS", "CloudWatch"],
+    "lesson": "efs",
+    "type": "single",
+    "stem": "A 50 GiB EFS file system that uses Bursting throughput serves a busy build farm. Builds slow down every afternoon, and the BurstCreditBalance metric reaches zero. Which change fixes this with the LEAST operational overhead?",
+    "explanation": "With Bursting throughput, baseline throughput comes from the data stored, so a small busy file system runs out of credits. Elastic throughput scales with the workload instead.",
+    "options": [
+      { "text": "Switch the file system to Elastic throughput.", "correct": true, "why": "Elastic throughput scales up and down with demand and doesn't use burst credits; you pay for the data read and written." },
+      { "text": "Recreate the file system with Max I/O performance mode.", "correct": false, "why": "Max I/O is a previous-generation mode with higher latency, and it doesn't change the throughput limit. It also means copying all the data." },
+      { "text": "Write 1 TiB of padding files to raise the baseline throughput.", "correct": false, "why": "It would raise the baseline, but you pay to store useless data, and it's a workaround that Elastic throughput makes unnecessary." },
+      { "text": "Move the file system to One Zone.", "correct": false, "why": "One Zone changes durability and price, not throughput, and it means a new file system." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/efs/latest/ug/performance.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-10",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["FSx", "Directory Service"],
+    "lesson": "fsx",
+    "type": "single",
+    "stem": "A company is moving a Windows application to AWS. The application reads and writes files on SMB shares, users are authenticated with Active Directory, and folders use NTFS permissions. The file storage must keep working if an Availability Zone fails. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "SMB, Active Directory and NTFS ACLs point to FSx for Windows File Server. Multi-AZ adds a standby file server in another zone with automatic failover.",
+    "options": [
+      { "text": "An EFS file system with access points for each application.", "correct": false, "why": "EFS is NFS for Linux clients. Windows clients aren't supported." },
+      { "text": "FSx for Lustre linked to an S3 bucket.", "correct": false, "why": "Lustre is a parallel file system for Linux HPC clients, not SMB shares with Active Directory." },
+      { "text": "FSx for Windows File Server, Single-AZ, with automatic daily backups.", "correct": false, "why": "Backups protect the data, but a Single-AZ file system is unavailable while its zone is down." },
+      { "text": "FSx for Windows File Server, Multi-AZ, joined to AWS Managed Microsoft AD.", "correct": true, "why": "It's a managed Windows file system over SMB with AD authentication and NTFS ACLs, with a standby in a second zone." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/fsx/latest/WindowsGuide/what-is.html",
+      "https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-11",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["FSx", "S3"],
+    "lesson": "fsx",
+    "type": "single",
+    "stem": "A research team keeps a 200 TB training dataset in Amazon S3. Several times a year, a GPU cluster trains on it for about a week and needs hundreds of gigabytes per second of throughput with sub-millisecond latency. The results are written back to S3. Which storage solution is MOST cost-effective?",
+    "explanation": "High-throughput processing of an S3 dataset for a short job is FSx for Lustre linked to the bucket. Scratch is the low-cost deployment for temporary processing, and the data's durable copy stays in S3.",
+    "options": [
+      { "text": "An FSx for Lustre Persistent file system kept running all year.", "correct": false, "why": "Persistent replicates data and is meant for long-running use. Paying for it all year for a few weeks of jobs isn't cost-effective." },
+      { "text": "An FSx for Lustre Scratch file system linked to the S3 bucket, created for each training run.", "correct": true, "why": "Objects load as files when first read, results export to S3, and the file system is deleted after the run. Losing a scratch server only means rereading from S3." },
+      { "text": "An EFS file system with Elastic throughput, filled from S3 before each run.", "correct": false, "why": "EFS doesn't reach Lustre's throughput and latency for a large GPU cluster, and copying 200 TB in each time is slow." },
+      { "text": "An io2 volume with Multi-Attach shared by the GPU instances.", "correct": false, "why": "Multi-Attach is limited to 16 instances in one zone, a volume tops out at 64 TiB, and it needs a cluster file system." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/fsx/latest/LustreGuide/using-fsx-lustre.html",
+      "https://aws.amazon.com/fsx/when-to-choose-fsx/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-12",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["Storage Gateway", "S3", "Athena"],
+    "lesson": "storage-gateway",
+    "type": "single",
+    "stem": "Machines in a factory write log files to an NFS share on premises. The company wants every file stored as an object in Amazon S3 so it can be queried with Amazon Athena, while recently written files stay available locally with low latency. The machines can't be changed. Which solution meets these requirements?",
+    "explanation": "S3 File Gateway presents an NFS or SMB share on premises and stores each file as an object in your S3 bucket, with a local cache for recent data.",
+    "options": [
+      { "text": "Volume Gateway with cached volumes, presented to the machines over iSCSI.", "correct": false, "why": "The machines write to NFS, not iSCSI, and cached-volume data in S3 isn't readable as objects, so Athena can't query it." },
+      { "text": "Tape Gateway with a virtual tape library.", "correct": false, "why": "It's for backup software writing to tapes. The data isn't usable as S3 objects for queries." },
+      { "text": "S3 File Gateway with an NFS file share backed by the bucket.", "correct": true, "why": "Each file becomes an object in the bucket, readable by Athena, and the gateway caches recent files locally." },
+      { "text": "Amazon FSx File Gateway in front of an FSx file system.", "correct": false, "why": "It caches SMB access to FSx for Windows, doesn't put the data in S3, and is no longer available to new customers." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/filegateway/latest/files3/what-is-file-s3.html",
+      "https://docs.aws.amazon.com/storagegateway/latest/vgw/StorageGatewayConcepts.html",
+      "https://docs.aws.amazon.com/storagegateway/latest/APIReference/Welcome.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-13",
+    "domain": 3,
+    "task": "3.1",
+    "services": ["Storage Gateway", "EBS", "EC2"],
+    "lesson": "storage-gateway",
+    "type": "multi",
+    "pick": 2,
+    "stem": "An on-premises application uses iSCSI block storage and needs low-latency access to its entire 12 TB dataset. The company wants off-site backups in AWS, and if the data centre is lost, it wants to run the application on EC2 from the latest backup. Which actions meet these requirements?",
+    "explanation": "Stored volumes keep the whole dataset on premises and send point-in-time snapshots to AWS as EBS snapshots. An EBS volume created from one of those snapshots can be attached to an EC2 instance.",
+    "options": [
+      { "text": "Deploy Volume Gateway with cached volumes.", "correct": false, "why": "Cached volumes keep the primary data in AWS and only frequently read data locally, so not all reads are low latency." },
+      { "text": "Deploy Tape Gateway and back up to virtual tapes.", "correct": false, "why": "Tapes suit backup software archives. Restoring a server from tape to EC2 is slow, and the application needs block volumes." },
+      { "text": "Deploy Volume Gateway with stored volumes and schedule snapshots.", "correct": true, "why": "All data stays local for low latency, and snapshots go to AWS asynchronously as off-site backups." },
+      { "text": "Deploy S3 File Gateway and copy the volumes to an SMB share.", "correct": false, "why": "The application uses iSCSI block storage. A file share changes how it works and isn't a block-level backup." },
+      { "text": "In a disaster, create EBS volumes from the gateway's snapshots and attach them to EC2 instances.", "correct": true, "why": "Volume Gateway snapshots are EBS snapshots, so they restore directly as EBS volumes in AWS." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/storagegateway/latest/vgw/StorageGatewayConcepts.html",
+      "https://docs.aws.amazon.com/storagegateway/latest/vgw/WhatIsStorageGateway.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-04-14",
+    "domain": 4,
+    "task": "4.1",
+    "services": ["EBS", "EC2"],
+    "lesson": "ebs-volumes",
+    "type": "single",
+    "stem": "A log-analysis cluster reads large files sequentially. Each instance needs about 300 MiB/s from an 8 TiB data volume, and IOPS needs are low. Which EBS volume type is MOST cost-effective?",
+    "explanation": "Large sequential reads measured in MiB/s, with low IOPS, are what Throughput Optimized HDD is for, at a lower price per GiB than SSD.",
+    "options": [
+      { "text": "st1 (Throughput Optimized HDD).", "correct": true, "why": "An 8 TiB st1 volume has a 320 MiB/s baseline and bursts to 500 MiB/s for sequential I/O, at a much lower price per GiB than SSD types." },
+      { "text": "sc1 (Cold HDD).", "correct": false, "why": "sc1 is cheaper, but its maximum of 250 MiB/s per volume is below the 300 MiB/s needed." },
+      { "text": "gp3 with 300 MiB/s of provisioned throughput.", "correct": false, "why": "It works, but 8 TiB of SSD costs more per GiB than st1, and SSD's random-I/O performance isn't needed." },
+      { "text": "io2 with 20,000 provisioned IOPS.", "correct": false, "why": "io2 is for low-latency random I/O. Its storage and IOPS prices are the highest of all types." }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volume-types.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/hdd-vols.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

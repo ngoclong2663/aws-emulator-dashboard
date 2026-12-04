@@ -1,0 +1,607 @@
+[
+  {
+    "id": "q-08-01",
+    "domain": 3,
+    "task": "3.1",
+    "services": [
+      "S3"
+    ],
+    "lesson": "buckets-objects",
+    "type": "single",
+    "stem": "A media company's on-premises application uploads finished video files of 20 GB to 40 GB to an S3 bucket. Each upload is sent as a single PUT request, and every one fails. Uploads must also recover quickly from short network errors. What should a solutions architect recommend?",
+    "explanation": "A single PUT accepts at most 5 GB. Multipart upload splits the file into parts (5 MiB to 5 GiB, up to 10,000 parts) sent in parallel, and only failed parts are sent again. Objects can be up to 50 TB.",
+    "options": [
+      {
+        "text": "Request a service quota increase for the maximum object size of the bucket.",
+        "correct": false,
+        "why": "The object size limit isn't a quota you can raise. Objects up to 50 TB are already allowed; the limit hit here is the 5 GB single PUT."
+      },
+      {
+        "text": "Compress each video so that it fits in a single request.",
+        "correct": false,
+        "why": "Video files are already compressed, and a 40 GB file won't shrink below 5 GB. A failed single request also has to start again from the beginning."
+      },
+      {
+        "text": "Use multipart upload, sending the parts in parallel.",
+        "correct": true,
+        "why": "Multipart upload is required above 5 GB and recommended from about 100 MB. Parallel parts speed up the upload, and a network error costs only the parts that failed."
+      },
+      {
+        "text": "Turn on S3 Transfer Acceleration for the bucket.",
+        "correct": false,
+        "why": "Transfer Acceleration speeds up long-distance transfers, but each request is still limited to 5 GB, so the uploads keep failing."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/upload-objects.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-02",
+    "domain": 4,
+    "task": "4.1",
+    "services": [
+      "S3"
+    ],
+    "lesson": "storage-classes",
+    "type": "single",
+    "stem": "A data lake in S3 holds 800 TB of objects, most of them larger than 1 MB. Some datasets are read daily for a few weeks and then not for months; others are read again without warning. The team can't predict which, and doesn't want to maintain rules. Reads must always return in milliseconds. Which storage class is MOST cost-effective?",
+    "explanation": "S3 Intelligent-Tiering moves each object between access tiers based on its own access, with no retrieval fees, for a small monitoring fee per object. Its default tiers all return data in milliseconds.",
+    "options": [
+      {
+        "text": "S3 Intelligent-Tiering, without the optional archive tiers.",
+        "correct": true,
+        "why": "It lowers the cost of objects that go quiet (after 30 and 90 days) and moves them back when they're read, with no retrieval fee and no rules to manage. Leaving the archive tiers off keeps every read in milliseconds."
+      },
+      {
+        "text": "S3 Standard-IA, set at upload.",
+        "correct": false,
+        "why": "Datasets read daily for weeks would pay a retrieval fee per GB on every read, which can cost more than Standard."
+      },
+      {
+        "text": "S3 Standard with a lifecycle rule that moves objects to S3 Glacier Flexible Retrieval after 30 days.",
+        "correct": false,
+        "why": "Objects read again without warning would need a restore that takes minutes to hours, which breaks the millisecond requirement, and the team wanted no rules."
+      },
+      {
+        "text": "S3 One Zone-IA, set at upload.",
+        "correct": false,
+        "why": "It charges retrievals, and it loses data if its Availability Zone is lost, which a data lake that isn't recreatable can't accept."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/intelligent-tiering-overview.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-03",
+    "domain": 4,
+    "task": "4.1",
+    "services": [
+      "S3",
+      "S3 Glacier"
+    ],
+    "lesson": "storage-classes",
+    "type": "single",
+    "stem": "A hospital keeps medical images for 10 years. After the first month, each image is viewed about once a quarter, and when a doctor opens one it must appear immediately. Which storage class should the images move to after the first month to minimize cost?",
+    "explanation": "S3 Glacier Instant Retrieval is built for long-lived data read about once a quarter that still needs millisecond access. Its storage price is lower than Standard-IA, with a higher retrieval fee that suits rare reads.",
+    "options": [
+      {
+        "text": "S3 Glacier Flexible Retrieval.",
+        "correct": false,
+        "why": "Its objects must be restored before they can be read, which takes minutes to hours. A doctor couldn't open an image immediately."
+      },
+      {
+        "text": "S3 Standard-IA.",
+        "correct": false,
+        "why": "It meets the latency requirement, but it's designed for data read about once a month and costs more to store than Glacier Instant Retrieval."
+      },
+      {
+        "text": "S3 Glacier Deep Archive.",
+        "correct": false,
+        "why": "The cheapest class, but a restore takes up to 12 hours (48 hours for Bulk)."
+      },
+      {
+        "text": "S3 Glacier Instant Retrieval.",
+        "correct": true,
+        "why": "Millisecond reads, storage cheaper than Standard-IA, and a 90-day minimum that 10-year retention easily meets."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-04",
+    "domain": 3,
+    "task": "3.1",
+    "services": [
+      "S3",
+      "S3 Glacier"
+    ],
+    "lesson": "storage-classes",
+    "type": "single",
+    "stem": "A company stores backups in S3 Glacier Flexible Retrieval. A few times a year, an urgent request needs a single backup file within 10 minutes, and the retrieval must not be refused when demand is high. What should a solutions architect do?",
+    "explanation": "Expedited retrievals from Flexible Retrieval usually finish in 1 to 5 minutes. Without provisioned capacity they're served when capacity is available; provisioned capacity guarantees that Expedited requests are accepted.",
+    "options": [
+      {
+        "text": "Use Standard retrievals and keep the restored copy for 30 days.",
+        "correct": false,
+        "why": "Standard retrievals take 3 to 5 hours, far beyond 10 minutes. Keeping the copy longer doesn't make the first restore faster."
+      },
+      {
+        "text": "Use Expedited retrievals and buy provisioned retrieval capacity.",
+        "correct": true,
+        "why": "Expedited meets the 1 to 5 minute need, and provisioned capacity makes sure the request is accepted even when demand is high."
+      },
+      {
+        "text": "Move the backups to S3 Glacier Deep Archive and use Expedited retrievals.",
+        "correct": false,
+        "why": "Deep Archive has no Expedited option; its fastest retrieval takes up to 12 hours."
+      },
+      {
+        "text": "Use Bulk retrievals, which are free.",
+        "correct": false,
+        "why": "Bulk retrievals take 5 to 12 hours. They suit large, non-urgent restores."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/restoring-objects-retrieval-options.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-05",
+    "domain": 4,
+    "task": "4.1",
+    "services": [
+      "S3",
+      "S3 Glacier"
+    ],
+    "lesson": "storage-classes",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A new financial services company must keep trade records for 7 years. Nobody, including administrators and the root user, may delete or change them during that time. The records are almost never read, and retrieval within 48 hours is acceptable. The company wants the lowest storage cost. Which two choices meet these requirements?",
+    "explanation": "S3 Glacier Deep Archive is the cheapest class and restores within 12 hours (48 for Bulk). S3 Object Lock in compliance mode prevents any user, including root, from deleting or overwriting a locked version until its retention ends.",
+    "options": [
+      {
+        "text": "Store the records in the S3 Glacier Deep Archive storage class.",
+        "correct": true,
+        "why": "It has the lowest storage price, and its retrieval times fit the 48-hour limit."
+      },
+      {
+        "text": "Create an Amazon Glacier vault and apply a Vault Lock policy.",
+        "correct": false,
+        "why": "The vault-based Amazon Glacier service stopped accepting new customers on December 15, 2025. Older material uses Vault Lock here; a new company uses S3 Object Lock."
+      },
+      {
+        "text": "Turn on S3 Object Lock with a 7-year default retention in compliance mode.",
+        "correct": true,
+        "why": "In compliance mode no one can delete or shorten the retention of a locked version, not even the root user."
+      },
+      {
+        "text": "Turn on S3 Object Lock with a 7-year default retention in governance mode.",
+        "correct": false,
+        "why": "Users with s3:BypassGovernanceRetention can delete locked versions in governance mode, so administrators still could."
+      },
+      {
+        "text": "Store the records in S3 One Zone-IA to lower the cost.",
+        "correct": false,
+        "why": "One Zone-IA costs more than Deep Archive, and loses data if its Availability Zone is destroyed."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html",
+      "https://docs.aws.amazon.com/amazonglacier/latest/dev/introduction.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-06",
+    "domain": 4,
+    "task": "4.1",
+    "services": [
+      "S3"
+    ],
+    "lesson": "lifecycle-replication",
+    "type": "single",
+    "stem": "A company's S3 bill keeps growing, but the visible objects in its upload bucket total only 2 TB and haven't changed in months. Storage Lens shows much more stored data than the object listing. The application uploads large files with multipart upload and sometimes crashes mid-upload. Versioning is off. What should a solutions architect do to reduce cost?",
+    "explanation": "Parts of multipart uploads that were never completed or aborted stay stored and billed, but don't appear in object listings. A lifecycle rule with AbortIncompleteMultipartUpload removes them after a number of days.",
+    "options": [
+      {
+        "text": "Turn on versioning and expire noncurrent versions after 7 days.",
+        "correct": false,
+        "why": "Versioning is off, so there are no noncurrent versions. Turning it on would only add more stored data."
+      },
+      {
+        "text": "Move all objects to S3 Standard-IA with a lifecycle rule.",
+        "correct": false,
+        "why": "It lowers the price of the 2 TB that's visible, but leaves the hidden parts that cause the growth."
+      },
+      {
+        "text": "Add a lifecycle rule that aborts incomplete multipart uploads after a few days.",
+        "correct": true,
+        "why": "It deletes the orphaned parts the crashes left behind, which are billed but invisible in the listing, and keeps deleting new ones."
+      },
+      {
+        "text": "Turn on S3 Intelligent-Tiering for the bucket.",
+        "correct": false,
+        "why": "It changes the price of objects by access, but incomplete upload parts aren't objects, so the growth continues."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpu-abort-incomplete-mpu-lifecycle-config.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-07",
+    "domain": 3,
+    "task": "3.1",
+    "services": [
+      "S3"
+    ],
+    "lesson": "lifecycle-replication",
+    "type": "single",
+    "stem": "A company turned on Cross-Region Replication from a bucket in eu-west-1 to a bucket in eu-central-1 for disaster recovery. New objects appear in the destination within minutes, but the 4 million objects that existed before the rule are missing. What is the MOST operationally efficient way to copy them?",
+    "explanation": "Replication rules apply only to objects written after they're created. S3 Batch Replication replicates existing objects (and objects that failed or were replicas) using the same rules.",
+    "options": [
+      {
+        "text": "Run an S3 Batch Replication job for the existing objects.",
+        "correct": true,
+        "why": "It replicates the objects that existed before the rule, with the rule's settings, as one managed job."
+      },
+      {
+        "text": "Turn replication off and on again, so that S3 scans the bucket.",
+        "correct": false,
+        "why": "Recreating the rule doesn't replicate existing objects; only new writes are replicated."
+      },
+      {
+        "text": "Write a script that downloads each object and uploads it to the destination bucket.",
+        "correct": false,
+        "why": "It works in principle but is slow, error-prone and costs transfer through the script's host. It also loses version IDs, which Batch Replication keeps."
+      },
+      {
+        "text": "Turn on S3 Replication Time Control.",
+        "correct": false,
+        "why": "RTC sets a 15-minute target for new objects. It doesn't copy objects that existed before the rule."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-batch-replication-batch.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-what-is-isnot-replicated.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-08",
+    "domain": 3,
+    "task": "3.1",
+    "services": [
+      "S3"
+    ],
+    "lesson": "lifecycle-replication",
+    "type": "single",
+    "stem": "A company's recovery plan requires a copy of every new S3 object in a second Region within 15 minutes, with a service level agreement and alerts when replication falls behind. Which solution meets these requirements?",
+    "explanation": "S3 Replication Time Control replicates 99.99% of new objects within 15 minutes, is backed by an SLA, and publishes replication metrics and events for late objects.",
+    "options": [
+      {
+        "text": "Same-Region Replication to a bucket in another account.",
+        "correct": false,
+        "why": "SRR keeps the copy in the same Region, so it doesn't protect against a Regional outage."
+      },
+      {
+        "text": "A scheduled Lambda function that copies new objects every 10 minutes.",
+        "correct": false,
+        "why": "It's custom code with no SLA, and it must track which objects are new, retry failures and scale with the upload rate."
+      },
+      {
+        "text": "Cross-Region Replication without Replication Time Control.",
+        "correct": false,
+        "why": "Most objects replicate within minutes, but there's no 15-minute target, no SLA and no lateness alerts."
+      },
+      {
+        "text": "Cross-Region Replication with S3 Replication Time Control turned on.",
+        "correct": true,
+        "why": "RTC adds the 15-minute target with an SLA, plus metrics and notifications for objects that miss it."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-time-control.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-09",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "S3"
+    ],
+    "lesson": "access-encryption",
+    "type": "single",
+    "stem": "After a data leak, a company decides that no S3 bucket in its production account may ever be made public, whatever bucket policy or ACL a developer writes. The rule must also cover buckets created in the future. What should a solutions architect do?",
+    "explanation": "Block Public Access at the account level applies to every current and future bucket in the account and overrides public bucket policies and ACLs. Only someone allowed to change the account setting can undo it.",
+    "options": [
+      {
+        "text": "Add a bucket policy that denies anonymous access to each existing bucket.",
+        "correct": false,
+        "why": "It covers only the buckets that exist today, and a developer can edit each bucket's policy."
+      },
+      {
+        "text": "Turn on all four S3 Block Public Access settings at the account level.",
+        "correct": true,
+        "why": "Account-level settings apply to every bucket, including new ones, and override public policies and ACLs."
+      },
+      {
+        "text": "Set Object Ownership to Bucket owner enforced on every bucket.",
+        "correct": false,
+        "why": "It disables ACLs, but a bucket policy can still make a bucket public."
+      },
+      {
+        "text": "Turn on default encryption with SSE-KMS for every bucket.",
+        "correct": false,
+        "why": "Encryption with KMS doesn't stop a policy from granting public access, and it's set bucket by bucket."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-10",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "S3",
+      "IAM"
+    ],
+    "lesson": "access-encryption",
+    "type": "single",
+    "stem": "A mobile app lets signed-in users upload photos of up to 50 MB. Today the photos pass through the company's API servers, which are overloaded. The users have no AWS credentials, and each upload must be allowed only for a few minutes and only to one key. What should a solutions architect recommend?",
+    "explanation": "A presigned URL lets anyone holding it perform one operation on one object, with the signer's permissions, until it expires. The API authenticates the user, signs a PUT URL for one key with a short expiry, and the app uploads straight to S3.",
+    "options": [
+      {
+        "text": "Make the bucket's uploads prefix public for writes with a bucket policy.",
+        "correct": false,
+        "why": "Anyone could upload anything, at any time, under any key. Block Public Access would also reject the policy."
+      },
+      {
+        "text": "Create an IAM user for each app user and put its access keys in the app.",
+        "correct": false,
+        "why": "Long-term keys in a mobile app can be extracted, and managing millions of IAM users doesn't scale."
+      },
+      {
+        "text": "Have the API generate a presigned PUT URL for one key that expires in a few minutes.",
+        "correct": true,
+        "why": "The upload goes straight to S3, off the API servers, and the URL works only for that key and only until it expires."
+      },
+      {
+        "text": "Put a CloudFront distribution in front of the API servers.",
+        "correct": false,
+        "why": "Uploads would still reach the overloaded servers; caching doesn't help with writes."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-11",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "S3",
+      "KMS"
+    ],
+    "lesson": "access-encryption",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company's security policy requires that objects in an S3 bucket be encrypted with keys the company controls, that every use of a key be logged, and that the company can disable a key at any time. The bucket receives thousands of requests per second, and KMS request costs must stay low. Which two choices meet these requirements?",
+    "explanation": "SSE-KMS with a customer managed key gives the company the key policy, rotation, the ability to disable the key, and a CloudTrail record of each use. S3 Bucket Keys cut the number of KMS calls by up to 99%, which lowers the cost at high request rates.",
+    "options": [
+      {
+        "text": "Use the default encryption, SSE-S3.",
+        "correct": false,
+        "why": "S3 manages those keys: the company can't disable them or see each use in CloudTrail."
+      },
+      {
+        "text": "Use SSE-KMS with a customer managed KMS key.",
+        "correct": true,
+        "why": "The company controls the key policy, can disable the key, and CloudTrail logs each use."
+      },
+      {
+        "text": "Use SSE-C and send the key with each request.",
+        "correct": false,
+        "why": "S3 doesn't log key use in KMS, the application must manage and send keys, and SSE-C is disabled by default for new buckets since April 2026."
+      },
+      {
+        "text": "Turn on S3 Bucket Keys for the bucket.",
+        "correct": true,
+        "why": "A bucket-level key derived from the KMS key reduces KMS requests by up to 99%, and with it the KMS cost."
+      },
+      {
+        "text": "Use SSE-KMS with the AWS managed key aws/s3.",
+        "correct": false,
+        "why": "The company can't change the policy of an AWS managed key or disable it, so it doesn't control the key."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/serv-side-encryption.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-s3-c-encryption-setting-faq.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-12",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "S3"
+    ],
+    "lesson": "versioning-lock",
+    "type": "single",
+    "stem": "An operator ran a script that deleted 2,000 objects from a versioning-enabled bucket. The script sent DELETE requests without version IDs. The objects must be restored as quickly as possible. What should a solutions architect do?",
+    "explanation": "In a versioned bucket, a DELETE without a version ID adds a delete marker as the current version and keeps the data. Deleting the delete markers makes the previous versions current again.",
+    "options": [
+      {
+        "text": "Delete the delete markers that the script created.",
+        "correct": true,
+        "why": "Each object's previous version becomes current again, with no data copied."
+      },
+      {
+        "text": "Restore the objects from S3 Glacier Flexible Retrieval.",
+        "correct": false,
+        "why": "The objects were never archived; they're still in the bucket as noncurrent versions."
+      },
+      {
+        "text": "Contact AWS Support to recover the deleted objects.",
+        "correct": false,
+        "why": "AWS Support can't undelete objects. Here nothing was permanently deleted, so the bucket owner can restore them directly."
+      },
+      {
+        "text": "Turn on MFA Delete, then suspend versioning.",
+        "correct": false,
+        "why": "MFA Delete only protects against future permanent deletes, and suspending versioning doesn't bring back any object."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManagingDelMarkers.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-13",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "S3"
+    ],
+    "lesson": "versioning-lock",
+    "type": "single",
+    "stem": "A law firm stores case documents in an S3 bucket with Object Lock enabled. When a lawsuit starts, the related documents must be kept unchanged until the lawyers say otherwise. Nobody knows how long the case will last. Which feature should the firm use?",
+    "explanation": "A legal hold protects an object version from deletion and overwrite with no end date, independently of any retention period, until a user with s3:PutObjectLegalHold removes it.",
+    "options": [
+      {
+        "text": "A retention period in compliance mode, set to 10 years.",
+        "correct": false,
+        "why": "It can't be shortened when the case ends, so the documents would stay locked for 10 years."
+      },
+      {
+        "text": "Versioning with MFA Delete.",
+        "correct": false,
+        "why": "Versions could still be deleted by the root user with an MFA code; it isn't WORM protection tied to the case."
+      },
+      {
+        "text": "A lifecycle rule that expires the documents after the case.",
+        "correct": false,
+        "why": "Lifecycle rules delete or move objects; they don't protect them, and no one knows when the case ends."
+      },
+      {
+        "text": "An Object Lock legal hold on the related object versions.",
+        "correct": true,
+        "why": "It has no expiry and lasts until it's removed, which matches a case of unknown length."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-14",
+    "domain": 3,
+    "task": "3.1",
+    "services": [
+      "S3"
+    ],
+    "lesson": "performance-cost",
+    "type": "single",
+    "stem": "An analytics application reads small objects from one S3 bucket at about 25,000 GET requests per second. All the keys start with the same prefix, data/. During peaks, some requests fail with 503 Slow Down errors. What should a solutions architect do to remove the errors?",
+    "explanation": "S3 supports at least 11,000 GET/HEAD requests per second per partitioned prefix, and there's no limit on the number of prefixes. Spreading the keys over several prefixes multiplies the rate S3 can serve.",
+    "options": [
+      {
+        "text": "Move the objects to S3 Standard-IA.",
+        "correct": false,
+        "why": "Storage classes don't raise the request rate, and Standard-IA charges a retrieval fee per GB on every read."
+      },
+      {
+        "text": "Spread the objects over several prefixes, such as data/0/ to data/9/, and read them in parallel.",
+        "correct": true,
+        "why": "Each prefix supports at least 11,000 reads per second, so ten prefixes allow far more than 25,000."
+      },
+      {
+        "text": "Turn on S3 Transfer Acceleration.",
+        "correct": false,
+        "why": "It speeds up long-distance transfers through edge locations; it doesn't change the per-prefix request rate."
+      },
+      {
+        "text": "Request a service quota increase for S3 GET requests.",
+        "correct": false,
+        "why": "The request rate per prefix isn't a quota you raise; S3 scales by prefix."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-08-15",
+    "domain": 3,
+    "task": "3.1",
+    "services": [
+      "S3"
+    ],
+    "lesson": "performance-cost",
+    "type": "multi",
+    "pick": 2,
+    "stem": "Field teams on four continents upload survey files of 2 GB to 8 GB to one S3 bucket in us-east-1. Uploads from Asia and South America are slow and often fail partway. Which two actions improve the uploads?",
+    "explanation": "S3 Transfer Acceleration routes uploads through the nearest CloudFront edge location and then over the AWS network, which helps over long distances. Multipart upload sends parts in parallel and retries only failed parts; files over 5 GB need it anyway.",
+    "options": [
+      {
+        "text": "Turn on S3 Transfer Acceleration and use the accelerate endpoint.",
+        "correct": true,
+        "why": "Distant clients reach a nearby edge location, and the rest of the path runs on the AWS network."
+      },
+      {
+        "text": "Replicate the bucket to Regions near the field teams with Cross-Region Replication.",
+        "correct": false,
+        "why": "Replication copies objects already in a bucket; it doesn't make the uploads to us-east-1 faster."
+      },
+      {
+        "text": "Use multipart upload with parts sent in parallel.",
+        "correct": true,
+        "why": "Parallel parts use more bandwidth, a failure costs only one part, and files larger than 5 GB can't be uploaded otherwise."
+      },
+      {
+        "text": "Move the bucket's objects to S3 Express One Zone.",
+        "correct": false,
+        "why": "Express One Zone lowers latency for compute in the same zone; it doesn't help clients on other continents."
+      },
+      {
+        "text": "Turn on Requester Pays so that each team pays for its own uploads.",
+        "correct": false,
+        "why": "It changes who is billed for requests and downloads, not the speed of the transfer."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/transfer-acceleration.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

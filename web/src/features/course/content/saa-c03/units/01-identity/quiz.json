@@ -1,0 +1,609 @@
+[
+  {
+    "id": "q-01-01",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "IAM",
+      "EC2",
+      "S3"
+    ],
+    "lesson": "roles-sts",
+    "type": "single",
+    "stem": "An application on a fleet of EC2 instances reads and writes objects in one S3 bucket. A developer proposes storing an IAM user's access key in the application's configuration file. Which solution is MOST secure?",
+    "explanation": "Code running on AWS should get temporary credentials from a role, never long-term keys. On EC2 that is an instance profile, with a policy limited to the one bucket.",
+    "options": [
+      {
+        "text": "Store the access key in the configuration file, and rotate it every 90 days.",
+        "correct": false,
+        "why": "Rotation shortens the exposure but the key is still long-term and sits on every instance and in every backup of the file."
+      },
+      {
+        "text": "Bake the access key into the AMI as environment variables, so it isn't in the application's repository.",
+        "correct": false,
+        "why": "Anyone who can launch or copy the AMI gets the key, and it never expires."
+      },
+      {
+        "text": "Attach an IAM role to the instances through an instance profile, with a policy that allows the needed S3 actions on that bucket only.",
+        "correct": true,
+        "why": "The SDK reads short-lived credentials from the instance metadata service and refreshes them; nothing to store or rotate, and the policy is least privilege."
+      },
+      {
+        "text": "Make the bucket public for the instances' Elastic IP addresses with a bucket policy on `aws:SourceIp`.",
+        "correct": false,
+        "why": "It opens the bucket to anything at those addresses without authentication, and the addresses change when instances are replaced."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-ec2.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-02",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "IAM",
+      "Organizations"
+    ],
+    "lesson": "policies",
+    "type": "single",
+    "stem": "An administrator in a member account of an organization has the `AdministratorAccess` policy attached. Every call to Amazon SageMaker AI fails with `AccessDenied`, while every other service works. No resource policy is involved. What is the most likely cause?",
+    "explanation": "An action must be allowed by every SCP from the organization's root down to the account. An SCP can block a service even for a full administrator, because SCPs set the maximum.",
+    "options": [
+      {
+        "text": "An SCP on the account or one of its parent OUs denies SageMaker AI actions, or doesn't allow them in an allow-list SCP.",
+        "correct": true,
+        "why": "SCPs apply to every user and role in a member account, administrators included, and an implicit or explicit deny at any level blocks the action."
+      },
+      {
+        "text": "`AdministratorAccess` covers only the services that existed when it was published, so SageMaker AI needs its own managed policy attached as well.",
+        "correct": false,
+        "why": "`AdministratorAccess` allows `*` on `*`, every action in every service."
+      },
+      {
+        "text": "SageMaker AI requires the root user.",
+        "correct": false,
+        "why": "Only a short list of account and billing tasks needs the root user; using a service isn't one of them."
+      },
+      {
+        "text": "The administrator signed in without MFA, and SageMaker AI always requires MFA.",
+        "correct": false,
+        "why": "No service requires MFA by itself; MFA is required only where a policy condition such as `aws:MultiFactorAuthPresent` asks for it."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-03",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "IAM",
+      "Lambda"
+    ],
+    "lesson": "policies",
+    "type": "single",
+    "stem": "Developers must be able to create IAM roles for their Lambda functions without waiting for the security team. The security team must ensure that no role a developer creates can do more than read and write the team's DynamoDB tables and write logs. Which solution meets these requirements?",
+    "explanation": "Delegating role creation safely is what permissions boundaries are for: require the boundary on every role a developer creates, and the roles can never exceed it.",
+    "options": [
+      {
+        "text": "Give the developers `IAMFullAccess`, and have the security team review every new role each week with IAM Access Analyzer and remove anything too broad.",
+        "correct": false,
+        "why": "A weekly review finds a too-powerful role after the fact; nothing prevents it."
+      },
+      {
+        "text": "Attach an SCP to the developers' account that allows only DynamoDB and CloudWatch Logs.",
+        "correct": false,
+        "why": "It would also stop the developers and everyone else in the account from using any other service, including Lambda and IAM itself."
+      },
+      {
+        "text": "Have developers create roles with only the `AWSLambdaBasicExecutionRole` managed policy.",
+        "correct": false,
+        "why": "A request to developers isn't a control: nothing stops them attaching any other policy to the roles they create."
+      },
+      {
+        "text": "Allow `iam:CreateRole` and `iam:AttachRolePolicy` only with the condition `iam:PermissionsBoundary` set to a boundary that allows those actions.",
+        "correct": true,
+        "why": "Every role they create must carry the boundary, so its effective permissions are the intersection of its policies and the boundary, whatever they attach."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-04",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "IAM",
+      "S3"
+    ],
+    "lesson": "roles-sts",
+    "type": "single",
+    "stem": "A data job running under an IAM role in account A must copy objects every night from a bucket in account B to a bucket in account A, in one process. Which solution meets these requirements?",
+    "explanation": "When a role in another account is assumed, the caller gives up its own permissions for that session. To read B's bucket and write A's bucket at the same time, the job keeps its own role and B's bucket policy grants it access.",
+    "options": [
+      {
+        "text": "Create a role in account B with read access to the bucket, and have the job assume it for the whole copy.",
+        "correct": false,
+        "why": "In B's role the job can read B's bucket but loses its own role's permission to write to A's bucket, unless A's bucket policy also grants B's role."
+      },
+      {
+        "text": "Add a statement to the bucket policy in account B that allows the job's role in account A to read the objects, and allow the same actions in that role's identity policy.",
+        "correct": true,
+        "why": "Cross-account access needs both sides: B's resource policy and A's identity policy. The job keeps its own permissions, so it can write to A's bucket in the same session."
+      },
+      {
+        "text": "Share the bucket in account B with account A through AWS Resource Access Manager.",
+        "correct": false,
+        "why": "RAM doesn't share ordinary S3 buckets (only S3 Access Grants instances and S3 on Outposts); cross-account bucket access is granted with bucket policies or access points."
+      },
+      {
+        "text": "Create an IAM user in account B for the job and store its access key in account A's job configuration.",
+        "correct": false,
+        "why": "It works but uses long-term keys and still can't write to A's bucket as that user without another grant."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_compare-resource-policies.html",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-05",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "IAM"
+    ],
+    "lesson": "roles-sts",
+    "type": "single",
+    "stem": "A company hires a cost-monitoring vendor that serves hundreds of customers from its own AWS account. The vendor needs read-only access to the company's billing and resource data. Which solution is MOST secure?",
+    "explanation": "Third-party access is a role in your account that trusts the vendor's account, with an external ID that prevents the vendor from being tricked into using your role for another customer.",
+    "options": [
+      {
+        "text": "Create a role with read-only permissions whose trust policy allows the vendor's account and requires the vendor-supplied external ID with `sts:ExternalId`.",
+        "correct": true,
+        "why": "Temporary credentials, least privilege, and the external ID closes the confused deputy problem for a vendor with many customers."
+      },
+      {
+        "text": "Create an IAM user with read-only permissions and send the vendor its access key.",
+        "correct": false,
+        "why": "A long-term key held outside the company, which keeps working until someone remembers to delete it."
+      },
+      {
+        "text": "Create a role with read-only permissions whose trust policy allows any principal (`*`), and give the vendor the role's ARN so only the vendor knows where it is.",
+        "correct": false,
+        "why": "Anyone in any AWS account who learns the ARN could assume the role."
+      },
+      {
+        "text": "Invite the vendor's account into the company's organization and attach the `ReadOnlyAccess` SCP to it.",
+        "correct": false,
+        "why": "The vendor's account belongs to the vendor, and an SCP grants nothing: it would not give access to the company's accounts."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-06",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "Organizations"
+    ],
+    "lesson": "organizations",
+    "type": "single",
+    "stem": "A company with 60 accounts in AWS Organizations must make sure that no IAM user or role in its member accounts can create resources outside two European Regions, including account administrators. What should a solutions architect do?",
+    "explanation": "A rule for every principal in every member account, administrators included, is an SCP attached high in the organization, here with `aws:RequestedRegion`.",
+    "options": [
+      {
+        "text": "Add a deny statement with `aws:RequestedRegion` to the identity policies of every user and role.",
+        "correct": false,
+        "why": "Administrators can edit or detach those policies, and every new role would need it."
+      },
+      {
+        "text": "Create an AWS Config rule in each account that reports resources outside the two Regions.",
+        "correct": false,
+        "why": "Config detects after the fact; it doesn't prevent the resources being created."
+      },
+      {
+        "text": "Attach an SCP to the organization's root that denies actions when `aws:RequestedRegion` is outside the two Regions, except for global services.",
+        "correct": true,
+        "why": "The SCP applies to every user and role in every member account, administrators and root users included, and account administrators can't remove it."
+      },
+      {
+        "text": "Disable the other Regions for each user in the AWS Management Console's Region selector, and remove those Regions from every user's CLI profile so requests go only to the two approved Regions.",
+        "correct": false,
+        "why": "The console's Region list is a display preference and a CLI profile only sets a default: any request can still name another Region."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+      "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-07",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "Organizations",
+      "S3",
+      "KMS"
+    ],
+    "lesson": "organizations",
+    "type": "single",
+    "stem": "A security team must guarantee that S3 buckets and KMS keys in every member account of the organization can never be used by principals outside the organization, even if a developer writes a bucket policy that allows public access. Which solution meets this requirement with the LEAST operational overhead?",
+    "explanation": "A limit that follows the resource, whoever calls, is a resource control policy. SCPs limit only the organization's own principals, so they can't stop an outsider.",
+    "options": [
+      {
+        "text": "An SCP that denies `s3:*` and `kms:*` for principals outside the organization.",
+        "correct": false,
+        "why": "SCPs apply only to principals in the organization's member accounts; they can't restrict a caller from another account."
+      },
+      {
+        "text": "A Lambda function, run every hour by an EventBridge schedule in each account, that scans all bucket policies and key policies and removes any principal from outside the organization.",
+        "correct": false,
+        "why": "It works between scans only, and it's code to maintain in every account."
+      },
+      {
+        "text": "IAM Access Analyzer in each account, with findings sent to the security team.",
+        "correct": false,
+        "why": "Access Analyzer reports external access; it doesn't prevent it."
+      },
+      {
+        "text": "An RCP attached to the organization's root that denies S3 and KMS access unless `aws:PrincipalOrgID` is the organization's ID.",
+        "correct": true,
+        "why": "RCPs set the maximum permissions on resources in member accounts for every caller, and a bucket policy can't grant past them."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-08",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "Control Tower",
+      "Organizations",
+      "IAM Identity Center"
+    ],
+    "lesson": "organizations",
+    "type": "single",
+    "stem": "A company is moving to AWS and wants a multi-account environment that follows AWS best practices: central logging, a separate account for the security team, single sign-on, guardrails on every account, and a self-service way for teams to get new accounts. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "Setting up and governing a best-practice multi-account landing zone is the job Control Tower automates on top of Organizations and IAM Identity Center.",
+    "options": [
+      {
+        "text": "Create an organization, write SCPs, create the log and security accounts, and script account creation with the Organizations API.",
+        "correct": false,
+        "why": "It works, but every piece is built and maintained by hand."
+      },
+      {
+        "text": "Set up AWS Control Tower, and use its Account Factory for new accounts.",
+        "correct": true,
+        "why": "Control Tower builds the landing zone with log archive and audit accounts, Identity Center, preventive and detective controls, and Account Factory for self-service accounts."
+      },
+      {
+        "text": "Use one account with an IAM group per team and permissions boundaries.",
+        "correct": false,
+        "why": "One account can't give the separate security account or the isolation the company asks for."
+      },
+      {
+        "text": "Deploy AWS Config conformance packs in each account the teams create.",
+        "correct": false,
+        "why": "They detect noncompliance in existing accounts but don't create accounts, central logging or single sign-on."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/controltower/latest/userguide/what-is-control-tower.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-09",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "Resource Access Manager",
+      "VPC"
+    ],
+    "lesson": "organizations",
+    "type": "single",
+    "stem": "A central network team manages a VPC with subnets, route tables and connections to the data centre. Twelve application accounts in the same organization must launch their instances into this network, while only the network team can change it. Which solution has the LEAST operational overhead?",
+    "explanation": "VPC sharing through Resource Access Manager lets other accounts launch into subnets that the owner keeps controlling.",
+    "options": [
+      {
+        "text": "Share the subnets with the application accounts using AWS Resource Access Manager.",
+        "correct": true,
+        "why": "Participants launch their own resources into the shared subnets but can't modify the subnets or route tables; one network, managed in one place."
+      },
+      {
+        "text": "Create a VPC in each application account and peer each one with the central VPC.",
+        "correct": false,
+        "why": "Twelve VPCs and peering connections to manage, and each needs its own routes to the data centre because peering isn't transitive."
+      },
+      {
+        "text": "Give each application team an IAM role in the network account so they launch instances there.",
+        "correct": false,
+        "why": "The instances would belong to the network account, mixing teams' resources and bills in one account."
+      },
+      {
+        "text": "Copy the VPC into each application account with a CloudFormation StackSet.",
+        "correct": false,
+        "why": "It creates twelve separate networks for the network team to manage, not one shared network."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ram/latest/userguide/what-is.html",
+      "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-sharing.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-10",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "IAM Identity Center",
+      "Directory Service",
+      "Organizations"
+    ],
+    "lesson": "identity-center",
+    "type": "single",
+    "stem": "A company has 3,000 employees in an on-premises Microsoft Active Directory and 30 AWS accounts in one organization. Employees must sign in to the AWS accounts with their existing AD credentials, with access by team. The company doesn't want to manage users in AWS. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "Workforce sign-in to many accounts is IAM Identity Center. With the existing AD as its identity source, users and groups stay in AD and permission sets give each team its access.",
+    "options": [
+      {
+        "text": "Create IAM users in each account with a script that reads AD every night.",
+        "correct": false,
+        "why": "It duplicates 3,000 users into 30 accounts with long-term passwords, the opposite of what the company wants."
+      },
+      {
+        "text": "Configure a SAML identity provider for AD FS and a set of roles separately in IAM in each of the 30 accounts, and map AD groups to the roles in AD FS claim rules.",
+        "correct": false,
+        "why": "Federation works, but it's 30 configurations and sets of roles to keep in step."
+      },
+      {
+        "text": "IAM Identity Center with the on-premises AD as its identity source (through AD Connector), and permission sets assigned to AD groups.",
+        "correct": true,
+        "why": "One sign-in to every account with AD credentials, users stay in AD, and Identity Center creates and maintains the roles in each account."
+      },
+      {
+        "text": "Use Amazon Cognito user pools federated with AD.",
+        "correct": false,
+        "why": "Cognito is for an application's customers; it doesn't give access to the AWS accounts' console and APIs by permission set."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/singlesignon/latest/userguide/manage-your-identity-source.html",
+      "https://docs.aws.amazon.com/singlesignon/latest/userguide/permissionsetsconcept.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-11",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "Directory Service",
+      "RDS"
+    ],
+    "lesson": "identity-center",
+    "type": "single",
+    "stem": "A company is moving a SQL Server database to Amazon RDS for SQL Server. Users must keep signing in to it with Windows authentication using their accounts in the on-premises Active Directory, and authentication must keep working if the connection to the data centre fails. Which solution meets these requirements?",
+    "explanation": "RDS for SQL Server joins AWS Managed Microsoft AD, not AD Connector or Simple AD. A trust to the on-premises domain lets on-premises users sign in, and the managed directory runs in AWS.",
+    "options": [
+      {
+        "text": "AD Connector pointing at the on-premises domain controllers.",
+        "correct": false,
+        "why": "AD Connector doesn't work with RDS for SQL Server, and it forwards every sign-in to the data centre, so it fails with the link."
+      },
+      {
+        "text": "Simple AD with the users copied from the on-premises directory.",
+        "correct": false,
+        "why": "Simple AD doesn't support RDS for SQL Server or trusts, and copying users means managing them twice."
+      },
+      {
+        "text": "IAM database authentication with an IAM user for each employee.",
+        "correct": false,
+        "why": "RDS for SQL Server doesn't support IAM database authentication, and it wouldn't be Windows authentication."
+      },
+      {
+        "text": "AWS Managed Microsoft AD joined to the DB instance, with a trust to the on-premises domain.",
+        "correct": true,
+        "why": "The managed directory runs in AWS across two zones and RDS for SQL Server supports it; the trust lets on-premises users authenticate."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/directoryservice/latest/admin-guide/what_is.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_SQLServerWinAuth.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-12",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "global-infrastructure",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company runs a web application on EC2 instances. Under the AWS shared responsibility model, which tasks are the company's responsibility?",
+    "explanation": "With infrastructure services such as EC2, AWS secures the hardware, facilities and hypervisor, and the customer secures everything from the guest operating system up, including network rules.",
+    "options": [
+      {
+        "text": "Applying security patches to the instances' operating system.",
+        "correct": true,
+        "why": "The guest operating system belongs to the customer on EC2."
+      },
+      {
+        "text": "Configuring the security groups that control traffic to the instances.",
+        "correct": true,
+        "why": "Firewall rules for the instances are customer configuration."
+      },
+      {
+        "text": "Replacing failed disks in the hosts that run the instances.",
+        "correct": false,
+        "why": "Physical hardware is AWS's responsibility."
+      },
+      {
+        "text": "Patching the hypervisor that isolates instances from each other.",
+        "correct": false,
+        "why": "The virtualisation layer is part of the infrastructure AWS secures."
+      },
+      {
+        "text": "Controlling physical access to the data centres.",
+        "correct": false,
+        "why": "Facilities are security of the cloud, AWS's side."
+      }
+    ],
+    "refs": [
+      "https://aws.amazon.com/compliance/shared-responsibility-model/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-13",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "IAM"
+    ],
+    "lesson": "iam-basics",
+    "type": "single",
+    "stem": "An audit finds that many IAM roles in an account have permissions they never use. The security team wants to find unused roles and permissions continuously and tighten the policies, with the LEAST operational overhead. What should a solutions architect recommend?",
+    "explanation": "Finding unused access is a built-in feature: IAM Access Analyzer's unused access analysis, with last accessed information and policy generation to replace broad policies.",
+    "options": [
+      {
+        "text": "Export CloudTrail logs to S3 and write Athena queries that compare each role's recorded calls with the actions its policies allow, then edit the policies by hand.",
+        "correct": false,
+        "why": "It works but is a custom pipeline and queries to build and maintain."
+      },
+      {
+        "text": "Turn on an IAM Access Analyzer unused access analyzer, and use its findings and generated policies to remove what isn't used.",
+        "correct": true,
+        "why": "It continuously reports unused roles, keys, passwords and permissions, with no code to run."
+      },
+      {
+        "text": "Download the IAM credential report each month.",
+        "correct": false,
+        "why": "It covers users' passwords and access keys, not roles' unused permissions."
+      },
+      {
+        "text": "Attach a permissions boundary to every role.",
+        "correct": false,
+        "why": "A boundary caps permissions you choose, but doesn't tell you which ones are unused."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_last-accessed.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-14",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "IAM",
+      "SQS",
+      "Organizations"
+    ],
+    "lesson": "policies",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A role in account A gets `AccessDenied` when it receives messages from an SQS queue in account B. The queue's access policy allows that role `sqs:ReceiveMessage`. Which could be the cause?",
+    "explanation": "Across accounts, both sides must allow: the resource policy in B and the caller's identity policy in A. And in an organization, the caller's SCPs must allow it too.",
+    "options": [
+      {
+        "text": "The queue's visibility timeout is too short.",
+        "correct": false,
+        "why": "The visibility timeout affects when a received message reappears, not whether the call is allowed."
+      },
+      {
+        "text": "The role's identity policy in account A doesn't allow `sqs:ReceiveMessage` on the queue.",
+        "correct": true,
+        "why": "For a cross-account request, the caller's own account must allow it as well as the resource policy."
+      },
+      {
+        "text": "An SCP on account A denies SQS actions.",
+        "correct": true,
+        "why": "SCPs limit every principal in a member account, including its cross-account calls."
+      },
+      {
+        "text": "SQS queue policies can't grant access to other accounts; a role in B is required.",
+        "correct": false,
+        "why": "Queue policies are resource-based policies and can name principals in other accounts."
+      },
+      {
+        "text": "Account B's IAM users don't have permission to receive from the queue.",
+        "correct": false,
+        "why": "Permissions of other principals in B don't matter for the role in A."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic-cross-account.html",
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-basic-examples-of-sqs-policies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-01-15",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "global-infrastructure",
+    "type": "single",
+    "stem": "A film studio in Los Angeles runs its AWS workloads in `us-west-2` (Oregon). Its artists need virtual workstations on EC2 with single-digit millisecond latency from the studio. Which solution meets this requirement?",
+    "explanation": "Single-digit millisecond latency to users in one large city, while staying attached to a parent Region, is what Local Zones are for.",
+    "options": [
+      {
+        "text": "Run the workstations in two Availability Zones of `us-west-2`.",
+        "correct": false,
+        "why": "More zones add availability, not proximity: Oregon is still far from Los Angeles."
+      },
+      {
+        "text": "Put CloudFront in front of the workstations.",
+        "correct": false,
+        "why": "CloudFront caches content at the edge; an interactive remote desktop session isn't cacheable."
+      },
+      {
+        "text": "Deploy the workstations in a Wavelength Zone.",
+        "correct": false,
+        "why": "Wavelength Zones are inside 5G carrier networks, for mobile devices, not for a studio's office network."
+      },
+      {
+        "text": "Opt in to the Los Angeles Local Zone of `us-west-2` and launch the workstations in a subnet there.",
+        "correct": true,
+        "why": "A Local Zone extends the Region into the city, with EC2 close to the users."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/local-zones/latest/ug/what-is-aws-local-zones.html",
+      "https://aws.amazon.com/about-aws/global-infrastructure/localzones/faqs/"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

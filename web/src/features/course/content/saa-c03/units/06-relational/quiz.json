@@ -1,0 +1,557 @@
+[
+  {
+    "id": "q-06-01",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "RDS"
+    ],
+    "lesson": "rds-availability",
+    "type": "single",
+    "stem": "A company runs its order database on a single-AZ RDS for PostgreSQL instance. The business requires the database to keep working if an Availability Zone fails, with no committed transactions lost and no manual steps. What should a solutions architect do?",
+    "explanation": "Automatic failover with no data loss inside one Region is what Multi-AZ is for: the standby gets every write synchronously, and RDS moves the endpoint to it on a failure.",
+    "options": [
+      {
+        "text": "Create a read replica in another Availability Zone and write a Lambda function that promotes it when the primary fails.",
+        "correct": false,
+        "why": "Replication to a read replica is asynchronous, so the last writes can be lost, and the promotion is a custom manual process."
+      },
+      {
+        "text": "Convert the instance to a Multi-AZ DB instance deployment.",
+        "correct": true,
+        "why": "The synchronous standby in another zone holds every committed write, and RDS fails over to it automatically behind the same endpoint."
+      },
+      {
+        "text": "Take automated snapshots every hour and copy them to another Availability Zone.",
+        "correct": false,
+        "why": "Snapshots don't fail over. A restore takes time and loses everything written since the last backup."
+      },
+      {
+        "text": "Move the database to a larger instance class with Provisioned IOPS storage.",
+        "correct": false,
+        "why": "A bigger instance is still one instance in one zone. It improves speed, not availability."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-02",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "RDS"
+    ],
+    "lesson": "rds-availability",
+    "type": "single",
+    "stem": "An RDS for MySQL database serves an online store. Every afternoon, analysts run long reporting queries against it and checkout pages slow down. The reports can use data that is a few seconds old. Which solution resolves the problem MOST cost-effectively?",
+    "explanation": "Reads that can be slightly stale are what read replicas are for. Moving the reports to their own copy takes the load off the primary without paying for a larger primary all day.",
+    "options": [
+      {
+        "text": "Turn on Multi-AZ and point the reporting tool at the standby.",
+        "correct": false,
+        "why": "The standby of a Multi-AZ DB instance can't be read. It exists only for failover."
+      },
+      {
+        "text": "Move the database to an instance class twice the size.",
+        "correct": false,
+        "why": "It costs more every hour of the day, and long reports can still compete with checkout for the same resources."
+      },
+      {
+        "text": "Put an ElastiCache cluster in front of the database for the reporting queries.",
+        "correct": false,
+        "why": "Ad hoc reports rarely repeat the same query, so a cache wouldn't help, and the reporting tool would need code changes."
+      },
+      {
+        "text": "Create a read replica and point the reporting tool at the replica's endpoint.",
+        "correct": true,
+        "why": "The replica copies the data asynchronously, a few seconds behind at most here, and the reports no longer touch the primary."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-03",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "RDS"
+    ],
+    "lesson": "rds-availability",
+    "type": "single",
+    "stem": "A team must stay on RDS for PostgreSQL because it uses an extension that Aurora doesn't offer. The database must fail over automatically if an Availability Zone fails, and the standby capacity it pays for should also serve read traffic. Which deployment meets these requirements?",
+    "explanation": "Only a Multi-AZ DB cluster gives standbys that are both automatic failover targets and readable, without moving to Aurora.",
+    "options": [
+      {
+        "text": "An RDS Multi-AZ DB cluster deployment, with reads sent to its reader endpoint.",
+        "correct": true,
+        "why": "A writer and two readable reader instances in three zones, with automatic failover to a reader."
+      },
+      {
+        "text": "A Multi-AZ DB instance deployment, with its reads sent to the standby.",
+        "correct": false,
+        "why": "The standby of a Multi-AZ DB instance serves no traffic at all."
+      },
+      {
+        "text": "An Aurora PostgreSQL cluster with two Aurora Replicas.",
+        "correct": false,
+        "why": "It would meet the availability goal, but the team can't move to Aurora because of the extension."
+      },
+      {
+        "text": "A single-AZ instance with a cross-Region read replica.",
+        "correct": false,
+        "why": "A read replica fails over only by manual promotion, and a zone failure would stop the primary."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-04",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "RDS",
+      "Lambda"
+    ],
+    "lesson": "rds-operations",
+    "type": "single",
+    "stem": "A Lambda function behind an API writes to an RDS for MySQL database. During traffic peaks, thousands of concurrent invocations open their own connections, and the database starts refusing connections and running out of memory. Which change solves this with the LEAST change to the application?",
+    "explanation": "RDS Proxy pools and reuses database connections, so many short-lived Lambda invocations share a small number of connections. The function only needs the proxy's endpoint.",
+    "options": [
+      {
+        "text": "Move the database to an instance class with twice the memory.",
+        "correct": false,
+        "why": "It raises the ceiling but doesn't stop each invocation opening a connection, and the next peak hits the limit again."
+      },
+      {
+        "text": "Add a read replica and send half of the invocations to it.",
+        "correct": false,
+        "why": "The function writes, and a replica refuses writes."
+      },
+      {
+        "text": "Put an RDS Proxy in front of the database and point the function at the proxy endpoint.",
+        "correct": true,
+        "why": "The proxy keeps a pool of connections and multiplexes the invocations over it."
+      },
+      {
+        "text": "Raise the max_connections parameter in the DB parameter group.",
+        "correct": false,
+        "why": "Each connection still uses memory on the instance, so the database runs out of memory sooner."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-05",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "RDS"
+    ],
+    "lesson": "rds-operations",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A security audit finds that a production RDS for PostgreSQL instance was created without encryption at rest. The company requires it to be encrypted with a customer managed KMS key. Which steps should a solutions architect take?",
+    "explanation": "Encryption can only be chosen when an instance is created. The path for an existing database is: snapshot, copy the snapshot with encryption on, then restore the encrypted copy as a new instance and move the application to it.",
+    "options": [
+      {
+        "text": "Take a snapshot of the instance and copy the snapshot with encryption turned on, using the customer managed key.",
+        "correct": true,
+        "why": "An unencrypted snapshot can be copied into an encrypted one: this is the supported way to add encryption."
+      },
+      {
+        "text": "Restore a new DB instance from the encrypted snapshot copy and point the application at it.",
+        "correct": true,
+        "why": "An instance restored from an encrypted snapshot is encrypted with the same key."
+      },
+      {
+        "text": "Modify the instance, turn on encryption and apply the change immediately.",
+        "correct": false,
+        "why": "Encryption can't be turned on for an existing DB instance."
+      },
+      {
+        "text": "Create an encrypted read replica of the instance and promote it.",
+        "correct": false,
+        "why": "An unencrypted instance can't have an encrypted read replica."
+      },
+      {
+        "text": "Turn on EBS encryption by default for the account and reboot the instance.",
+        "correct": false,
+        "why": "That setting applies to new EBS volumes in EC2. It doesn't encrypt an existing RDS instance."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-06",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "RDS"
+    ],
+    "lesson": "rds-operations",
+    "type": "single",
+    "stem": "At 10:42, a developer ran a DELETE without a WHERE clause on a production RDS for MySQL instance. Automated backups are kept for 7 days, and the last snapshot was taken at 03:00. The company wants to lose as little data as possible. What should a solutions architect do?",
+    "explanation": "Automated backups plus transaction logs allow a restore to any second in the retention period. RDS restores to a new instance, so the data from just before the mistake can be copied back or the application moved over.",
+    "options": [
+      {
+        "text": "Restore the 03:00 snapshot over the existing instance.",
+        "correct": false,
+        "why": "A restore always creates a new instance, and the 03:00 copy would lose more than seven hours of orders."
+      },
+      {
+        "text": "Run a point-in-time restore to 10:41 into a new instance, then recover the rows from it.",
+        "correct": true,
+        "why": "Point-in-time restore reaches any second of the retention period, up to the last few minutes."
+      },
+      {
+        "text": "Backtrack the instance to 10:41.",
+        "correct": false,
+        "why": "Backtrack exists only for Aurora MySQL clusters, not for RDS for MySQL."
+      },
+      {
+        "text": "Promote the instance's read replica to a standalone database.",
+        "correct": false,
+        "why": "The replica has already applied the same DELETE."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Managing.Backtrack.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-07",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "Aurora"
+    ],
+    "lesson": "aurora",
+    "type": "single",
+    "stem": "An Aurora MySQL cluster has a writer and four Aurora Replicas. The web application reads through the reader endpoint. A new set of heavy monthly reports, also run through the reader endpoint, now slows down the web pages. What should a solutions architect do with the LEAST operational overhead?",
+    "explanation": "A custom endpoint groups chosen instances. Sending reports to a custom endpoint over two replicas keeps them away from the replicas behind the web traffic, inside the same cluster.",
+    "options": [
+      {
+        "text": "Create a custom endpoint over two of the replicas, send the reports to it, and leave the web application on the others.",
+        "correct": true,
+        "why": "Reports and web reads now hit different instances, with no copy of the data to manage."
+      },
+      {
+        "text": "Send the reports to the cluster endpoint instead.",
+        "correct": false,
+        "why": "The cluster endpoint is the writer, so the reports would slow down writes."
+      },
+      {
+        "text": "Restore a snapshot into a second cluster every night for the reports.",
+        "correct": false,
+        "why": "It adds a cluster to run and pay for, and the reports would use data up to a day old."
+      },
+      {
+        "text": "Turn on Aurora Auto Scaling for the replicas.",
+        "correct": false,
+        "why": "More replicas behind the same reader endpoint still mix reports with web reads."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.Endpoints.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-08",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "Aurora"
+    ],
+    "lesson": "aurora",
+    "type": "single",
+    "stem": "A company runs a global application on Aurora PostgreSQL in us-east-1. It needs low-latency reads for users in Europe and Asia, and a disaster recovery plan for a Regional outage with an RPO of about one second and an RTO of a few minutes. Which solution meets these requirements?",
+    "explanation": "Aurora Global Database replicates at the storage layer, typically in under a second, to up to 10 secondary Regions that serve local reads and can be promoted.",
+    "options": [
+      {
+        "text": "Copy automated snapshots to eu-west-1 and ap-northeast-1 every hour.",
+        "correct": false,
+        "why": "An hourly copy means an RPO of up to an hour, and restoring takes far longer than a few minutes. It gives no local reads either."
+      },
+      {
+        "text": "Add Aurora Replicas in three Availability Zones of us-east-1.",
+        "correct": false,
+        "why": "They protect against zone failures only. All of them stay in one Region."
+      },
+      {
+        "text": "Create cross-Region read replicas using logical replication from the primary.",
+        "correct": false,
+        "why": "Logical replication lags more and needs custom promotion and redirection. Global Database is the managed answer for Aurora."
+      },
+      {
+        "text": "Create an Aurora Global Database with secondary clusters in Europe and Asia.",
+        "correct": true,
+        "why": "Secondaries serve local reads, lag typically under a second, and can be promoted in a Regional outage."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Replication.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-09",
+    "domain": 4,
+    "task": "4.3",
+    "services": [
+      "Aurora Serverless"
+    ],
+    "lesson": "aurora-serverless-cost",
+    "type": "single",
+    "stem": "An internal tool uses an Aurora MySQL database a few times a day, at times nobody can predict, and not at all at night or at weekends. Users accept a delay of about 15 seconds on the first request after a quiet period. Which option is MOST cost-effective?",
+    "explanation": "Aurora Serverless with a minimum of 0 ACUs pauses after an idle period and stops the compute charge, then resumes on the first connection in about 15 seconds.",
+    "options": [
+      {
+        "text": "A provisioned db.r6g.large instance bought as a 3-year Reserved Instance.",
+        "correct": false,
+        "why": "It is paid for every hour, including the nights and weekends when nothing runs."
+      },
+      {
+        "text": "A provisioned instance stopped and started on a fixed schedule by Lambda.",
+        "correct": false,
+        "why": "The use is unpredictable, so a schedule either leaves the database stopped when someone needs it or running when nobody does."
+      },
+      {
+        "text": "Aurora Serverless with a minimum capacity of 0 ACUs.",
+        "correct": true,
+        "why": "The instance auto-pauses when idle, so only storage is billed then, and it resumes on demand."
+      },
+      {
+        "text": "Aurora Serverless with a minimum capacity of 0.5 ACUs, behind RDS Proxy.",
+        "correct": false,
+        "why": "It never goes below 0.5 ACUs, and a proxy's open connections would prevent pausing anyway."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-auto-pause.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.how-it-works.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-10",
+    "domain": 4,
+    "task": "4.3",
+    "services": [
+      "Aurora"
+    ],
+    "lesson": "aurora-serverless-cost",
+    "type": "single",
+    "stem": "A company's Aurora PostgreSQL cluster uses the Aurora Standard storage configuration. Cost Explorer shows that I/O charges are about 40% of the cluster's bill and vary widely from month to month. How can the company reduce and stabilize this cost with the LEAST effort?",
+    "explanation": "Aurora I/O-Optimized has no I/O charges, for higher instance and storage prices. AWS says it reduces cost when I/O is 25% or more of the Aurora bill. It is a cluster setting, with no code change.",
+    "options": [
+      {
+        "text": "Add two Aurora Replicas to spread the I/O.",
+        "correct": false,
+        "why": "The I/O is charged on the shared volume either way, and the replicas add instance cost."
+      },
+      {
+        "text": "Switch the cluster to Aurora I/O-Optimized.",
+        "correct": true,
+        "why": "No more per-request I/O charges, and at 40% I/O it is cheaper as well as predictable."
+      },
+      {
+        "text": "Put ElastiCache in front of the database and rewrite the data access code.",
+        "correct": false,
+        "why": "It might cut reads, but it adds a service and a code change, far from the least effort."
+      },
+      {
+        "text": "Migrate to RDS for PostgreSQL on gp3 storage.",
+        "correct": false,
+        "why": "A migration is a large project, and it loses Aurora's storage and failover features."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-11",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "ElastiCache",
+      "DynamoDB"
+    ],
+    "lesson": "elasticache",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A web application runs on EC2 instances in an Auto Scaling group behind an Application Load Balancer. It keeps user sessions in each instance's memory, so users are logged out when the group scales in. Sessions must also survive the loss of a single cache node or server. Which approaches meet these requirements?",
+    "explanation": "The fix is to move session state out of the web servers into a shared store that keeps working when one node fails. Valkey with a replica and Multi-AZ does that, and so does a DynamoDB table.",
+    "options": [
+      {
+        "text": "Store sessions in ElastiCache for Valkey with a replica and Multi-AZ turned on.",
+        "correct": true,
+        "why": "Every web server reads the same store, and a replica takes over if the primary node fails."
+      },
+      {
+        "text": "Store sessions in a DynamoDB table, with TTL to remove expired sessions.",
+        "correct": true,
+        "why": "DynamoDB is shared, replicated across zones, and TTL clears old sessions at no write cost."
+      },
+      {
+        "text": "Turn on sticky sessions on the load balancer.",
+        "correct": false,
+        "why": "Users stay on one instance, but are still logged out when that instance is removed."
+      },
+      {
+        "text": "Store sessions in an ElastiCache for Memcached cluster with three nodes.",
+        "correct": false,
+        "why": "Memcached has no replication: the sessions on a failed node are lost."
+      },
+      {
+        "text": "Store sessions on an EBS volume attached to each instance.",
+        "correct": false,
+        "why": "Each volume belongs to one instance, so other instances can't read the sessions."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SelectEngine.html",
+      "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/AutoFailover.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-12",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "ElastiCache",
+      "RDS"
+    ],
+    "lesson": "elasticache",
+    "type": "single",
+    "stem": "A product catalog runs on RDS for PostgreSQL. Database CPU is high because the same product queries run thousands of times a minute. Products change a few times a day, and showing data up to five minutes old is acceptable. Which solution gives the BEST read performance at the lowest cost?",
+    "explanation": "Repeated identical reads that can be a few minutes stale are the classic case for a cache with lazy loading and a TTL: misses fill the cache, and the TTL bounds the staleness.",
+    "options": [
+      {
+        "text": "Add ElastiCache for Valkey, load products into it on a cache miss, and give each key a 300-second TTL.",
+        "correct": true,
+        "why": "Most reads are served from memory in under a millisecond, and no product is more than five minutes stale."
+      },
+      {
+        "text": "Add three read replicas and spread the product queries across them.",
+        "correct": false,
+        "why": "Three more full instances cost more than a small cache, and each query still runs in a database."
+      },
+      {
+        "text": "Put DynamoDB Accelerator (DAX) in front of the database.",
+        "correct": false,
+        "why": "DAX caches DynamoDB only. It can't sit in front of PostgreSQL."
+      },
+      {
+        "text": "Move the database to a larger instance class.",
+        "correct": false,
+        "why": "It pays for more CPU to run the same queries again and again."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-13",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "ElastiCache"
+    ],
+    "lesson": "elasticache",
+    "type": "single",
+    "stem": "A team needs a cache for rendered HTML fragments. Losing cached data is acceptable because the pages can be rebuilt. The team wants the simplest engine that uses many CPU cores on each node, and it needs no replication, backups or data types other than strings. Which ElastiCache engine fits these requirements?",
+    "explanation": "Memcached is a simple, multithreaded key-value cache with no replication or persistence. When none of those are needed, it is the straightforward choice.",
+    "options": [
+      {
+        "text": "Valkey with cluster mode turned on.",
+        "correct": false,
+        "why": "It works, but it brings sharding, replication and rich types the team said it doesn't need."
+      },
+      {
+        "text": "Redis OSS with Multi-AZ and automatic failover.",
+        "correct": false,
+        "why": "Failover protects data the team says it can lose, at the cost of a replica node."
+      },
+      {
+        "text": "A Valkey cache in a Global Datastore.",
+        "correct": false,
+        "why": "Cross-Region replication is far beyond the requirement."
+      },
+      {
+        "text": "Memcached.",
+        "correct": true,
+        "why": "A multithreaded engine for simple strings, where losing a node only means rebuilding some fragments."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SelectEngine.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-06-14",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "ElastiCache"
+    ],
+    "lesson": "elasticache",
+    "type": "single",
+    "stem": "A new mobile game needs a Valkey cache. Traffic is impossible to predict before launch, the team doesn't want to choose node types or plan capacity, and the cache must stay available if an Availability Zone fails. Which solution has the LEAST operational overhead?",
+    "explanation": "ElastiCache Serverless has no nodes to choose. It scales by itself and replicates data across Availability Zones.",
+    "options": [
+      {
+        "text": "A node-based Valkey replication group with five replicas, resized after launch.",
+        "correct": false,
+        "why": "The team would have to pick a node type and watch and resize capacity, which it wants to avoid."
+      },
+      {
+        "text": "A Valkey cluster on EC2 instances in an Auto Scaling group across three zones.",
+        "correct": false,
+        "why": "Running the engine, replication and failover yourself is the most work of all."
+      },
+      {
+        "text": "An ElastiCache Serverless cache for Valkey.",
+        "correct": true,
+        "why": "No capacity planning, automatic scaling, and data replicated across zones."
+      },
+      {
+        "text": "An ElastiCache for Memcached cluster with nodes in three zones.",
+        "correct": false,
+        "why": "Memcached doesn't replicate, so a zone failure loses that zone's data, and nodes still have to be sized."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.corecomponents.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

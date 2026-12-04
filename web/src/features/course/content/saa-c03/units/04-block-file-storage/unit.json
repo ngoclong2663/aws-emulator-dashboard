@@ -1,0 +1,104 @@
+{
+  "number": 4,
+  "slug": "block-file-storage",
+  "title": "Block, file and hybrid storage",
+  "summary": "Disks for one instance, file systems that many clients share, and gateways that bring AWS storage to a data centre: which one to choose for performance, sharing, durability and cost.",
+  "tasks": ["3.1", "4.1", "1.3"],
+  "lessons": [
+    {
+      "id": "kinds",
+      "title": "Block, file or object",
+      "minutes": 4,
+      "tasks": ["3.1"],
+      "services": ["EBS", "EFS", "FSx", "S3", "EC2"],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/InstanceStorage.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/04/amazon-s3-files"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "ebs-volumes",
+      "title": "EBS volumes",
+      "minutes": 10,
+      "tasks": ["3.1", "4.1", "1.3"],
+      "services": ["EBS", "EC2", "KMS"],
+      "refs": [
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volume-types.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/provisioned-iops.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/09/amazon-ebs-size-provisioned-performance-gp3-volumes",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-modify-volume.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-multi-az-volumes.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/preserving-volumes-on-termination.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "snapshots-amis",
+      "title": "Snapshots, backups and AMIs",
+      "minutes": 7,
+      "tasks": ["3.1", "4.1"],
+      "services": ["EBS", "EC2", "AWS Backup"],
+      "refs": [
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-snapshots.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-modifying-snapshot-permissions.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/snapshot-archive-considerations.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-fast-snapshot-restore.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/snapshot-lifecycle.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/AMIs.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "efs",
+      "title": "Amazon EFS",
+      "minutes": 8,
+      "tasks": ["3.1", "4.1"],
+      "services": ["EFS", "EBS"],
+      "refs": [
+        "https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html",
+        "https://docs.aws.amazon.com/efs/latest/ug/features.html",
+        "https://docs.aws.amazon.com/efs/latest/ug/lifecycle-management-efs.html",
+        "https://docs.aws.amazon.com/efs/latest/ug/performance.html",
+        "https://docs.aws.amazon.com/efs/latest/ug/mounting-fs-mount-helper-direct.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "fsx",
+      "title": "Amazon FSx",
+      "minutes": 8,
+      "tasks": ["3.1", "4.1"],
+      "services": ["FSx", "EFS", "S3"],
+      "refs": [
+        "https://docs.aws.amazon.com/fsx/latest/WindowsGuide/what-is.html",
+        "https://docs.aws.amazon.com/fsx/latest/LustreGuide/using-fsx-lustre.html",
+        "https://docs.aws.amazon.com/fsx/latest/LustreGuide/using-backups-fsx.html",
+        "https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/what-is-fsx-ontap.html",
+        "https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/what-is-fsx.html",
+        "https://aws.amazon.com/fsx/when-to-choose-fsx/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "storage-gateway",
+      "title": "Storage Gateway and choosing",
+      "minutes": 8,
+      "tasks": ["3.1", "4.1"],
+      "services": ["Storage Gateway", "S3", "S3 Glacier", "EBS", "FSx"],
+      "refs": [
+        "https://docs.aws.amazon.com/filegateway/latest/files3/what-is-file-s3.html",
+        "https://docs.aws.amazon.com/storagegateway/latest/vgw/StorageGatewayConcepts.html",
+        "https://docs.aws.amazon.com/storagegateway/latest/tgw/WhatIsStorageGateway.html",
+        "https://docs.aws.amazon.com/storagegateway/latest/APIReference/Welcome.html",
+        "https://docs.aws.amazon.com/filegateway/latest/filefsxw/what-is-file-fsxw.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

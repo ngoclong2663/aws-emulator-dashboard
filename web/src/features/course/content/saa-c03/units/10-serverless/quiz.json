@@ -1,0 +1,609 @@
+[
+  {
+    "id": "q-10-01",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "Lambda",
+      "S3"
+    ],
+    "lesson": "lambda",
+    "type": "single",
+    "stem": "Users upload photos to an S3 bucket at unpredictable times: sometimes none for hours, sometimes thousands a minute. Each photo needs a thumbnail, which takes about 2 seconds to make. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "Short, event-driven work with unpredictable volume is what Lambda is for: it runs on each upload and costs nothing when idle.",
+    "options": [
+      {
+        "text": "An S3 event notification that invokes a Lambda function to create each thumbnail",
+        "correct": true,
+        "why": "Lambda runs once per upload, scales with the burst, and has no servers to manage or pay for while idle."
+      },
+      {
+        "text": "An EC2 instance that lists the bucket every minute and processes new photos",
+        "correct": false,
+        "why": "It runs and costs money all day, polls instead of reacting, and can't keep up with a burst without more instances."
+      },
+      {
+        "text": "An Auto Scaling group of EC2 instances that scales on CPU",
+        "correct": false,
+        "why": "It works, but you manage instances, AMIs and scaling, and pay for at least one instance during idle hours."
+      },
+      {
+        "text": "An AWS Batch job queue that runs a container for each photo",
+        "correct": false,
+        "why": "Batch suits long jobs; starting compute for a 2-second task adds delay and more to configure."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-02",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "Lambda",
+      "Application Auto Scaling"
+    ],
+    "lesson": "lambda",
+    "type": "single",
+    "stem": "A Lambda function behind API Gateway serves an internal API. Usage is high from 8:00 to 18:00 on weekdays. Users complain that some requests take seconds longer than others, and logs show the slow ones are cold starts. Which solution reduces this latency most cost-effectively?",
+    "explanation": "Cold starts come from new execution environments. Provisioned concurrency keeps environments initialized, and scheduling it covers only the busy hours.",
+    "options": [
+      {
+        "text": "Increase the function's memory to the maximum",
+        "correct": false,
+        "why": "More memory speeds up the function a little, but new environments still have to start, and every call costs more."
+      },
+      {
+        "text": "Set reserved concurrency on the function",
+        "correct": false,
+        "why": "Reserved concurrency guarantees and caps capacity; it doesn't keep environments warm."
+      },
+      {
+        "text": "Configure provisioned concurrency, scheduled with Application Auto Scaling to cover working hours",
+        "correct": true,
+        "why": "Initialized environments are ready during the busy hours, so those calls skip the cold start, and you don't pay for them overnight and at weekends."
+      },
+      {
+        "text": "Increase the function's timeout",
+        "correct": false,
+        "why": "The timeout limits how long a call may run; it doesn't affect start-up time."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/lambda/latest/dg/provisioned-concurrency.html",
+      "https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-03",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "Lambda",
+      "RDS"
+    ],
+    "lesson": "lambda-architecture",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A Lambda function writes orders to an Amazon RDS for PostgreSQL database. During sales, the function scales to hundreds of concurrent executions and the database refuses new connections. Which two actions protect the database?",
+    "explanation": "Each execution environment opens its own database connections. Pool them through a proxy, and cap how many environments can run.",
+    "options": [
+      {
+        "text": "Increase the function's memory",
+        "correct": false,
+        "why": "Faster functions don't open fewer connections; there are still as many environments."
+      },
+      {
+        "text": "Put Amazon RDS Proxy between the function and the database",
+        "correct": true,
+        "why": "The proxy pools and reuses database connections, so many function environments share a small number of them."
+      },
+      {
+        "text": "Increase the function's timeout",
+        "correct": false,
+        "why": "Longer calls hold connections longer and make the problem worse."
+      },
+      {
+        "text": "Set reserved concurrency on the function to a level the database can handle",
+        "correct": true,
+        "why": "Reserved concurrency is also a maximum, so no more environments than that can run and connect at once."
+      },
+      {
+        "text": "Configure provisioned concurrency for the peak",
+        "correct": false,
+        "why": "It keeps more environments ready, which can only add connections."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html",
+      "https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-04",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Lambda",
+      "VPC"
+    ],
+    "lesson": "lambda-architecture",
+    "type": "single",
+    "stem": "A Lambda function was attached to a VPC so that it can query a database in private subnets. Since then, its calls to a partner's public HTTPS API time out. The function is attached to two public subnets that have a route to an internet gateway. What should a solutions architect do?",
+    "explanation": "A function attached to a VPC never gets a public IP, so a public subnet doesn't give it internet access. It needs private subnets with a route through a NAT gateway.",
+    "options": [
+      {
+        "text": "Give the function's execution role permission to call the internet",
+        "correct": false,
+        "why": "IAM controls AWS API calls, not network routes."
+      },
+      {
+        "text": "Assign an Elastic IP address to the function",
+        "correct": false,
+        "why": "Lambda functions can't be given Elastic IPs."
+      },
+      {
+        "text": "Add an interface VPC endpoint for the partner's API",
+        "correct": false,
+        "why": "Interface endpoints reach AWS services and PrivateLink services, not an arbitrary public API."
+      },
+      {
+        "text": "Attach the function to private subnets whose route table sends internet traffic to a NAT gateway",
+        "correct": true,
+        "why": "The NAT gateway gives the function's traffic a public address, while the function still reaches the database inside the VPC."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc-internet.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-05",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "API Gateway",
+      "WAF"
+    ],
+    "lesson": "api-gateway",
+    "type": "single",
+    "stem": "A company sells access to its public API. Each customer must get its own key with a monthly request quota, and the API must be protected by AWS WAF rules. Which solution meets these requirements?",
+    "explanation": "API keys with quotas (usage plans) and AWS WAF are both REST API features.",
+    "options": [
+      {
+        "text": "An API Gateway HTTP API with a JWT authorizer",
+        "correct": false,
+        "why": "HTTP APIs have no API keys, usage plans or AWS WAF integration."
+      },
+      {
+        "text": "An API Gateway REST API with a usage plan per customer tier, an API key per customer, and a web ACL from AWS WAF",
+        "correct": true,
+        "why": "Usage plans give each key its rate and quota, and REST API stages can be protected by AWS WAF."
+      },
+      {
+        "text": "A Lambda function URL with IAM authentication",
+        "correct": false,
+        "why": "Function URLs have neither quotas per customer nor AWS WAF."
+      },
+      {
+        "text": "An Application Load Balancer with a Lambda target",
+        "correct": false,
+        "why": "An ALB can use AWS WAF, but it has no API keys or quotas per customer."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html",
+      "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-06",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "API Gateway",
+      "SQS"
+    ],
+    "lesson": "api-gateway",
+    "type": "single",
+    "stem": "A mobile app sends events to an HTTPS endpoint. Each event must be stored in an SQS queue for later processing. The team wants the LEAST code to maintain. Which solution meets these requirements?",
+    "explanation": "API Gateway can call SQS directly with a service integration, so no function is needed just to forward the request.",
+    "options": [
+      {
+        "text": "An API Gateway REST API with an AWS service integration that sends each request body to the SQS queue",
+        "correct": true,
+        "why": "API Gateway maps the request to `SendMessage` itself: nothing to write, patch or scale."
+      },
+      {
+        "text": "An API Gateway API with a Lambda function that sends each request to the queue",
+        "correct": false,
+        "why": "It works, but the function is code to maintain whose only job is forwarding."
+      },
+      {
+        "text": "An EC2 instance running a web server that writes to the queue",
+        "correct": false,
+        "why": "A server to run, patch and scale for a simple hand-off."
+      },
+      {
+        "text": "Have the app send messages to the queue with an IAM user's access keys embedded in it",
+        "correct": false,
+        "why": "Keys in a mobile app can be extracted and misused."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/apigateway/latest/developerguide/integrating-api-with-aws-services-sqs.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-07",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "API Gateway",
+      "VPC",
+      "PrivateLink"
+    ],
+    "lesson": "api-gateway",
+    "type": "single",
+    "stem": "A company's internal REST API must be reachable only from applications in two of its VPCs, never from the internet. Which solution meets this requirement?",
+    "explanation": "A private API is reached through an interface VPC endpoint, and its resource policy limits which endpoints may call it.",
+    "options": [
+      {
+        "text": "A Regional API with a Lambda authorizer that checks the caller's IP address",
+        "correct": false,
+        "why": "The API stays reachable from the internet; only the authorizer stands in the way."
+      },
+      {
+        "text": "An edge-optimized API behind CloudFront with geographic restrictions",
+        "correct": false,
+        "why": "It's public by design, and countries aren't VPCs."
+      },
+      {
+        "text": "A private REST API, interface VPC endpoints for API Gateway in both VPCs, and a resource policy that allows only those endpoints",
+        "correct": true,
+        "why": "A private API has no public endpoint, and the resource policy limits it to the two VPCs' endpoints."
+      },
+      {
+        "text": "An HTTP API with a security group that allows the VPCs' CIDR ranges",
+        "correct": false,
+        "why": "HTTP APIs can't be private endpoints, and an HTTP API has no security group to filter callers."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-private-apis.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-08",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "Step Functions",
+      "Lambda"
+    ],
+    "lesson": "step-functions-cognito",
+    "type": "single",
+    "stem": "An order process has five steps, each a Lambda function. Failed steps must be retried with backoff, one branch depends on the order value, and orders above $10,000 need a manager's approval, which can take up to three days. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "Orchestrating steps with retries, branches and a long human wait is a Step Functions Standard workflow; the wait uses a task token.",
+    "options": [
+      {
+        "text": "Have each function call the next one directly, with retry loops in the code",
+        "correct": false,
+        "why": "It couples the functions, spreads error handling over each one, and a function can't wait three days for an approval."
+      },
+      {
+        "text": "An SQS queue between each pair of steps",
+        "correct": false,
+        "why": "Queues decouple steps but don't express branches or approvals, and the order's progress isn't tracked anywhere."
+      },
+      {
+        "text": "A Step Functions Express workflow",
+        "correct": false,
+        "why": "Express workflows end after 5 minutes and don't support waiting for a callback."
+      },
+      {
+        "text": "A Step Functions Standard workflow with Retry and Choice states, and a task that waits for the approval with a task token",
+        "correct": true,
+        "why": "Standard workflows run up to a year, handle retries and branches in the definition, and pause at no cost until the manager's response returns the token."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html",
+      "https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-09",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "Step Functions"
+    ],
+    "lesson": "step-functions-cognito",
+    "type": "single",
+    "stem": "A company processes 20,000 sensor readings a second. Each reading goes through a short workflow of three steps that finishes in under a second, and a reading that is occasionally processed twice causes no harm. Which solution is MOST cost-effective?",
+    "explanation": "Very high volume, very short runs and tolerance for at-least-once processing describe Express workflows, which are billed by execution and duration, not per state transition.",
+    "options": [
+      {
+        "text": "Step Functions Express workflows",
+        "correct": true,
+        "why": "They're designed for high-volume, short workflows, and cost far less than Standard at this rate."
+      },
+      {
+        "text": "Step Functions Standard workflows",
+        "correct": false,
+        "why": "Billing per state transition makes millions of short executions an hour expensive, and their exactly-once guarantee isn't needed."
+      },
+      {
+        "text": "A fleet of EC2 instances running a custom workflow engine",
+        "correct": false,
+        "why": "It means building and running the engine yourself."
+      },
+      {
+        "text": "One AWS Batch job per reading",
+        "correct": false,
+        "why": "Batch adds job scheduling overhead far larger than a sub-second task."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-10",
+    "domain": 1,
+    "task": "1.1",
+    "services": [
+      "Cognito",
+      "S3",
+      "IAM"
+    ],
+    "lesson": "step-functions-cognito",
+    "type": "single",
+    "stem": "Users sign in to a mobile app. The app must upload each user's photos directly to an S3 bucket, and a user may only read and write objects under their own prefix. Which solution meets these requirements MOST securely?",
+    "explanation": "The app needs temporary AWS credentials per user: a Cognito identity pool gives them, through an IAM role whose policy uses the user's identity in the S3 prefix.",
+    "options": [
+      {
+        "text": "Embed an IAM user's access keys in the app, with a policy for the bucket",
+        "correct": false,
+        "why": "Keys in an app can be extracted, and every user would share them and their access."
+      },
+      {
+        "text": "Make the bucket public and name each user's prefix with a random string",
+        "correct": false,
+        "why": "Anyone who learns or guesses a prefix could read or write it."
+      },
+      {
+        "text": "Use a Cognito identity pool that gives signed-in users credentials for an IAM role whose policy allows only their own prefix",
+        "correct": true,
+        "why": "Each user gets short-lived credentials, and the policy variable for their identity limits them to their own objects."
+      },
+      {
+        "text": "Use a Cognito user pool and send its ID token to S3 with each upload",
+        "correct": false,
+        "why": "S3 doesn't accept user pool tokens; it needs AWS credentials, which an identity pool provides."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/cognito/latest/developerguide/what-is-amazon-cognito.html",
+      "https://docs.aws.amazon.com/cognito/latest/developerguide/identity-pools.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-11",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "ECS",
+      "Fargate"
+    ],
+    "lesson": "containers",
+    "type": "single",
+    "stem": "A team has packaged a web application as a container image. It wants to run it across several Availability Zones behind a load balancer, with no servers or clusters of instances to manage, and doesn't use Kubernetes. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "Containers without managing servers or Kubernetes: an ECS service on Fargate.",
+    "options": [
+      {
+        "text": "An Amazon EKS cluster with self-managed EC2 nodes",
+        "correct": false,
+        "why": "It adds Kubernetes, which the team doesn't use, and nodes to patch and scale."
+      },
+      {
+        "text": "An Amazon ECS service on AWS Fargate, registered with an Application Load Balancer",
+        "correct": true,
+        "why": "ECS keeps the tasks running across AZs and registers them with the load balancer, and Fargate removes the instances to manage."
+      },
+      {
+        "text": "Docker installed on EC2 instances in an Auto Scaling group",
+        "correct": false,
+        "why": "The team would manage the instances, Docker and the deployment process itself."
+      },
+      {
+        "text": "AWS App Runner",
+        "correct": false,
+        "why": "App Runner has been closed to new customers since 2026; AWS points new users to ECS Express Mode, which runs on Fargate."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html",
+      "https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-12",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "ECS",
+      "IAM",
+      "DynamoDB"
+    ],
+    "lesson": "containers",
+    "type": "single",
+    "stem": "An application running as an ECS task on Fargate gets `AccessDenied` when it writes to a DynamoDB table. The task starts normally and pulls its image from ECR without problems. What should a solutions architect change?",
+    "explanation": "What the application's code may do is set by the task role. The task execution role is for ECS itself: pulling images, writing logs, fetching secrets.",
+    "options": [
+      {
+        "text": "Add a policy that allows writes to the table to the task role",
+        "correct": true,
+        "why": "The application's SDK uses the task role's credentials, so that's where its permissions belong."
+      },
+      {
+        "text": "Add the DynamoDB permission to the task execution role",
+        "correct": false,
+        "why": "That role is used by the ECS agent to start the task, not by the application's code."
+      },
+      {
+        "text": "Store an IAM user's access keys in the task definition's environment variables",
+        "correct": false,
+        "why": "Long-term keys in plain configuration are the insecure answer when a role exists."
+      },
+      {
+        "text": "Attach the DynamoDB permission to the ECR repository policy",
+        "correct": false,
+        "why": "Repository policies control who may pull images, not what the task may do."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html",
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-13",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "ECS Anywhere",
+      "ECS"
+    ],
+    "lesson": "containers",
+    "type": "single",
+    "stem": "A company runs containers on ECS in AWS. It also has servers in its own data centre that must keep running some containers close to local equipment. The operations team wants to deploy and monitor all of these containers with the same ECS tools and APIs. Which solution meets these requirements?",
+    "explanation": "Registering your own servers as ECS capacity, managed from the ECS control plane in AWS, is ECS Anywhere.",
+    "options": [
+      {
+        "text": "EKS Distro on the on-premises servers",
+        "correct": false,
+        "why": "It's a Kubernetes distribution you run and manage yourself, not ECS."
+      },
+      {
+        "text": "AWS Fargate in the on-premises data centre",
+        "correct": false,
+        "why": "Fargate runs only in AWS; it can't use your servers."
+      },
+      {
+        "text": "AWS Outposts servers for the containers",
+        "correct": false,
+        "why": "Outposts servers are no longer sold to new customers, and the company wants to use the servers it already has."
+      },
+      {
+        "text": "ECS Anywhere, registering the on-premises servers as external instances in an ECS cluster",
+        "correct": true,
+        "why": "The servers run ECS tasks, while the cluster, services and monitoring stay in the same ECS tools and APIs."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-anywhere.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-14",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "Amplify"
+    ],
+    "lesson": "frontend-choosing",
+    "type": "single",
+    "stem": "A front-end team builds a Next.js web application. It wants every push to its Git repository to build and deploy the site, a preview address for each feature branch, custom domains with HTTPS, and as little AWS infrastructure work as possible. Which solution meets these requirements?",
+    "explanation": "Git-based builds, branch previews and managed hosting for web front ends are what Amplify Hosting provides.",
+    "options": [
+      {
+        "text": "An S3 bucket and a CloudFront distribution, deployed by a pipeline the team builds",
+        "correct": false,
+        "why": "It can work for static parts, but the team would build the pipeline, branch previews and server-side rendering support itself."
+      },
+      {
+        "text": "AWS Elastic Beanstalk with a Node.js platform",
+        "correct": false,
+        "why": "It runs the app on EC2 instances the team must size and pay for, without branch previews."
+      },
+      {
+        "text": "AWS Amplify Hosting connected to the Git repository",
+        "correct": true,
+        "why": "Amplify builds and deploys on each push, creates per-branch previews, supports server-side rendering, and handles domains and certificates."
+      },
+      {
+        "text": "AWS App Runner connected to the repository",
+        "correct": false,
+        "why": "App Runner is closed to new customers, and has no branch previews."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-10-15",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "Fargate",
+      "ECS",
+      "Savings Plans"
+    ],
+    "lesson": "containers",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company runs two workloads on ECS with Fargate: a web service that uses about the same capacity around the clock, and nightly batch tasks that can be interrupted and restarted. Which two actions lower the cost the most?",
+    "explanation": "Interruptible tasks fit Fargate Spot. Steady Fargate usage is discounted by a Compute Savings Plan, the only Savings Plan that covers Fargate.",
+    "options": [
+      {
+        "text": "Buy Reserved Instances for the web service",
+        "correct": false,
+        "why": "Reserved Instances apply to EC2 instances, not to Fargate tasks."
+      },
+      {
+        "text": "Run the batch tasks with the Fargate Spot capacity provider",
+        "correct": true,
+        "why": "Fargate Spot runs interruptible tasks at a discount, with a two-minute warning before an interruption."
+      },
+      {
+        "text": "Buy an EC2 Instance Savings Plan",
+        "correct": false,
+        "why": "EC2 Instance Savings Plans apply only to one EC2 instance family, not to Fargate."
+      },
+      {
+        "text": "Move both workloads to Dedicated Hosts",
+        "correct": false,
+        "why": "Dedicated Hosts cost more, and Fargate doesn't run on them."
+      },
+      {
+        "text": "Buy a Compute Savings Plan that covers the web service's steady usage",
+        "correct": true,
+        "why": "Compute Savings Plans apply to Fargate as well as EC2 and Lambda."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-capacity-providers.html",
+      "https://docs.aws.amazon.com/savingsplans/latest/userguide/plan-types.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

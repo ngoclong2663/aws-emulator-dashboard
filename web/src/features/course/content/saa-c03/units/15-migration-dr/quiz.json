@@ -1,0 +1,610 @@
+[
+  {
+    "id": "q-15-01",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "AWS Backup",
+      "CloudFormation",
+      "S3"
+    ],
+    "lesson": "dr-strategies",
+    "type": "single",
+    "stem": "A company runs an internal reporting application in one Region. The business accepts losing up to 24 hours of data and up to 8 hours of downtime if the Region becomes unavailable. The company wants the LOWEST-cost disaster recovery strategy that meets these requirements. What should a solutions architect recommend?",
+    "explanation": "An RPO of 24 hours and an RTO of 8 hours are met by daily backups copied to another Region, with infrastructure as code to rebuild the stack. Anything that keeps resources running in the second Region costs more than needed.",
+    "options": [
+      {
+        "text": "Run a scaled-down copy of the application in a second Region and scale it out during a disaster.",
+        "correct": false,
+        "why": "A warm standby meets the numbers, but paying for running servers is more than the requirement needs."
+      },
+      {
+        "text": "Copy daily backups to a second Region, and keep CloudFormation templates to rebuild the environment there.",
+        "correct": true,
+        "why": "Backup and restore is the cheapest strategy, and daily copies with a scripted rebuild fit a 24-hour RPO and an 8-hour RTO."
+      },
+      {
+        "text": "Run the application in two Regions at full capacity behind Route 53 latency routing.",
+        "correct": false,
+        "why": "Active/active gives near-zero RPO and RTO at the highest cost."
+      },
+      {
+        "text": "Keep a cross-Region read replica of the database and AMIs ready in a second Region.",
+        "correct": false,
+        "why": "A pilot light gives minutes of RPO, but the always-on replica costs more than the requirement needs."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-02",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "RDS",
+      "EC2"
+    ],
+    "lesson": "dr-strategies",
+    "type": "single",
+    "stem": "An e-commerce company must be able to recover its application in a second Region with an RPO of a few minutes and an RTO of about 1 hour. To keep costs low, no application servers may run in the second Region before a disaster. Which disaster recovery strategy meets these requirements?",
+    "explanation": "Data replicated continuously, servers defined but switched off: that's pilot light. Starting and scaling the servers fits a 1-hour RTO.",
+    "options": [
+      {
+        "text": "Backup and restore",
+        "correct": false,
+        "why": "Restoring from periodic backups gives an RPO of hours, not minutes."
+      },
+      {
+        "text": "Warm standby",
+        "correct": false,
+        "why": "A warm standby keeps a scaled-down copy of the application running, which the requirement forbids."
+      },
+      {
+        "text": "Pilot light, with a cross-Region read replica of the database and launch templates ready for the servers",
+        "correct": true,
+        "why": "Live replication keeps the RPO at minutes; the servers are started from AMIs only at failover."
+      },
+      {
+        "text": "Multi-site active/active",
+        "correct": false,
+        "why": "Every Region runs at full capacity all the time, which costs far more than needed."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-03",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "EC2 Auto Scaling",
+      "Aurora",
+      "Route 53"
+    ],
+    "lesson": "dr-strategies",
+    "type": "single",
+    "stem": "A company's disaster recovery plan says that the recovery Region must start serving customer requests immediately after failover, even at reduced capacity, and then scale to full capacity. Which strategy matches this plan?",
+    "explanation": "Serving immediately at reduced capacity, then scaling out, is the definition of warm standby. A pilot light can't serve until its servers are started.",
+    "options": [
+      {
+        "text": "Backup and restore",
+        "correct": false,
+        "why": "Nothing runs in the recovery Region until it is rebuilt from backups."
+      },
+      {
+        "text": "Pilot light",
+        "correct": false,
+        "why": "Only the data layer runs; servers must be started before any request can be served."
+      },
+      {
+        "text": "Cold site with infrastructure as code",
+        "correct": false,
+        "why": "This is backup and restore under another name: nothing serves until it's built."
+      },
+      {
+        "text": "Warm standby",
+        "correct": true,
+        "why": "A smaller but complete copy of the stack runs all the time, so it serves at once and scales out at failover."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-04",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "dr-strategies",
+    "type": "single",
+    "stem": "A company runs 40 servers in its data centre. It needs to recover them in AWS after a disaster with an RPO measured in seconds and an RTO measured in minutes. It doesn't want to pay for a full copy of the servers running in AWS. Which solution meets these requirements?",
+    "explanation": "AWS Elastic Disaster Recovery replicates server disks continuously at block level to a low-cost staging area and launches recovery instances only in a drill or a disaster.",
+    "options": [
+      {
+        "text": "Use AWS Elastic Disaster Recovery to replicate the servers continuously to a staging area in AWS.",
+        "correct": true,
+        "why": "Continuous block-level replication gives seconds of RPO, and recovery instances launch within minutes."
+      },
+      {
+        "text": "Use AWS Backup to take nightly backups of the servers and copy them to AWS.",
+        "correct": false,
+        "why": "Nightly backups give an RPO of up to 24 hours."
+      },
+      {
+        "text": "Export the servers with VM Import/Export once a week.",
+        "correct": false,
+        "why": "A weekly image gives an RPO of days and a long restore."
+      },
+      {
+        "text": "Run the 40 servers on EC2 in parallel with the data centre at all times.",
+        "correct": false,
+        "why": "It meets the numbers, but it's the full copy the company doesn't want to pay for."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/drs/latest/userguide/what-is-drs.html",
+      "https://aws.amazon.com/disaster-recovery/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-05",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "AWS Backup",
+      "Organizations"
+    ],
+    "lesson": "aws-backup",
+    "type": "single",
+    "stem": "A company has 60 AWS accounts in AWS Organizations. Every account's EC2 instances, RDS databases and EFS file systems must be backed up daily and kept for 35 days. The security team wants to set this once, centrally, with the LEAST operational overhead. What should a solutions architect do?",
+    "explanation": "AWS Backup covers EC2, RDS and EFS in one plan, and Organizations backup policies apply that plan to every account from the management account.",
+    "options": [
+      {
+        "text": "Write a Lambda function in each account that creates snapshots daily and deletes old ones.",
+        "correct": false,
+        "why": "It works, but 60 copies of custom code to maintain is the opposite of least overhead."
+      },
+      {
+        "text": "Create an AWS Backup policy in AWS Organizations that applies a daily backup plan with 35-day retention to all accounts.",
+        "correct": true,
+        "why": "One policy, managed centrally, deploys the same backup plan in every account and covers all three services."
+      },
+      {
+        "text": "Turn on RDS automated backups in each account and use Data Lifecycle Manager for the rest.",
+        "correct": false,
+        "why": "This covers RDS and EBS separately, per account, and leaves EFS out."
+      },
+      {
+        "text": "Ask each account owner to create an AWS Backup plan by following a written runbook.",
+        "correct": false,
+        "why": "Manual setup in 60 accounts drifts and isn't central."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/aws-backup/latest/devguide/whatisbackup.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-06",
+    "domain": 1,
+    "task": "1.3",
+    "services": [
+      "AWS Backup"
+    ],
+    "lesson": "aws-backup",
+    "type": "single",
+    "stem": "A financial company must keep backups of its databases for 7 years. Regulators require that nobody, including administrators and the AWS account root user, can delete the backups or shorten their retention during that time. Which solution meets this requirement?",
+    "explanation": "Backup Vault Lock in compliance mode makes the vault and its retention immutable once the grace time ends, even for the root user.",
+    "options": [
+      {
+        "text": "An IAM policy that denies `backup:DeleteRecoveryPoint` to every user.",
+        "correct": false,
+        "why": "An administrator, or the root user, can change or remove the policy."
+      },
+      {
+        "text": "AWS Backup Vault Lock in governance mode.",
+        "correct": false,
+        "why": "Users with the right IAM permissions can remove a governance-mode lock."
+      },
+      {
+        "text": "AWS Backup Vault Lock in compliance mode, with a 7-year minimum retention.",
+        "correct": true,
+        "why": "After the grace time, nobody can delete the backups early or remove the lock."
+      },
+      {
+        "text": "A KMS key with a deletion window of 30 days for the backup vault.",
+        "correct": false,
+        "why": "Encryption keys protect confidentiality; they don't stop backups being deleted."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/aws-backup/latest/devguide/vault-lock.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-07",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "AWS Backup",
+      "Organizations"
+    ],
+    "lesson": "aws-backup",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company backs up its production workloads with AWS Backup into a vault in the production account, in `us-east-1`. The backups must remain recoverable if the Region becomes unavailable, and also if an attacker gains full control of the production account. Which TWO actions meet these requirements? (Choose two.)",
+    "explanation": "A Region failure needs copies in another Region. A compromised account needs copies the account can't delete: in a vault owned by a separate account.",
+    "options": [
+      {
+        "text": "Turn on continuous backup for the resources that support it.",
+        "correct": false,
+        "why": "Point-in-time restore still keeps the backups in the same vault, Region and account."
+      },
+      {
+        "text": "Add a copy action to the backup plan that copies each backup to a vault in another Region.",
+        "correct": true,
+        "why": "The copy survives the loss of `us-east-1`."
+      },
+      {
+        "text": "Increase the backup frequency from daily to hourly.",
+        "correct": false,
+        "why": "More backups lower the RPO, but they're still in the same Region and account."
+      },
+      {
+        "text": "Tag every resource so that it is assigned to the backup plan.",
+        "correct": false,
+        "why": "Tags decide what's backed up, not where the backups are kept."
+      },
+      {
+        "text": "Copy each backup to a vault in a separate backup account in the organization.",
+        "correct": true,
+        "why": "An attacker in the production account can't delete copies held by another account."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/aws-backup/latest/devguide/whatisbackup.html",
+      "https://docs.aws.amazon.com/aws-backup/latest/devguide/logicallyairgappedvault.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-08",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DMS",
+      "Aurora"
+    ],
+    "lesson": "dms",
+    "type": "single",
+    "stem": "A company is moving a 2 TB Oracle database from its data centre to Amazon Aurora PostgreSQL. The database has hundreds of stored procedures. The application can be down for no more than 15 minutes during the cutover. Which approach meets these requirements?",
+    "explanation": "A heterogeneous migration: convert the schema and code first, then copy the data with DMS and keep applying changes (CDC) until the short cutover.",
+    "options": [
+      {
+        "text": "Convert the schema with DMS Schema Conversion, then run an AWS DMS task with full load and ongoing replication until cutover.",
+        "correct": true,
+        "why": "Schema Conversion handles the stored procedures; CDC keeps the target current while the source runs, so the cutover takes minutes."
+      },
+      {
+        "text": "Run an AWS DMS full-load task only, then point the application at Aurora.",
+        "correct": false,
+        "why": "DMS doesn't convert stored procedures, and a full load alone means downtime for the whole copy or lost changes."
+      },
+      {
+        "text": "Export the database with Oracle Data Pump and import the file into Aurora PostgreSQL.",
+        "correct": false,
+        "why": "Data Pump files are Oracle-only, and a dump and restore needs downtime for the whole transfer."
+      },
+      {
+        "text": "Take an RMAN backup, upload it to S3, and restore it into Aurora PostgreSQL.",
+        "correct": false,
+        "why": "Aurora PostgreSQL can't restore an Oracle backup."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_SchemaConversion.html",
+      "https://docs.aws.amazon.com/dms/latest/userguide/Welcome.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-09",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DMS",
+      "RDS"
+    ],
+    "lesson": "dms",
+    "type": "single",
+    "stem": "A team must convert the schema of a SQL Server database, including views and functions, for Amazon RDS for PostgreSQL. Company policy forbids installing new software on employees' computers, and the team wants a managed tool with an assessment of what can't be converted automatically. What should the team use?",
+    "explanation": "DMS Schema Conversion is the managed, web-based conversion feature of AWS DMS, built on the SCT engine. It's free to use and produces an assessment report.",
+    "options": [
+      {
+        "text": "The AWS Schema Conversion Tool (AWS SCT)",
+        "correct": false,
+        "why": "SCT converts the same schemas, but it's a desktop application that must be installed."
+      },
+      {
+        "text": "An AWS DMS replication task with the target table preparation mode set to create tables",
+        "correct": false,
+        "why": "DMS creates basic tables to load data; it doesn't convert views and functions."
+      },
+      {
+        "text": "AWS Glue crawlers on the SQL Server database",
+        "correct": false,
+        "why": "Crawlers build a Data Catalog for analytics; they don't convert a schema for another engine."
+      },
+      {
+        "text": "DMS Schema Conversion in the AWS DMS console",
+        "correct": true,
+        "why": "It runs as a managed feature, converts views and functions, and reports what needs manual work."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_SchemaConversion.html",
+      "https://aws.amazon.com/dms/pricing/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-10",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "Application Migration Service",
+      "EC2"
+    ],
+    "lesson": "servers",
+    "type": "single",
+    "stem": "A company must move 300 virtual machines from its data centre to EC2 within 4 months, without changing the applications. Each application can be down for only a few minutes during its cutover. Which solution meets these requirements?",
+    "explanation": "Rehosting many servers with minutes of downtime is Application Migration Service (now AWS Transform MGN): continuous block-level replication, test launches, then a short cutover.",
+    "options": [
+      {
+        "text": "Rebuild each application on AWS Lambda and Amazon DynamoDB.",
+        "correct": false,
+        "why": "Refactoring 300 servers' applications in 4 months is slow and risky, and it changes the applications."
+      },
+      {
+        "text": "Use VM Import/Export to import each virtual machine as an AMI.",
+        "correct": false,
+        "why": "Each import is a one-time image: changes made after the export are lost, or the VM must stop for the whole transfer."
+      },
+      {
+        "text": "Use AWS Application Migration Service (AWS Transform MGN) to replicate the servers continuously and cut over in waves.",
+        "correct": true,
+        "why": "Replication runs while the source works, and each cutover takes minutes."
+      },
+      {
+        "text": "Use AWS DataSync to copy each server's disks to Amazon S3.",
+        "correct": false,
+        "why": "DataSync copies files and objects, not bootable servers."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/mgn/latest/ug/what-is-mgn.html",
+      "https://docs.aws.amazon.com/prescriptive-guidance/latest/large-migration-guide/migration-strategies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-11",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "VMware Cloud on AWS",
+      "Application Migration Service"
+    ],
+    "lesson": "servers",
+    "type": "single",
+    "stem": "A company runs 1,200 virtual machines on VMware vSphere. It wants to exit its data centre quickly, keep running the VMs on VMware without converting them, and keep using its vCenter skills and tools. Which approach meets these requirements?",
+    "explanation": "Keeping the VMware platform as it is and moving it to the cloud is the relocate strategy: a VMware environment on AWS, such as VMware Cloud on AWS (now sold by Broadcom) or Amazon EVS.",
+    "options": [
+      {
+        "text": "Rehost the VMs to EC2 with AWS Application Migration Service.",
+        "correct": false,
+        "why": "Rehosting converts each VM to an EC2 instance; vCenter no longer manages them."
+      },
+      {
+        "text": "Refactor the applications into containers on Amazon ECS.",
+        "correct": false,
+        "why": "Refactoring changes every application, which is the slowest path."
+      },
+      {
+        "text": "Repurchase SaaS equivalents for each application.",
+        "correct": false,
+        "why": "Replacing 1,200 VMs' applications with products isn't keeping the VMs."
+      },
+      {
+        "text": "Relocate the VMs to a VMware environment on AWS, such as VMware Cloud on AWS.",
+        "correct": true,
+        "why": "The VMs move unchanged and stay managed with vCenter."
+      }
+    ],
+    "refs": [
+      "https://aws.amazon.com/vmware/vmwarecloudonaws/",
+      "https://docs.aws.amazon.com/prescriptive-guidance/latest/large-migration-guide/migration-strategies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-12",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "RDS"
+    ],
+    "lesson": "servers",
+    "type": "single",
+    "stem": "During a migration, a company moves its self-managed MySQL database from a virtual machine to Amazon RDS for MySQL so that AWS handles patching and backups. The application code doesn't change. Which of the 7 Rs describes this move?",
+    "explanation": "Small changes to use a managed service, without changing the architecture, is replatform.",
+    "options": [
+      {
+        "text": "Replatform",
+        "correct": true,
+        "why": "The database moves to a managed platform with no change to the application's design."
+      },
+      {
+        "text": "Rehost",
+        "correct": false,
+        "why": "Rehosting would move the VM to EC2 as it is, still self-managed."
+      },
+      {
+        "text": "Refactor",
+        "correct": false,
+        "why": "Refactoring redesigns the application, for example to serverless."
+      },
+      {
+        "text": "Repurchase",
+        "correct": false,
+        "why": "Repurchasing replaces the application with another product."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/prescriptive-guidance/latest/large-migration-guide/migration-strategies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-13",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "DataSync",
+      "EFS"
+    ],
+    "lesson": "data-transfer",
+    "type": "single",
+    "stem": "A company must copy 40 TB from an on-premises NFS file server to Amazon EFS over its 10 Gbps Direct Connect connection. The source keeps changing, so the copy must be repeated nightly with only the changed files until the cutover. The company wants the LEAST operational effort and verification that files arrived intact. Which solution meets these requirements?",
+    "explanation": "DataSync copies NFS data to EFS with a scheduled, incremental, verified task, through an agent next to the file server.",
+    "options": [
+      {
+        "text": "Mount EFS on an on-premises server and run `rsync` from a cron job.",
+        "correct": false,
+        "why": "It works, but you build, monitor and verify the copies yourself."
+      },
+      {
+        "text": "Deploy an AWS DataSync agent on premises and schedule a nightly DataSync task from the NFS share to EFS.",
+        "correct": true,
+        "why": "Incremental runs send only changes, with built-in verification and scheduling."
+      },
+      {
+        "text": "Deploy an S3 File Gateway and point the application at it.",
+        "correct": false,
+        "why": "Storage Gateway gives ongoing hybrid access to S3, not a migration to EFS."
+      },
+      {
+        "text": "Create an AWS Transfer Family SFTP server for EFS and upload the files with an SFTP client.",
+        "correct": false,
+        "why": "Transfer Family serves partner file exchange; it doesn't schedule incremental bulk copies."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/datasync/latest/userguide/what-is-datasync.html",
+      "https://docs.aws.amazon.com/datasync/latest/userguide/do-i-need-datasync-agent.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-14",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "DataSync",
+      "Direct Connect",
+      "Snow Family"
+    ],
+    "lesson": "data-transfer",
+    "type": "single",
+    "stem": "In 2026, a company that has never used AWS Snow devices must move 500 TB from a site whose internet link is 1 Gbps. The data must be in Amazon S3 within 3 weeks. Which approach is available to this company and meets the deadline?",
+    "explanation": "At about 0.8 Gbps usable, 500 TB takes about 58 days. Snowball Edge is closed to new customers since November 7, 2025, so AWS recommends DataSync over a faster temporary link, such as a 10 Gbps Direct Connect hosted connection from a partner for the project (about 6 days at 8 Gbps), or AWS Data Transfer Terminal.",
+    "options": [
+      {
+        "text": "Order a temporary 10 Gbps Direct Connect hosted connection from a partner and copy the data with AWS DataSync.",
+        "correct": true,
+        "why": "At about 8 Gbps usable, 500 TB takes about 6 days, well inside the deadline."
+      },
+      {
+        "text": "Order AWS Snowball Edge Storage Optimized devices.",
+        "correct": false,
+        "why": "AWS no longer offers any Snow device to new customers, and support ends on December 31, 2026."
+      },
+      {
+        "text": "Upload the data over the existing 1 Gbps link with S3 Transfer Acceleration.",
+        "correct": false,
+        "why": "Acceleration improves long-distance paths but can't exceed the 1 Gbps link: about 58 days."
+      },
+      {
+        "text": "Request an AWS Snowmobile.",
+        "correct": false,
+        "why": "Snowmobile was retired in 2024."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/snowball/latest/developer-guide/snowball-edge-availability-change.html",
+      "https://aws.amazon.com/snowball/",
+      "https://docs.aws.amazon.com/datasync/latest/userguide/what-is-datasync.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-15-15",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Transfer Family",
+      "S3",
+      "Directory Service"
+    ],
+    "lesson": "data-transfer",
+    "type": "multi",
+    "pick": 2,
+    "stem": "Partners upload files to a company's on-premises SFTP server, using accounts in the company's Microsoft Active Directory. The company wants to move this service to AWS and store the files in Amazon S3, without changing the partners' SFTP clients or their credentials. Which TWO steps meet these requirements? (Choose two.)",
+    "explanation": "Transfer Family runs a managed SFTP endpoint that writes to S3. Users can authenticate against AWS Managed Microsoft AD, which can trust the company's existing domain.",
+    "options": [
+      {
+        "text": "Create an AWS Transfer Family server with the SFTP protocol and an S3 bucket as storage.",
+        "correct": true,
+        "why": "Partners keep using SFTP; files land in S3."
+      },
+      {
+        "text": "Deploy an AWS DataSync agent and give the partners its address.",
+        "correct": false,
+        "why": "DataSync copies between storage systems; partners can't log in to it over SFTP."
+      },
+      {
+        "text": "Deploy an S3 File Gateway and share it over SMB to the partners.",
+        "correct": false,
+        "why": "That changes the partners' protocol from SFTP to SMB."
+      },
+      {
+        "text": "Configure the Transfer Family server to use AWS Directory Service for Microsoft Active Directory as its identity provider.",
+        "correct": true,
+        "why": "Partners sign in with their existing directory accounts."
+      },
+      {
+        "text": "Send each partner S3 presigned URLs for every upload.",
+        "correct": false,
+        "why": "Partners would have to change their clients and process."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/transfer/latest/userguide/what-is-aws-transfer-family.html",
+      "https://docs.aws.amazon.com/transfer/latest/userguide/directory-services-users.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

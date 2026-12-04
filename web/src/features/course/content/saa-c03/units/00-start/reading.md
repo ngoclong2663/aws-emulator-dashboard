@@ -29,7 +29,7 @@ Several answers often *work*. The qualifier picks the one the question wants:
 2. Strike each answer that names a feature that doesn't exist or doesn't do what it says (a queue that "delivers to a database", a service in the wrong place).
 3. Between what's left, the qualifier decides.
 
-In the example: keeping the instance running all day costs the most; a schedule that starts a job only at night is cheaper; a managed scheduler calling a function, with retries, has nothing idle at all. If the job runs longer than a function may (15 minutes), the answer changes, which is why the details in the situation matter.
+In the example: keeping the instance running all day costs the most; a schedule that starts a job only at night is cheaper; a managed scheduler calling a function, with retries, has nothing idle at all. If the job runs longer than a function may (30 minutes), the answer changes, which is why the details in the situation matter.
 
 ## Traps to watch for
 

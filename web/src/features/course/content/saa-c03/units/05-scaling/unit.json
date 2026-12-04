@@ -1,0 +1,116 @@
+{
+  "number": 5,
+  "slug": "scaling",
+  "title": "Scaling and high availability",
+  "summary": "Load balancers, Auto Scaling groups and their policies, and Elastic Beanstalk: how a web tier grows with its load and keeps serving when an instance or an Availability Zone fails.",
+  "tasks": ["2.2", "3.2"],
+  "lessons": [
+    {
+      "id": "scaling-basics",
+      "title": "Scaling up, scaling out",
+      "minutes": 4,
+      "tasks": ["2.2", "2.1"],
+      "services": ["EC2", "ELB", "EC2 Auto Scaling", "ElastiCache", "DynamoDB"],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-resize.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/auto-scaling-benefits.html",
+        "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/use-fault-isolation-to-protect-your-workload.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "load-balancers",
+      "title": "Elastic Load Balancing",
+      "minutes": 7,
+      "tasks": ["2.2", "3.4"],
+      "services": ["ELB", "VPC", "Lambda"],
+      "refs": [
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-condition-types.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-action-types.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-listeners.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-security-groups.html",
+        "https://aws.amazon.com/about-aws/whats-new/2023/08/network-load-balancer-supports-security-groups/",
+        "https://aws.amazon.com/about-aws/whats-new/2025/11/aws-network-load-balancer-quic-passthrough-mode/",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/classic/introduction.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "lb-features",
+      "title": "Health checks, cross-zone, stickiness and TLS",
+      "minutes": 6,
+      "tasks": ["2.2", "1.2"],
+      "services": ["ELB", "ACM", "CloudWatch"],
+      "refs": [
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/https-listener-certificates.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/11/network-load-balancer-mtls/",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "auto-scaling-groups",
+      "title": "Auto Scaling groups",
+      "minutes": 6,
+      "tasks": ["2.2", "3.2"],
+      "services": ["EC2 Auto Scaling", "EC2"],
+      "refs": [
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-capacity-limits.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/launch-configurations.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-checks-overview.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-check-grace-period.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-termination-policies.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-overview.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/mixed-instances-groups-set-up-overview.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-capacity-rebalancing.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "scaling-policies",
+      "title": "Scaling policies",
+      "minutes": 6,
+      "tasks": ["3.2", "2.1"],
+      "services": ["EC2 Auto Scaling", "AWS Auto Scaling", "CloudWatch", "SQS"],
+      "refs": [
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-simple-step.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scheduled-scaling.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/predictive-scaling-policy-overview.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-default-instance-warmup.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scaling-cooldowns.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html",
+        "https://docs.aws.amazon.com/autoscaling/application/userguide/integrated-services-list.html",
+        "https://docs.aws.amazon.com/autoscaling/plans/userguide/what-is-a-scaling-plan.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "beanstalk-choosing",
+      "title": "Elastic Beanstalk, and choosing",
+      "minutes": 6,
+      "tasks": ["2.2", "3.2"],
+      "services": ["Elastic Beanstalk", "ELB", "EC2 Auto Scaling", "AWS Auto Scaling", "SQS"],
+      "refs": [
+        "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/Welcome.html",
+        "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features-managing-env-tiers.html",
+        "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.rolling-version-deploy.html",
+        "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.CNAMESwap.html",
+        "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/ebextensions.html",
+        "https://aws.amazon.com/elasticbeanstalk/pricing/",
+        "https://aws.amazon.com/about-aws/whats-new/2026/09/elastic-beanstalk-cluster-mode/"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

@@ -1,0 +1,571 @@
+[
+  {
+    "id": "q-13-01",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "CloudWatch",
+      "EC2"
+    ],
+    "lesson": "monitoring",
+    "type": "single",
+    "stem": "An Auto Scaling group of Linux EC2 instances runs a memory-hungry application. The team wants to scale out when average memory use exceeds 75%, but finds no memory metric in CloudWatch. What should a solutions architect do?",
+    "explanation": "EC2 metrics come from the hypervisor, which can't see memory use inside the guest. The CloudWatch agent publishes memory (and disk) metrics, which a scaling policy can then use.",
+    "options": [
+      {
+        "text": "Turn on detailed monitoring for the instances.",
+        "correct": false,
+        "why": "Detailed monitoring sends the same hypervisor metrics every minute. It adds no memory metric."
+      },
+      {
+        "text": "Scale on CPU utilization instead, since memory and CPU rise together.",
+        "correct": false,
+        "why": "That's an assumption, not a fix: a memory-bound application can run out of memory at low CPU."
+      },
+      {
+        "text": "Install the CloudWatch agent on the instances to publish memory use, and scale on that metric.",
+        "correct": true,
+        "why": "The agent reads memory from inside the operating system and publishes it as a custom metric."
+      },
+      {
+        "text": "Read memory use from AWS Health events.",
+        "correct": false,
+        "why": "AWS Health reports AWS-side events, not metrics from inside your instances."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Install-CloudWatch-Agent.html",
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/manage-detailed-monitoring.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-02",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "CloudWatch"
+    ],
+    "lesson": "monitoring",
+    "type": "single",
+    "stem": "An application on EC2 sends its logs to CloudWatch Logs. The operations team wants an email whenever the application writes more than 20 lines containing \"PaymentFailed\" in 5 minutes. Which solution has the LEAST operational overhead?",
+    "explanation": "A metric filter counts matching log events as a metric, and a CloudWatch alarm on that metric notifies an SNS topic with an email subscription. Nothing extra to run.",
+    "options": [
+      {
+        "text": "Create a metric filter on the log group for PaymentFailed, an alarm on the metric at more than 20 in 5 minutes, and an SNS topic for the email.",
+        "correct": true,
+        "why": "All managed: the filter makes the metric, the alarm watches it, SNS sends the email."
+      },
+      {
+        "text": "Run a Lambda function every 5 minutes that queries the logs and sends an email through SES.",
+        "correct": false,
+        "why": "It works, but it is code to write, schedule and maintain."
+      },
+      {
+        "text": "Export the logs to S3 every hour and query them with Athena.",
+        "correct": false,
+        "why": "Hourly exports are far too slow for a 5-minute alert."
+      },
+      {
+        "text": "Turn on CloudTrail data events for the log group.",
+        "correct": false,
+        "why": "CloudTrail records API calls, not the content of application log lines."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html",
+      "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-03",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "X-Ray",
+      "CloudWatch"
+    ],
+    "lesson": "monitoring",
+    "type": "single",
+    "stem": "An API built from API Gateway, several Lambda functions and a DynamoDB table sometimes takes 3 seconds to respond. CloudWatch metrics confirm the latency but don't show which component causes it. What should a solutions architect use to find the cause?",
+    "explanation": "Distributed tracing follows each request through every service and shows where the time goes. AWS now recommends instrumenting with OpenTelemetry and viewing traces in X-Ray or CloudWatch.",
+    "options": [
+      {
+        "text": "CloudTrail event history for the Lambda functions.",
+        "correct": false,
+        "why": "CloudTrail records management API calls, not the timing of each request through the application."
+      },
+      {
+        "text": "AWS Config configuration history for the functions.",
+        "correct": false,
+        "why": "Config records configuration changes, not request latency."
+      },
+      {
+        "text": "A CloudWatch dashboard with the average duration of each function.",
+        "correct": false,
+        "why": "Averages per function don't connect the parts of one slow request, and they hide outliers."
+      },
+      {
+        "text": "Distributed tracing with X-Ray, instrumented through OpenTelemetry, to see each request's segments.",
+        "correct": true,
+        "why": "A trace shows how long each call in the chain took, so the slow component stands out on the service map."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/xray/latest/devguide/aws-xray.html",
+      "https://docs.aws.amazon.com/xray/latest/devguide/xray-daemon-eos.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-04",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "Health Dashboard",
+      "EventBridge"
+    ],
+    "lesson": "monitoring",
+    "type": "single",
+    "stem": "A company wants its on-call team to be notified automatically, in its chat tool, whenever AWS schedules maintenance that affects the company's EC2 instances. Which solution meets this requirement?",
+    "explanation": "AWS Health publishes account-specific events, including scheduled maintenance, to EventBridge for every account. A rule can forward them to SNS or a chat integration.",
+    "options": [
+      {
+        "text": "Create a CloudWatch alarm on the StatusCheckFailed metric of each instance.",
+        "correct": false,
+        "why": "Status checks report failures after they happen, not maintenance AWS has scheduled."
+      },
+      {
+        "text": "Create an EventBridge rule for AWS Health events about EC2, with an SNS topic that delivers to the chat tool.",
+        "correct": true,
+        "why": "Health events reach EventBridge at no extra cost, and the rule notifies the team as soon as AWS schedules the work."
+      },
+      {
+        "text": "Ask the team to check the public AWS status page every morning.",
+        "correct": false,
+        "why": "It is manual, and the public page doesn't show events specific to your account."
+      },
+      {
+        "text": "Turn on AWS Config recording for EC2 instances.",
+        "correct": false,
+        "why": "Config records configuration changes. It knows nothing of planned AWS maintenance."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/health/latest/ug/what-is-aws-health.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-05",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "CloudTrail",
+      "Organizations",
+      "S3"
+    ],
+    "lesson": "audit-config",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company with 40 AWS accounts in AWS Organizations must keep a record of all API activity in every account for seven years. Auditors must be able to verify that no log file was changed or deleted after delivery. Which steps meet these requirements?",
+    "explanation": "An organization trail logs every account into one bucket in a dedicated account. Log file integrity validation produces signed digests that prove whether files were altered, and Object Lock keeps them from being deleted during the retention period.",
+    "options": [
+      {
+        "text": "Create an organization trail that delivers to an S3 bucket in a separate logging account, with S3 Object Lock and a seven-year retention.",
+        "correct": true,
+        "why": "One trail covers every current and future account, and Object Lock prevents deletion for seven years."
+      },
+      {
+        "text": "Turn on log file integrity validation for the trail.",
+        "correct": true,
+        "why": "Signed digest files let auditors check that each log file is unchanged since delivery."
+      },
+      {
+        "text": "Rely on CloudTrail event history in each account.",
+        "correct": false,
+        "why": "Event history keeps 90 days of management events only, and can't be extended."
+      },
+      {
+        "text": "Set up an AWS Config aggregator in the management account.",
+        "correct": false,
+        "why": "Config records resource configurations, not every API call, and it doesn't prove log integrity."
+      },
+      {
+        "text": "Send each account's CloudTrail events to CloudWatch Logs with a 90-day retention.",
+        "correct": false,
+        "why": "Ninety days is far short of seven years, and it adds 40 separate setups."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html",
+      "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html",
+      "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/how-cloudtrail-works.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-06",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "CloudTrail",
+      "S3"
+    ],
+    "lesson": "audit-config",
+    "type": "single",
+    "stem": "Objects disappeared from an S3 bucket last month, and the security team couldn't find who deleted them, although CloudTrail has a multi-Region trail. The team wants to be able to answer this question for future deletions in that bucket. What should a solutions architect do?",
+    "explanation": "Object-level operations such as DeleteObject are data events, which trails don't log by default. Turning on S3 data events for the bucket records them.",
+    "options": [
+      {
+        "text": "Turn on S3 data events for the bucket in the existing trail.",
+        "correct": true,
+        "why": "DeleteObject calls on that bucket are then logged with the identity of the caller."
+      },
+      {
+        "text": "Extend the trail's management event selector to all read and write events.",
+        "correct": false,
+        "why": "Management events cover bucket-level actions like DeleteBucket, not object deletions."
+      },
+      {
+        "text": "Turn on AWS Config recording for S3 buckets.",
+        "correct": false,
+        "why": "Config records bucket configuration, not individual object operations or who made them."
+      },
+      {
+        "text": "Look further back in CloudTrail event history.",
+        "correct": false,
+        "why": "Event history holds management events only, so object deletions never appear there."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-07",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Config",
+      "Systems Manager"
+    ],
+    "lesson": "audit-config",
+    "type": "single",
+    "stem": "A company requires that every S3 bucket blocks public access. If someone changes a bucket so that it becomes public, the setting must be reverted automatically and the change recorded for audit. Which solution meets these requirements with the LEAST custom code?",
+    "explanation": "An AWS Config managed rule detects a public bucket on each change, and an automatic remediation runs a Systems Manager Automation document that turns public access back off. Config keeps the compliance history.",
+    "options": [
+      {
+        "text": "A CloudWatch alarm on the bucket's request count.",
+        "correct": false,
+        "why": "A request metric says nothing about whether the bucket's configuration is public."
+      },
+      {
+        "text": "A nightly Lambda function that lists all buckets and fixes public ones.",
+        "correct": false,
+        "why": "It is custom code, and a bucket can stay public for up to a day."
+      },
+      {
+        "text": "An AWS Config managed rule for public buckets, with automatic remediation through a Systems Manager Automation document.",
+        "correct": true,
+        "why": "Config checks each change, remediates automatically, and records the compliance timeline."
+      },
+      {
+        "text": "CloudTrail Insights on the account.",
+        "correct": false,
+        "why": "Insights flags unusual API volume. It doesn't evaluate or fix bucket settings."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config.html",
+      "https://docs.aws.amazon.com/config/latest/developerguide/remediation.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-08",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Systems Manager",
+      "EC2"
+    ],
+    "lesson": "operations",
+    "type": "single",
+    "stem": "Administrators need shell access to EC2 instances in private subnets with no internet access. The security team forbids SSH keys, bastion hosts and any inbound security group rule, and wants every session logged. Which solution meets these requirements?",
+    "explanation": "Session Manager opens a shell through the SSM Agent's outbound connection. Access is controlled by IAM, sessions can be logged, and VPC interface endpoints let private instances reach the service.",
+    "options": [
+      {
+        "text": "A bastion host in a public subnet that allows SSH only from the office IP range.",
+        "correct": false,
+        "why": "The team forbids bastion hosts and inbound rules."
+      },
+      {
+        "text": "Systems Manager Session Manager, with VPC interface endpoints for Systems Manager and session logging to S3.",
+        "correct": true,
+        "why": "No keys, no inbound ports, IAM-controlled access, and a log of each session."
+      },
+      {
+        "text": "EC2 Instance Connect, which pushes a temporary SSH key for each session.",
+        "correct": false,
+        "why": "It still uses SSH, which needs an inbound rule for port 22."
+      },
+      {
+        "text": "A Site-to-Site VPN from the office, then SSH with keys.",
+        "correct": false,
+        "why": "It uses SSH keys and an inbound rule, both forbidden."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html",
+      "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-09",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "CloudFormation",
+      "Organizations"
+    ],
+    "lesson": "operations",
+    "type": "single",
+    "stem": "A company uses AWS Organizations. Every account, including accounts created in the future, must get the same baseline of IAM roles and Config rules in four Regions. Which solution has the LEAST operational overhead?",
+    "explanation": "A CloudFormation StackSet with service-managed permissions deploys a template to chosen organizational units and Regions, and automatic deployment adds the stacks to new accounts as they join.",
+    "options": [
+      {
+        "text": "Run a script from a laptop against each account whenever a new account is created.",
+        "correct": false,
+        "why": "It is manual and easy to forget for a new account."
+      },
+      {
+        "text": "Create a CloudFormation stack in the management account only.",
+        "correct": false,
+        "why": "A stack creates resources in its own account and Region, not in the member accounts."
+      },
+      {
+        "text": "Ask each account owner to deploy the template from a shared S3 bucket.",
+        "correct": false,
+        "why": "It depends on every owner acting, and drifts quickly."
+      },
+      {
+        "text": "Deploy the template as a CloudFormation StackSet to the organization's OUs in the four Regions, with automatic deployment turned on.",
+        "correct": true,
+        "why": "One StackSet covers every account and Region, and new accounts receive the baseline automatically."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/what-is-cfnstacksets.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-10",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Service Catalog",
+      "IAM"
+    ],
+    "lesson": "operations",
+    "type": "single",
+    "stem": "Developers must be able to create approved test environments (a VPC, an Auto Scaling group and an RDS database, tagged correctly) whenever they need one. They must not receive IAM permissions to create those resources directly. What should a solutions architect do?",
+    "explanation": "Service Catalog publishes approved templates as products. A launch constraint makes Service Catalog create the resources with its own IAM role, so developers only need permission to launch the product.",
+    "options": [
+      {
+        "text": "Publish the environment as a Service Catalog product in a portfolio, with a launch constraint that uses an IAM role allowed to create the resources.",
+        "correct": true,
+        "why": "Developers launch the approved product self-service, and the role, not the developer, creates the resources."
+      },
+      {
+        "text": "Give developers administrator access in a sandbox account and a written policy.",
+        "correct": false,
+        "why": "It hands out exactly the broad permissions the company wants to avoid."
+      },
+      {
+        "text": "Share the CloudFormation template in S3 and grant developers CloudFormation full access.",
+        "correct": false,
+        "why": "Creating the stack needs permissions for every resource in it, so developers would need them directly."
+      },
+      {
+        "text": "Create the environments for developers on request through a ticket.",
+        "correct": false,
+        "why": "It isn't self-service and slows developers down."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/servicecatalog/latest/adminguide/introduction.html",
+      "https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints-launch.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-11",
+    "domain": 4,
+    "task": "4.1",
+    "services": [
+      "Cost Explorer",
+      "Organizations"
+    ],
+    "lesson": "cost-tools",
+    "type": "single",
+    "stem": "All resources in a company's member accounts carry a Project tag. Finance opens Cost Explorer in the management account but can't group costs by Project. What is the most likely reason?",
+    "explanation": "Resource tags appear in billing data only after they are activated as cost allocation tags, which in an organization is done in the management account.",
+    "options": [
+      {
+        "text": "Cost Explorer can't show costs from member accounts.",
+        "correct": false,
+        "why": "The management account sees every member account's costs in Cost Explorer."
+      },
+      {
+        "text": "Tags only work for EC2 instances in Cost Explorer.",
+        "correct": false,
+        "why": "Any taggable resource's cost can be grouped by an active cost allocation tag."
+      },
+      {
+        "text": "The Project tag hasn't been activated as a cost allocation tag in the management account.",
+        "correct": true,
+        "why": "Until it is activated, the tag isn't in the billing data that Cost Explorer reads."
+      },
+      {
+        "text": "The company must buy a Business support plan to group by tags.",
+        "correct": false,
+        "why": "Cost allocation tags don't depend on the support plan."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html",
+      "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-allocation-backfill.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-12",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "Budgets",
+      "EC2"
+    ],
+    "lesson": "cost-tools",
+    "type": "single",
+    "stem": "A development account must not exceed $3,000 a month. The team wants a warning when spend is forecast to pass the limit, and the development EC2 instances stopped automatically if actual spend reaches it. Which solution meets these requirements with the LEAST effort?",
+    "explanation": "AWS Budgets alerts on forecasted or actual spend and supports budget actions that can stop chosen EC2 instances automatically.",
+    "options": [
+      {
+        "text": "A Cost Explorer saved report checked every Monday.",
+        "correct": false,
+        "why": "Cost Explorer doesn't alert or act, and a weekly check can be late."
+      },
+      {
+        "text": "A cost budget of $3,000 with a forecasted alert to SNS and a budget action that stops the development instances at 100% of actual spend.",
+        "correct": true,
+        "why": "One budget covers both the warning and the automatic stop."
+      },
+      {
+        "text": "A CloudWatch billing alarm on estimated charges that invokes a custom Lambda function.",
+        "correct": false,
+        "why": "It can't alert on a forecast, and the stop needs custom code."
+      },
+      {
+        "text": "Cost Anomaly Detection with a daily summary.",
+        "correct": false,
+        "why": "It finds unusual spend, not a fixed limit, and it doesn't stop instances."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html",
+      "https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-13",
+    "domain": 4,
+    "task": "4.1",
+    "services": [
+      "Cost and Usage Report",
+      "Athena"
+    ],
+    "lesson": "cost-tools",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A FinOps team needs hourly cost data for every resource across the organization, including tags and discounts, and wants to analyze it with SQL. Which steps should the team take?",
+    "explanation": "Data Exports delivers CUR 2.0, the most detailed billing data, to S3, where Athena queries it with SQL. Cost Explorer and Budgets work on aggregated data.",
+    "options": [
+      {
+        "text": "Create a CUR 2.0 export with AWS Data Exports, delivered to an S3 bucket.",
+        "correct": true,
+        "why": "CUR 2.0 has one line per resource per hour, with tags, prices and discounts."
+      },
+      {
+        "text": "Query the exported files with Amazon Athena.",
+        "correct": true,
+        "why": "Athena runs SQL directly on the files in S3."
+      },
+      {
+        "text": "Download CSV files from Cost Explorer every day.",
+        "correct": false,
+        "why": "Cost Explorer shows aggregated views, not every resource for every hour."
+      },
+      {
+        "text": "Create an AWS Budgets report for each account.",
+        "correct": false,
+        "why": "Budget reports summarize budgets; they don't contain per-resource line items."
+      },
+      {
+        "text": "Query CloudTrail Lake for billing events.",
+        "correct": false,
+        "why": "CloudTrail records API activity, not costs."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/cur/latest/userguide/what-is-data-exports.html",
+      "https://docs.aws.amazon.com/cur/latest/userguide/dataexports-migrate.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-13-14",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "Well-Architected Tool"
+    ],
+    "lesson": "well-architected",
+    "type": "single",
+    "stem": "An architecture team wants to review its main workloads against AWS best practices every quarter, record the high-risk issues it finds, and show leadership how many have been fixed since the last review. Which AWS service is designed for this?",
+    "explanation": "The Well-Architected Tool runs reviews against the framework's pillars, flags high- and medium-risk issues, builds an improvement plan, and saves milestones to compare reviews over time.",
+    "options": [
+      {
+        "text": "AWS Config conformance packs.",
+        "correct": false,
+        "why": "They check resource configurations against rules. They don't run architecture reviews or track review milestones."
+      },
+      {
+        "text": "AWS CloudTrail Insights.",
+        "correct": false,
+        "why": "Insights finds unusual API activity, not architecture risks."
+      },
+      {
+        "text": "AWS Service Catalog.",
+        "correct": false,
+        "why": "Service Catalog publishes approved products. It doesn't review workloads."
+      },
+      {
+        "text": "AWS Well-Architected Tool, with a milestone saved after each review.",
+        "correct": true,
+        "why": "It records risks per pillar, builds an improvement plan, and compares milestones over time."
+      }
+    ],
+    "refs": [
+      "https://aws.amazon.com/well-architected-tool/faqs/",
+      "https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

@@ -1,0 +1,106 @@
+{
+  "number": 8,
+  "slug": "object-storage",
+  "title": "Object storage",
+  "summary": "Amazon S3 from buckets and storage classes to lifecycle, replication, access control, encryption and WORM retention, and how the S3 Glacier classes replaced the old vault service.",
+  "tasks": ["1.3", "3.1", "4.1"],
+  "lessons": [
+    {
+      "id": "buckets-objects",
+      "title": "Buckets, objects and limits",
+      "minutes": 5,
+      "tasks": ["3.1"],
+      "services": ["S3", "VPC"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/BucketRestrictions.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/03/amazon-s3-account-regional-namespaces",
+        "https://aws.amazon.com/about-aws/whats-new/2025/12/amazon-s3-maximum-object-size-50-tb",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/upload-objects.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-requests.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "storage-classes",
+      "title": "Storage classes and S3 Glacier",
+      "minutes": 7,
+      "tasks": ["3.1", "4.1"],
+      "services": ["S3", "S3 Glacier"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/restoring-objects-retrieval-options.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/intelligent-tiering-overview.html",
+        "https://docs.aws.amazon.com/amazonglacier/latest/dev/introduction.html",
+        "https://aws.amazon.com/s3/glacier/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "lifecycle-replication",
+      "title": "Lifecycle and replication",
+      "minutes": 6,
+      "tasks": ["4.1", "3.1"],
+      "services": ["S3", "S3 Glacier", "IAM"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/07/s3-removes-30-day-transitions-standard-ia-one-zone-ia/",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-what-is-isnot-replicated.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "access-encryption",
+      "title": "Access and encryption",
+      "minutes": 6,
+      "tasks": ["1.3"],
+      "services": ["S3", "IAM", "KMS", "CloudFront"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/11/amazon-s3-block-public-access-organization-level-enforcement/",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/serv-side-encryption.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-s3-c-encryption-setting-faq.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "versioning-lock",
+      "title": "Versioning, Object Lock and MFA Delete",
+      "minutes": 8,
+      "tasks": ["1.3", "3.1"],
+      "services": ["S3", "S3 Glacier", "IAM"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/MultiFactorAuthenticationDelete.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-configure.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/09/amazon-s3-object-lock-variable-retention/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "performance-cost",
+      "title": "Performance, events and cost",
+      "minutes": 6,
+      "tasks": ["3.1", "4.1"],
+      "services": ["S3", "CloudFront", "Lambda", "SQS", "SNS", "EventBridge"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/transfer-acceleration.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage_lens.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/selecting-content-from-objects.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

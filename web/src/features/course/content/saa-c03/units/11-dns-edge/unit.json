@@ -1,0 +1,100 @@
+{
+  "number": 11,
+  "slug": "dns-edge",
+  "title": "DNS and the edge",
+  "summary": "Route 53 records and routing policies, DNS between your VPCs and your data centre, CloudFront caching and protection, and when Global Accelerator is the better front door.",
+  "tasks": ["2.2", "3.4"],
+  "lessons": [
+    {
+      "id": "route53-records",
+      "title": "Route 53: hosted zones, records and alias",
+      "minutes": 5,
+      "tasks": ["3.4"],
+      "services": ["Route 53", "ELB", "CloudFront"],
+      "refs": [
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zones-working-with.html",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zones-private.html",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/ResourceRecordTypes.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "routing-policies",
+      "title": "Routing policies and health checks",
+      "minutes": 6,
+      "tasks": ["2.2", "3.4"],
+      "services": ["Route 53", "CloudWatch"],
+      "refs": [
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy.html",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-private-endpoints.html",
+        "https://aws.amazon.com/blogs/networking-and-content-delivery/fast-failover-with-amazon-route-53-private-endpoint-health-checks/",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-azaffinity.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/11/route-53-affinity-routing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "hybrid-dns",
+      "title": "DNS between your VPCs and your data centre",
+      "minutes": 4,
+      "tasks": ["3.4"],
+      "services": ["Route 53", "VPC", "Resource Access Manager", "Direct Connect", "Site-to-Site VPN"],
+      "refs": [
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver.html",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-forwarding-inbound-queries.html",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall.html",
+        "https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "cloudfront",
+      "title": "CloudFront: origins and caching",
+      "minutes": 6,
+      "tasks": ["3.4", "2.2", "1.2"],
+      "services": ["CloudFront", "S3", "ELB", "ACM"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html",
+        "https://aws.amazon.com/about-aws/whats-new/2024/11/amazon-cloudfront-vpc-origins",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/high_availability_origin_failover.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesGeneral.html",
+        "https://aws.amazon.com/cloudfront/pricing/pay-as-you-go",
+        "https://aws.amazon.com/about-aws/whats-new/2025/11/aws-flat-rate-pricing-plans"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "edge-security",
+      "title": "Private content, blocking and code at the edge",
+      "minutes": 6,
+      "tasks": ["1.2", "3.4"],
+      "services": ["CloudFront", "Lambda@Edge", "WAF", "Shield", "Lambda"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-choosing-signed-urls-cookies.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-trusted-signers.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/georestrictions.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/edge-functions-choosing.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "global-accelerator",
+      "title": "Global Accelerator, and choosing",
+      "minutes": 6,
+      "tasks": ["2.2", "3.4"],
+      "services": ["Global Accelerator", "CloudFront", "Route 53", "ELB"],
+      "refs": [
+        "https://docs.aws.amazon.com/global-accelerator/latest/dg/what-is-global-accelerator.html",
+        "https://docs.aws.amazon.com/global-accelerator/latest/dg/introduction-how-it-works.html",
+        "https://docs.aws.amazon.com/global-accelerator/latest/dg/introduction-benefits-of-migrating.html",
+        "https://aws.amazon.com/global-accelerator/faqs/"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

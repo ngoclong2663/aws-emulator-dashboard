@@ -1,0 +1,93 @@
+{
+  "number": 15,
+  "slug": "migration-dr",
+  "title": "Migration and disaster recovery",
+  "summary": "RPO, RTO and the four DR strategies, AWS Backup, moving databases with DMS and Schema Conversion, moving servers and VMware, and moving files with DataSync and Transfer Family, including what is left of the Snow Family.",
+  "tasks": ["2.2", "1.3", "3.3", "3.5"],
+  "lessons": [
+    {
+      "id": "dr-strategies",
+      "title": "RPO, RTO and the four DR strategies",
+      "minutes": 6,
+      "tasks": ["2.2"],
+      "services": ["Aurora", "DynamoDB", "S3", "Route 53", "CloudFormation", "Global Accelerator"],
+      "refs": [
+        "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+        "https://docs.aws.amazon.com/drs/latest/userguide/what-is-drs.html",
+        "https://aws.amazon.com/disaster-recovery/",
+        "https://docs.aws.amazon.com/whitepapers/latest/aws-fault-isolation-boundaries/control-planes-and-data-planes.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "aws-backup",
+      "title": "AWS Backup",
+      "minutes": 6,
+      "tasks": ["2.2", "1.3"],
+      "services": ["AWS Backup", "Organizations", "KMS", "RDS", "EFS", "Resource Access Manager"],
+      "refs": [
+        "https://docs.aws.amazon.com/aws-backup/latest/devguide/whatisbackup.html",
+        "https://docs.aws.amazon.com/aws-backup/latest/devguide/backup-feature-availability.html",
+        "https://docs.aws.amazon.com/aws-backup/latest/devguide/vault-lock.html",
+        "https://docs.aws.amazon.com/aws-backup/latest/devguide/logicallyairgappedvault.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "dms",
+      "title": "Moving databases: DMS and Schema Conversion",
+      "minutes": 6,
+      "tasks": ["2.2", "3.3"],
+      "services": ["DMS", "RDS", "Aurora", "Redshift", "S3", "Kinesis"],
+      "refs": [
+        "https://docs.aws.amazon.com/dms/latest/userguide/Welcome.html",
+        "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_SchemaConversion.html",
+        "https://docs.aws.amazon.com/dms/latest/userguide/data-migrations.html",
+        "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_BestPractices.html",
+        "https://aws.amazon.com/dms/pricing/",
+        "https://aws.amazon.com/dms/faqs/",
+        "https://aws.amazon.com/about-aws/whats-new/2022/11/aws-dms-schema-conversion-feature/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "servers",
+      "title": "Moving servers: discovery, rehosting and VMware",
+      "minutes": 6,
+      "tasks": ["2.2"],
+      "services": ["Application Discovery Service", "Application Migration Service", "VMware Cloud on AWS", "EC2"],
+      "refs": [
+        "https://docs.aws.amazon.com/prescriptive-guidance/latest/large-migration-guide/migration-strategies.html",
+        "https://docs.aws.amazon.com/application-discovery/latest/userguide/application-discovery-service-availability-change.html",
+        "https://docs.aws.amazon.com/migrationhub/latest/ug/migrationhub-availability-change.html",
+        "https://docs.aws.amazon.com/mgn/latest/ug/what-is-mgn.html",
+        "https://docs.aws.amazon.com/mgn/latest/ug/agentless-mgn.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/06/aws-transform-mgn-rebrand/",
+        "https://aws.amazon.com/vmware/vmwarecloudonaws/",
+        "https://aws.amazon.com/about-aws/whats-new/2025/08/aws-general-availability-amazon-elastic-evs/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "data-transfer",
+      "title": "Moving data: DataSync, Transfer Family and Snow Family",
+      "minutes": 6,
+      "tasks": ["2.2", "3.5"],
+      "services": ["DataSync", "Transfer Family", "Snow Family", "Storage Gateway", "S3", "EFS", "FSx", "Direct Connect", "Outposts"],
+      "refs": [
+        "https://docs.aws.amazon.com/datasync/latest/userguide/what-is-datasync.html",
+        "https://docs.aws.amazon.com/datasync/latest/userguide/do-i-need-datasync-agent.html",
+        "https://docs.aws.amazon.com/transfer/latest/userguide/what-is-aws-transfer-family.html",
+        "https://docs.aws.amazon.com/transfer/latest/userguide/create-server-ftp.html",
+        "https://docs.aws.amazon.com/transfer/latest/userguide/create-server-in-vpc.html",
+        "https://docs.aws.amazon.com/transfer/latest/userguide/custom-idp-intro.html",
+        "https://docs.aws.amazon.com/snowball/latest/developer-guide/snowball-edge-availability-change.html",
+        "https://aws.amazon.com/snowball/",
+        "https://aws.amazon.com/blogs/storage/aws-snow-device-updates/",
+        "https://www.cnbc.com/2024/04/17/aws-stops-selling-snowmobile-truck-for-cloud-migrations.html",
+        "https://aws.amazon.com/data-transfer-terminal/"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

@@ -1,0 +1,561 @@
+[
+  {
+    "id": "q-07-01",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-basics",
+    "type": "single",
+    "stem": "A DynamoDB table stores readings from 50,000 sensors. Its partition key is the reading date (for example 2026-12-04) and its sort key is the sensor ID. Writes are throttled every day, although the table's total consumed capacity is far below what it can serve. What should a solutions architect change?",
+    "explanation": "With the date as partition key, every write of the day goes to one key: a hot partition. A key with many distinct values, such as the sensor ID, spreads the writes. The timestamp as sort key still allows time-range queries per sensor.",
+    "options": [
+      {
+        "text": "Switch the table to provisioned capacity with a higher write capacity.",
+        "correct": false,
+        "why": "More table capacity doesn't help when one partition key value takes all the traffic."
+      },
+      {
+        "text": "Make the sensor ID the partition key and the reading timestamp the sort key.",
+        "correct": true,
+        "why": "Writes spread over 50,000 key values, and each sensor's readings stay ordered by time."
+      },
+      {
+        "text": "Add a global secondary index on the reading date.",
+        "correct": false,
+        "why": "An index adds writes. With the date as its key, the index itself becomes the hot spot."
+      },
+      {
+        "text": "Put DAX in front of the table.",
+        "correct": false,
+        "why": "DAX speeds up reads. The problem here is writes to one hot key."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-02",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-basics",
+    "type": "single",
+    "stem": "An existing DynamoDB table has customerId as its partition key and orderId as its sort key. The application now needs to find all orders with a given status, quickly and at a low cost per request, while the table keeps serving traffic. What should a solutions architect do?",
+    "explanation": "A global secondary index can be added to an existing table at any time and gives a new partition key to Query on, without scanning the table.",
+    "options": [
+      {
+        "text": "Add a local secondary index with status as its sort key.",
+        "correct": false,
+        "why": "A local secondary index can only be defined when the table is created, and it keeps customerId as partition key."
+      },
+      {
+        "text": "Scan the table with a filter expression on status.",
+        "correct": false,
+        "why": "A Scan reads and bills the whole table each time. The filter only reduces what is returned."
+      },
+      {
+        "text": "Copy each order into a second table keyed by status from the application.",
+        "correct": false,
+        "why": "It works, but the application must keep two tables in step itself. An index does this for you."
+      },
+      {
+        "text": "Add a global secondary index with status as its partition key, and Query the index.",
+        "correct": true,
+        "why": "A GSI can be created on a live table, and a Query on it reads only the matching orders."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/LSI.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-03",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-basics",
+    "type": "single",
+    "stem": "A banking application writes a balance to a DynamoDB table and must read the latest value immediately afterwards. Which approach guarantees that the read returns the latest write?",
+    "explanation": "A strongly consistent read on the base table returns the most recent write. GSIs and DAX serve eventually consistent data only.",
+    "options": [
+      {
+        "text": "Read from the table with ConsistentRead set to true.",
+        "correct": true,
+        "why": "A strongly consistent read on the table reflects every write that succeeded before it."
+      },
+      {
+        "text": "Read from a global secondary index with ConsistentRead set to true.",
+        "correct": false,
+        "why": "Global secondary indexes support eventually consistent reads only."
+      },
+      {
+        "text": "Read through a DAX cluster.",
+        "correct": false,
+        "why": "DAX caches eventually consistent reads. Strongly consistent reads pass through to the table, so DAX adds nothing here."
+      },
+      {
+        "text": "Turn the table into a global table and read from another Region.",
+        "correct": false,
+        "why": "With the default replication, another Region's replica is updated asynchronously, so it may be behind."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.consistency.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-04",
+    "domain": 4,
+    "task": "4.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-capacity",
+    "type": "single",
+    "stem": "A startup is launching a new mobile app. Nobody knows how many users it will have, traffic will come in bursts, and the team doesn't want to plan or adjust capacity. Which DynamoDB configuration is MOST cost-effective with the LEAST operational overhead?",
+    "explanation": "On-demand mode bills per request and needs no capacity planning. It serves new peaks automatically and costs nothing for throughput when idle.",
+    "options": [
+      {
+        "text": "Provisioned mode at the expected peak, with reserved capacity for one year.",
+        "correct": false,
+        "why": "Paying for peak capacity around the clock, committed for a year, is the opposite of what an unknown workload needs."
+      },
+      {
+        "text": "Provisioned mode with auto scaling targeting 70% utilization.",
+        "correct": false,
+        "why": "It still needs minimums, maximums and tuning, and sudden bursts can be throttled while it scales."
+      },
+      {
+        "text": "On-demand capacity mode.",
+        "correct": true,
+        "why": "Pay per request, no capacity to manage, and it adapts as traffic grows."
+      },
+      {
+        "text": "Provisioned mode with a scheduled Lambda function that raises capacity during the day.",
+        "correct": false,
+        "why": "Bursts don't follow a schedule, and the team has to build and maintain the function."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-05",
+    "domain": 4,
+    "task": "4.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-capacity",
+    "type": "single",
+    "stem": "A DynamoDB table has served a steady 3,000 reads and 1,000 writes per second, around the clock, for a year, and the pattern will not change for the next three years. The table uses on-demand mode. How can the company reduce its cost the MOST?",
+    "explanation": "Steady, predictable throughput is cheapest in provisioned mode, and reserved capacity gives the largest discount on it for a multi-year commitment.",
+    "options": [
+      {
+        "text": "Switch to provisioned capacity sized for the load and buy 3-year reserved capacity.",
+        "correct": true,
+        "why": "Fully used provisioned capacity is cheaper than per-request billing, and reserved capacity cuts it further."
+      },
+      {
+        "text": "Stay on on-demand and move the table to the Standard-IA table class.",
+        "correct": false,
+        "why": "Standard-IA lowers storage cost but raises the price of reads and writes, which dominate here."
+      },
+      {
+        "text": "Put DAX in front of the table for all reads and writes.",
+        "correct": false,
+        "why": "Writes still reach the table, and the DAX nodes add their own hourly cost."
+      },
+      {
+        "text": "Turn the table into a global table in a second Region.",
+        "correct": false,
+        "why": "It adds replicated writes and storage in another Region. It costs more, not less."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html",
+      "https://aws.amazon.com/dynamodb/pricing/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-06",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-capacity",
+    "type": "single",
+    "stem": "An application performs 80 strongly consistent reads per second on a provisioned DynamoDB table. Each item is 10 KB. How many read capacity units does the table need for these reads?",
+    "explanation": "One RCU covers one strongly consistent read per second of up to 4 KB. A 10 KB item rounds up to 12 KB, so each read needs 3 RCU: 80 × 3 = 240.",
+    "options": [
+      {
+        "text": "80",
+        "correct": false,
+        "why": "That would be right only for items of 4 KB or less."
+      },
+      {
+        "text": "120",
+        "correct": false,
+        "why": "That is the figure for eventually consistent reads, which cost half."
+      },
+      {
+        "text": "200",
+        "correct": false,
+        "why": "That divides 10 KB by 4 KB without rounding up. Sizes round up to the next 4 KB."
+      },
+      {
+        "text": "240",
+        "correct": true,
+        "why": "10 KB rounds up to 12 KB, or 3 units per read, times 80 reads per second."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-07",
+    "domain": 4,
+    "task": "4.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-capacity",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A DynamoDB table holds 20 TB of order history. Orders older than three months are read a few times a year, and orders older than five years may be deleted. Storage is now most of the table's bill. Which actions reduce the cost?",
+    "explanation": "When storage dominates, the Standard-IA table class lowers its price, and TTL removes data that no longer needs to be kept, at no write cost.",
+    "options": [
+      {
+        "text": "Change the table class to DynamoDB Standard-IA.",
+        "correct": true,
+        "why": "Standard-IA stores data for about 40% of the Standard price, with the same performance."
+      },
+      {
+        "text": "Set a TTL attribute so that orders expire five years after they were placed.",
+        "correct": true,
+        "why": "Expired orders are deleted for free, so the table stops growing forever."
+      },
+      {
+        "text": "Put a DAX cluster in front of the table.",
+        "correct": false,
+        "why": "DAX speeds up reads and adds node costs. It doesn't reduce storage."
+      },
+      {
+        "text": "Buy reserved capacity for the table.",
+        "correct": false,
+        "why": "Reserved capacity discounts provisioned throughput, not storage, and it doesn't apply to Standard-IA tables."
+      },
+      {
+        "text": "Turn on point-in-time recovery with a 35-day period.",
+        "correct": false,
+        "why": "PITR is useful protection, but it adds a charge rather than saving one."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithTables.tableclasses.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html",
+      "https://aws.amazon.com/dynamodb/pricing/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-08",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-features",
+    "type": "single",
+    "stem": "A product catalog on DynamoDB serves millions of eventually consistent reads per minute, mostly for the same popular items. The company wants response times in microseconds and the fewest possible code changes. What should a solutions architect recommend?",
+    "explanation": "DAX is a write-through cache that speaks the DynamoDB API. The application swaps in the DAX client and keeps its calls, and repeated reads return in microseconds.",
+    "options": [
+      {
+        "text": "Put ElastiCache for Valkey in front of the table and add cache-aside logic.",
+        "correct": false,
+        "why": "It can reach the same speed, but the application must implement caching logic itself."
+      },
+      {
+        "text": "Add DynamoDB Accelerator (DAX) and use the DAX client in the application.",
+        "correct": true,
+        "why": "Same API calls, microsecond reads for cached items, and no caching code to write."
+      },
+      {
+        "text": "Increase the table's read capacity.",
+        "correct": false,
+        "why": "More capacity removes throttling but doesn't bring reads from milliseconds down to microseconds."
+      },
+      {
+        "text": "Create a global table with replicas in two more Regions.",
+        "correct": false,
+        "why": "Replicas reduce latency for distant users, not to microseconds, and add replicated write costs."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.consistency.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-09",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB",
+      "Lambda"
+    ],
+    "lesson": "dynamodb-features",
+    "type": "single",
+    "stem": "A sign-up service writes each new user to a DynamoDB table. The company wants a welcome email sent within seconds of each sign-up, without changing the sign-up service. Which solution meets the requirement with the LEAST operational overhead?",
+    "explanation": "DynamoDB Streams records every new item, and a Lambda function triggered by the stream can send the email. The writer doesn't change.",
+    "options": [
+      {
+        "text": "Run a scheduled Lambda function every minute that scans the table for new users.",
+        "correct": false,
+        "why": "Scans read the whole table every minute, cost more as it grows, and need state to know who is new."
+      },
+      {
+        "text": "Export the table to S3 every hour and process new users from the export.",
+        "correct": false,
+        "why": "Hourly exports miss the requirement of a few seconds."
+      },
+      {
+        "text": "Turn on DynamoDB Streams with new images and trigger a Lambda function that sends the email.",
+        "correct": true,
+        "why": "Each insert appears in the stream within seconds, and Lambda polls it for you."
+      },
+      {
+        "text": "Turn on TTL so that new items expire and trigger the email.",
+        "correct": false,
+        "why": "TTL deletes expired items, possibly days later. It doesn't react to inserts."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-10",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-features",
+    "type": "single",
+    "stem": "A payments platform must accept writes in three AWS Regions. If one Region fails, no acknowledged write may be lost. The business accepts higher write latency to get this guarantee. Which solution meets these requirements?",
+    "explanation": "Global tables with multi-Region strong consistency replicate writes synchronously across exactly three Regions (or two plus a witness), so the RPO is zero, at the cost of write latency. The mode became generally available in June 2025, after the exam guide.",
+    "options": [
+      {
+        "text": "A DynamoDB global table configured for multi-Region strong consistency.",
+        "correct": true,
+        "why": "A write is acknowledged only after it reaches another Region, so a Regional failure loses nothing."
+      },
+      {
+        "text": "A DynamoDB global table with the default multi-Region eventual consistency.",
+        "correct": false,
+        "why": "Replication is asynchronous, so writes from the last moments before a failure can be lost."
+      },
+      {
+        "text": "A single-Region table with point-in-time recovery and cross-Region backup copies.",
+        "correct": false,
+        "why": "Only one Region accepts writes, and restoring from backups loses data and takes time."
+      },
+      {
+        "text": "Three separate tables, with the application writing each payment to all three.",
+        "correct": false,
+        "why": "The application would have to handle partial failures and conflicts itself. It is what a global table does for you."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html",
+      "https://aws.amazon.com/about-aws/whats-new/2025/06/amazon-dynamo-db-global-tables-multi-region-strong-consistency-generally-available/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-11",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "dynamodb-features",
+    "type": "single",
+    "stem": "Two hours ago, a faulty deployment overwrote thousands of items in a DynamoDB table. Point-in-time recovery is turned on with a 35-day period. How can the team recover the data as it was before the deployment?",
+    "explanation": "PITR restores the table to any second in its recovery period, into a new table. The good items can then be copied back or traffic moved to the new table.",
+    "options": [
+      {
+        "text": "Restore the most recent on-demand backup over the existing table.",
+        "correct": false,
+        "why": "A restore never overwrites a table, and there may be no on-demand backup from just before the deployment."
+      },
+      {
+        "text": "Read the old values from DynamoDB Streams.",
+        "correct": false,
+        "why": "Streams keep records for 24 hours and only if they were turned on, with old images. Rebuilding thousands of items from them is a custom job."
+      },
+      {
+        "text": "Use TTL to remove the overwritten items.",
+        "correct": false,
+        "why": "TTL deletes items, possibly days later. It can't bring back the old values."
+      },
+      {
+        "text": "Restore the table to a point just before the deployment into a new table, then copy the items back.",
+        "correct": true,
+        "why": "PITR reaches any second in the last 35 days, and restores always go to a new table."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Point-in-time-recovery.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-12",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DocumentDB"
+    ],
+    "lesson": "other-nosql",
+    "type": "single",
+    "stem": "A company runs a MongoDB replica set on EC2 instances. It wants a managed, highly available database with automatic storage growth, while changing as little application code as possible. Which service should it use?",
+    "explanation": "DocumentDB is compatible with the MongoDB API and drivers, so the application keeps its code, and AWS manages replicas, storage and backups.",
+    "options": [
+      {
+        "text": "Amazon DynamoDB",
+        "correct": false,
+        "why": "It is managed and serverless, but its API is different from MongoDB's, so the data access code must be rewritten."
+      },
+      {
+        "text": "Amazon Keyspaces",
+        "correct": false,
+        "why": "Keyspaces is compatible with Cassandra, not MongoDB."
+      },
+      {
+        "text": "Amazon DocumentDB",
+        "correct": true,
+        "why": "MongoDB-compatible, with shared storage across three zones that grows automatically and up to 15 replicas."
+      },
+      {
+        "text": "Amazon RDS for PostgreSQL with JSON columns",
+        "correct": false,
+        "why": "The application would need a new data access layer and SQL queries."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/documentdb/latest/developerguide/what-is.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-13",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "Neptune",
+      "Keyspaces"
+    ],
+    "lesson": "other-nosql",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company is moving two workloads to managed AWS services. The first finds fraud rings by following links between accounts, cards, devices and addresses several hops deep. The second is an Apache Cassandra cluster that the team no longer wants to operate, and its application must keep using CQL. Which services should the company choose?",
+    "explanation": "Multi-hop relationship queries are a graph workload, which is Neptune. A Cassandra application that keeps CQL moves to Keyspaces, which is serverless.",
+    "options": [
+      {
+        "text": "Amazon Neptune for the fraud workload.",
+        "correct": true,
+        "why": "A graph database follows relationships many hops deep, which SQL joins or key lookups do poorly."
+      },
+      {
+        "text": "Amazon Keyspaces for the Cassandra workload.",
+        "correct": true,
+        "why": "It answers CQL with the same Cassandra drivers, and there are no nodes to manage."
+      },
+      {
+        "text": "Amazon DocumentDB for the fraud workload.",
+        "correct": false,
+        "why": "A document database stores JSON documents. It isn't built to traverse relationships."
+      },
+      {
+        "text": "DynamoDB global tables for the Cassandra workload.",
+        "correct": false,
+        "why": "DynamoDB doesn't speak CQL, so the application would have to be rewritten."
+      },
+      {
+        "text": "Amazon Redshift for both workloads.",
+        "correct": false,
+        "why": "Redshift is a data warehouse for analytics, not a graph database or an operational Cassandra replacement."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/neptune/latest/userguide/intro.html",
+      "https://docs.aws.amazon.com/keyspaces/latest/devguide/what-is-keyspaces.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-07-14",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB",
+      "Aurora"
+    ],
+    "lesson": "choosing-a-database",
+    "type": "single",
+    "stem": "A new internal application tracks projects, people, budgets and invoices. Finance analysts will write ad hoc reports that join these entities in ways nobody can list in advance. The data will stay under 500 GB. Which database fits BEST?",
+    "explanation": "Ad hoc queries with joins across related entities are what relational databases do well. DynamoDB needs every access pattern designed into keys and indexes ahead of time and can't join.",
+    "options": [
+      {
+        "text": "Amazon DynamoDB with a global secondary index for each report.",
+        "correct": false,
+        "why": "Reports nobody can list in advance can't be designed into indexes, and DynamoDB has no joins."
+      },
+      {
+        "text": "Amazon Aurora PostgreSQL.",
+        "correct": true,
+        "why": "SQL with joins answers new reports without redesigning the data, at this size easily."
+      },
+      {
+        "text": "Amazon Neptune.",
+        "correct": false,
+        "why": "Graph traversal isn't the need here; analysts expect SQL-style reports over related tables."
+      },
+      {
+        "text": "Amazon ElastiCache for Valkey.",
+        "correct": false,
+        "why": "A cache isn't a system of record, and it has no SQL or joins."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.html",
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

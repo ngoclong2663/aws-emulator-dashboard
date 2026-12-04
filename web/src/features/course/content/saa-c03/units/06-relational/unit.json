@@ -1,0 +1,105 @@
+{
+  "number": 6,
+  "slug": "relational",
+  "title": "Relational databases and caching",
+  "summary": "RDS, Aurora and ElastiCache: how to keep a relational database available, scale its reads, recover it, pay less for it, and put a cache in front of it.",
+  "tasks": ["2.2", "3.3", "4.3"],
+  "lessons": [
+    {
+      "id": "rds-availability",
+      "title": "RDS: Multi-AZ and read replicas",
+      "minutes": 6,
+      "tasks": ["2.2", "3.3"],
+      "services": ["RDS"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html",
+        "https://aws.amazon.com/about-aws/whats-new/2022/10/amazon-rds-mysql-mariadb-postgre-sql-support-15-read-replicas-3x-read-capacity/",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "rds-operations",
+      "title": "RDS storage, backups and connections",
+      "minutes": 6,
+      "tasks": ["2.2", "3.3"],
+      "services": ["RDS", "Secrets Manager", "IAM", "Lambda"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIOPS.Autoscaling.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "aurora",
+      "title": "Amazon Aurora",
+      "minutes": 6,
+      "tasks": ["2.2", "3.3"],
+      "services": ["Aurora"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Replication.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Integrating.AutoScaling.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.Endpoints.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Managing.Clone.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Managing.Backtrack.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "aurora-serverless-cost",
+      "title": "Aurora Serverless and database cost",
+      "minutes": 6,
+      "tasks": ["4.3"],
+      "services": ["Aurora Serverless", "Aurora", "RDS", "Savings Plans", "Compute Optimizer"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.how-it-works.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-auto-pause.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithReservedDBInstances.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/12/database-savings-plans-savings/",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html",
+        "https://aws.amazon.com/rds/faqs/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "elasticache",
+      "title": "ElastiCache and caching patterns",
+      "minutes": 7,
+      "tasks": ["3.3", "2.2", "4.3"],
+      "services": ["ElastiCache"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SelectEngine.html",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.corecomponents.html",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/AutoFailover.html",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Replication.html",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Redis-Global-Datastore.html",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html",
+        "https://aws.amazon.com/about-aws/whats-new/2024/10/amazon-elasticache-valkey/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "choosing",
+      "title": "Choosing",
+      "minutes": 4,
+      "tasks": ["2.2", "3.3", "4.3"],
+      "services": ["RDS", "Aurora", "Aurora Serverless", "ElastiCache"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

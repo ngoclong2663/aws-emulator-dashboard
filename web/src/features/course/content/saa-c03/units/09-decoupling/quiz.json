@@ -12,14 +12,14 @@
     "explanation": "\"May be processed late, but none may be lost\" asks for a buffer between a bursty producer and a slower consumer: a queue. The queue keeps each order until a worker has written it and deleted the message.",
     "options": [
       {
-        "text": "Move the database to a larger instance class before each sale.",
-        "correct": false,
-        "why": "It costs more all the time and still fails on a spike larger than planned."
-      },
-      {
         "text": "Send orders to an SQS queue and have workers write them to the database at a steady rate.",
         "correct": true,
         "why": "The queue absorbs the burst, and the workers write at the rate the database can take."
+      },
+      {
+        "text": "Move the database to a larger instance class before each sale.",
+        "correct": false,
+        "why": "It costs more all the time and still fails on a spike larger than planned."
       },
       {
         "text": "Publish orders to an SNS topic with the database as a subscriber.",
@@ -94,14 +94,14 @@
         "why": "It makes more requests, so it costs more."
       },
       {
-        "text": "Set the receive wait time to 20 seconds (long polling).",
-        "correct": true,
-        "why": "A receive waits up to 20 seconds, so there are far fewer empty, billed requests. It's one queue setting."
-      },
-      {
         "text": "Add a delivery delay of 15 minutes to the queue.",
         "correct": false,
         "why": "It delays real messages and doesn't reduce polling."
+      },
+      {
+        "text": "Set the receive wait time to 20 seconds (long polling).",
+        "correct": true,
+        "why": "A receive waits up to 20 seconds, so there are far fewer empty, billed requests. It's one queue setting."
       },
       {
         "text": "Increase the visibility timeout to 12 hours.",
@@ -137,14 +137,14 @@
         "why": "It keeps the order but processes one message at a time for the whole queue, so throughput collapses."
       },
       {
-        "text": "A FIFO queue where the message group ID is the account ID.",
-        "correct": true,
-        "why": "Each account's payments stay in order, duplicates are dropped, and thousands of accounts run in parallel."
-      },
-      {
         "text": "A standard SNS topic with one subscription per account.",
         "correct": false,
         "why": "It neither orders nor deduplicates, and one subscription per account doesn't scale."
+      },
+      {
+        "text": "A FIFO queue where the message group ID is the account ID.",
+        "correct": true,
+        "why": "Each account's payments stay in order, duplicates are dropped, and thousands of accounts run in parallel."
       }
     ],
     "refs": [
@@ -213,14 +213,14 @@
     "explanation": "\"Stop retrying after N attempts and keep the message\" is what a dead-letter queue is for.",
     "options": [
       {
-        "text": "Lower the queue's retention period to 5 minutes.",
-        "correct": false,
-        "why": "It deletes good messages too, and keeps nothing for inspection."
-      },
-      {
         "text": "Add a dead-letter queue with a maximum receive count of 5.",
         "correct": true,
         "why": "After 5 receives without a delete, SQS moves the message to the dead-letter queue, where it can be inspected and redriven later."
+      },
+      {
+        "text": "Lower the queue's retention period to 5 minutes.",
+        "correct": false,
+        "why": "It deletes good messages too, and keeps nothing for inspection."
       },
       {
         "text": "Set the visibility timeout to 0 so that failed messages return faster.",
@@ -294,14 +294,14 @@
         "why": "It works, but adds servers and code to run."
       },
       {
-        "text": "Amazon Data Firehose with record format conversion to Parquet and S3 as the destination.",
-        "correct": true,
-        "why": "Firehose buffers, converts JSON to Parquet with a schema from the Glue Data Catalog, and writes to S3, with no code to run."
-      },
-      {
         "text": "An SQS queue and a Lambda function that writes one Parquet file per message.",
         "correct": false,
         "why": "One file per message makes very many small files, which is bad for Athena, and it's code to maintain."
+      },
+      {
+        "text": "Amazon Data Firehose with record format conversion to Parquet and S3 as the destination.",
+        "correct": true,
+        "why": "Firehose buffers, converts JSON to Parquet with a schema from the Glue Data Catalog, and writes to S3, with no code to run."
       },
       {
         "text": "An Amazon EMR cluster that reads the logs and writes Parquet every few minutes.",
@@ -332,11 +332,6 @@
         "why": "It adds an instance to patch and pay for."
       },
       {
-        "text": "An EventBridge Scheduler schedule with a cron expression that targets the function.",
-        "correct": true,
-        "why": "A managed schedule, with no server or loop to run."
-      },
-      {
         "text": "An SQS queue whose messages are delayed by 24 hours.",
         "correct": false,
         "why": "The maximum SQS delay is 15 minutes."
@@ -345,6 +340,11 @@
         "text": "A Step Functions state machine that waits 24 hours in a loop.",
         "correct": false,
         "why": "It works, but an execution can run at most a year (and 25,000 history events), so the loop must be restarted, and it's more to maintain."
+      },
+      {
+        "text": "An EventBridge Scheduler schedule with a cron expression that targets the function.",
+        "correct": true,
+        "why": "A managed schedule, with no server or loop to run."
       }
     ],
     "refs": [
@@ -368,14 +368,14 @@
     "explanation": "The rule matches, but delivery fails. With no role on the target, EventBridge may send to the queue only if the queue's resource-based policy allows it.",
     "options": [
       {
-        "text": "Attach an IAM role to the SQS queue.",
-        "correct": false,
-        "why": "A queue doesn't take a role. (A role set on the rule's *target* would be the other fix.)"
-      },
-      {
         "text": "Add a statement to the queue's access policy that lets `events.amazonaws.com` call `sqs:SendMessage`, limited to the rule's ARN.",
         "correct": true,
         "why": "It allows the EventBridge service to send, and the `aws:SourceArn` condition limits that to this one rule."
+      },
+      {
+        "text": "Attach an IAM role to the SQS queue.",
+        "correct": false,
+        "why": "A queue doesn't take a role. (A role set on the rule's *target* would be the other fix.)"
       },
       {
         "text": "Turn on long polling on the queue.",
@@ -412,14 +412,14 @@
         "why": "SQS has its own API, not JMS, so the application's messaging code would have to be rewritten."
       },
       {
-        "text": "Amazon SNS",
-        "correct": false,
-        "why": "SNS has its own API and pushes to subscribers; the application's JMS code would have to be rewritten."
-      },
-      {
         "text": "Amazon MQ",
         "correct": true,
         "why": "It runs managed ActiveMQ (and RabbitMQ) brokers that speak JMS, so the application doesn't change."
+      },
+      {
+        "text": "Amazon SNS",
+        "correct": false,
+        "why": "SNS has its own API and pushes to subscribers; the application's JMS code would have to be rewritten."
       },
       {
         "text": "Kinesis Data Streams",
@@ -451,14 +451,14 @@
         "why": "It doesn't help a message that fails for a reason other than time."
       },
       {
-        "text": "Turn on partial batch responses (`ReportBatchItemFailures`) and return the IDs of the failed messages.",
-        "correct": true,
-        "why": "Only the failed messages become visible again; the others are deleted."
-      },
-      {
         "text": "Lower the queue's visibility timeout so the batch returns faster.",
         "correct": false,
         "why": "It retries sooner but still retries the whole batch, and a visibility timeout shorter than the function's run causes more duplicates."
+      },
+      {
+        "text": "Turn on partial batch responses (`ReportBatchItemFailures`) and return the IDs of the failed messages.",
+        "correct": true,
+        "why": "Only the failed messages become visible again; the others are deleted."
       },
       {
         "text": "Make the queue a FIFO queue.",

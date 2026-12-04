@@ -1,0 +1,101 @@
+{
+  "number": 1,
+  "slug": "identity",
+  "title": "Global infrastructure and identity",
+  "summary": "Where AWS runs and who secures what, then how identities, policies, roles and organizations decide who may call which API: the foundation of the secure-architecture domain.",
+  "tasks": ["1.1"],
+  "lessons": [
+    {
+      "id": "global-infrastructure",
+      "title": "Regions, zones and shared responsibility",
+      "minutes": 6,
+      "tasks": ["1.1", "2.2"],
+      "services": ["Management Console", "AWS CLI", "Outposts", "Wavelength"],
+      "refs": [
+        "https://docs.aws.amazon.com/whitepapers/latest/aws-fault-isolation-boundaries/availability-zones.html",
+        "https://docs.aws.amazon.com/global-infrastructure/latest/regions/az-ids.html",
+        "https://docs.aws.amazon.com/local-zones/latest/ug/what-is-aws-local-zones.html",
+        "https://aws.amazon.com/about-aws/global-infrastructure/localzones/faqs/",
+        "https://aws.amazon.com/outposts/1u-2u/",
+        "https://aws.amazon.com/compliance/shared-responsibility-model/",
+        "https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-authentication.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "iam-basics",
+      "title": "IAM identities and credentials",
+      "minutes": 6,
+      "tasks": ["1.1"],
+      "services": ["IAM", "Management Console", "AWS CLI"],
+      "refs": [
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-tasks.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "policies",
+      "title": "Policies and how a request is decided",
+      "minutes": 7,
+      "tasks": ["1.1"],
+      "services": ["IAM", "Organizations"],
+      "refs": [
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html",
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "roles-sts",
+      "title": "Roles, STS and federation",
+      "minutes": 7,
+      "tasks": ["1.1"],
+      "services": ["IAM", "AWS CLI", "Cognito"],
+      "refs": [
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_compare-resource-policies.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_control-access_disable-perms.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "organizations",
+      "title": "Organizations, Control Tower and RAM",
+      "minutes": 8,
+      "tasks": ["1.1"],
+      "services": ["Organizations", "Control Tower", "Resource Access Manager"],
+      "refs": [
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html",
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative.html",
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/05/aws-organizations-increased-scp-quotas/",
+        "https://docs.aws.amazon.com/controltower/latest/userguide/what-is-control-tower.html",
+        "https://docs.aws.amazon.com/controltower/latest/controlreference/declarative-controls.html",
+        "https://docs.aws.amazon.com/ram/latest/userguide/what-is.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "identity-center",
+      "title": "IAM Identity Center and Directory Service",
+      "minutes": 7,
+      "tasks": ["1.1"],
+      "services": ["IAM Identity Center", "Directory Service", "Cognito", "IAM"],
+      "refs": [
+        "https://docs.aws.amazon.com/singlesignon/latest/userguide/permissionsetsconcept.html",
+        "https://docs.aws.amazon.com/singlesignon/latest/userguide/manage-your-identity-source.html",
+        "https://docs.aws.amazon.com/directoryservice/latest/admin-guide/what_is.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

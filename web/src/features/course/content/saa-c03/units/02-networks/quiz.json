@@ -1,0 +1,609 @@
+[
+  {
+    "id": "q-02-01",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "VPC"
+    ],
+    "lesson": "vpc-basics",
+    "type": "single",
+    "stem": "A team is carving subnets out of a VPC. One subnet will hold a fixed fleet of 25 instances, each with one private IPv4 address, and nothing else. The team wants the smallest subnet that fits. Which subnet size should it choose?",
+    "explanation": "AWS keeps 5 addresses in every subnet (the first four and the last), so the usable count is the block size minus 5.",
+    "options": [
+      {
+        "text": "/28",
+        "correct": false,
+        "why": "A /28 has 16 addresses, 11 of them usable: too few for 25 instances."
+      },
+      {
+        "text": "/27",
+        "correct": true,
+        "why": "A /27 has 32 addresses, 27 of them usable, which fits 25 instances."
+      },
+      {
+        "text": "/26",
+        "correct": false,
+        "why": "It fits, with 59 usable addresses, but it isn't the smallest size that does."
+      },
+      {
+        "text": "/29",
+        "correct": false,
+        "why": "A subnet can't be smaller than /28, and a /29 would hold only 8 addresses anyway."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-02",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "VPC",
+      "EC2"
+    ],
+    "lesson": "vpc-basics",
+    "type": "single",
+    "stem": "An instance in a VPC has a public IPv4 address, and its security group allows inbound HTTPS from anywhere. Users on the internet still can't reach it. The VPC has an internet gateway attached. The route table of the instance's subnet contains only the `local` route. What should a solutions architect do?",
+    "explanation": "A subnet is public only when its route table sends internet-bound traffic to an internet gateway. Attaching the gateway to the VPC isn't enough.",
+    "options": [
+      {
+        "text": "Associate an Elastic IP address with the instance.",
+        "correct": false,
+        "why": "The instance already has a public address. Without a route to the internet gateway, no address helps."
+      },
+      {
+        "text": "Add a route for `0.0.0.0/0` to a NAT gateway in the subnet's route table.",
+        "correct": false,
+        "why": "A NAT gateway lets instances start outbound connections; it never lets the internet reach them."
+      },
+      {
+        "text": "Add a route for `0.0.0.0/0` to the internet gateway in the subnet's route table.",
+        "correct": true,
+        "why": "With that route, the subnet becomes public and the instance's public address is reachable."
+      },
+      {
+        "text": "Add an inbound rule for HTTPS to the subnet's network ACL.",
+        "correct": false,
+        "why": "The default network ACL already allows all traffic, and no rule fixes a missing route."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+      "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-03",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "VPC"
+    ],
+    "lesson": "nat-access",
+    "type": "single",
+    "stem": "A VPC has private subnets in three Availability Zones. All of them route `0.0.0.0/0` to a single NAT gateway in the first zone. The application must keep its outbound internet access if any one zone fails. Which change meets this requirement?",
+    "explanation": "A zonal NAT gateway is redundant only inside its own zone. High availability means a NAT gateway in each zone, with each zone's private subnets routed to their own.",
+    "options": [
+      {
+        "text": "Create a NAT gateway in a public subnet in each zone, and give each zone's private subnets a route table that points to that zone's NAT gateway.",
+        "correct": true,
+        "why": "If one zone fails, the other zones still have their own NAT gateway, and no traffic crosses zones."
+      },
+      {
+        "text": "Add a second Elastic IP address to the existing NAT gateway.",
+        "correct": false,
+        "why": "More addresses raise the connection limit; the gateway still lives in one zone."
+      },
+      {
+        "text": "Replace the NAT gateway with a NAT instance in an Auto Scaling group of one instance.",
+        "correct": false,
+        "why": "It recovers from an instance failure slowly and adds patching and scripts; it doesn't keep outbound access during a zone failure."
+      },
+      {
+        "text": "Create a second NAT gateway in the same public subnet and add both to the route tables.",
+        "correct": false,
+        "why": "Both would be in the same zone, and a route table can't send the same destination to two targets."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-04",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "VPC",
+      "EC2"
+    ],
+    "lesson": "nat-access",
+    "type": "single",
+    "stem": "Instances in a dual-stack VPC must download updates from the internet over IPv6. Nothing on the internet may start an IPv6 connection to them. Which solution meets these requirements?",
+    "explanation": "IPv6 addresses are public by default. Outbound-only IPv6 needs an egress-only internet gateway.",
+    "options": [
+      {
+        "text": "Route `::/0` to a NAT gateway.",
+        "correct": false,
+        "why": "A NAT gateway serves IPv4 traffic (and NAT64 for IPv6-only clients reaching IPv4); it isn't the outbound-only gateway for IPv6."
+      },
+      {
+        "text": "Route `::/0` to the internet gateway and remove the instances' IPv6 addresses.",
+        "correct": false,
+        "why": "Without IPv6 addresses the instances can't use IPv6 at all."
+      },
+      {
+        "text": "Route `::/0` to the internet gateway and rely on the default security group.",
+        "correct": false,
+        "why": "An internet gateway allows connections both ways; it would depend entirely on every security group being right."
+      },
+      {
+        "text": "Route `::/0` to an egress-only internet gateway.",
+        "correct": true,
+        "why": "It forwards outbound IPv6 traffic and its responses, and blocks connections started from the internet."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/userguide/egress-only-internet-gateway.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-05",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "VPC",
+      "EC2"
+    ],
+    "lesson": "firewalls",
+    "type": "single",
+    "stem": "A web application behind an internet-facing load balancer in public subnets is receiving malicious requests from one IP address range. The security team wants that range blocked from the subnets immediately. Which solution meets this requirement?",
+    "explanation": "Security groups only allow; they can't deny a range. A network ACL deny rule can, if its number is lower than the rules that allow the traffic.",
+    "options": [
+      {
+        "text": "Add a deny rule for the range to the network ACL of the public subnets, numbered below the rule that allows HTTPS.",
+        "correct": true,
+        "why": "Rules are evaluated lowest number first, so the deny matches before the allow."
+      },
+      {
+        "text": "Add a deny rule for the range to the load balancer's security group.",
+        "correct": false,
+        "why": "Security groups have no deny rules."
+      },
+      {
+        "text": "Remove the range from the load balancer's security group.",
+        "correct": false,
+        "why": "The group allows HTTPS from anywhere; there's no rule for that range to remove, and an allow rule can't exclude it."
+      },
+      {
+        "text": "Turn on VPC Flow Logs for the public subnets.",
+        "correct": false,
+        "why": "Flow logs record the traffic; they don't block it."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html",
+      "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-06",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "VPC"
+    ],
+    "lesson": "firewalls",
+    "type": "single",
+    "stem": "A subnet uses a custom network ACL with two rules: inbound TCP 443 from `0.0.0.0/0` allowed, and outbound TCP 443 to `0.0.0.0/0` allowed. The instances' security group allows inbound HTTPS. Clients connect, but their requests time out. What is the cause?",
+    "explanation": "Network ACLs are stateless. The responses go back to each client's ephemeral port, which the outbound rules must allow.",
+    "options": [
+      {
+        "text": "The security group needs an outbound rule for TCP 443.",
+        "correct": false,
+        "why": "Security groups are stateful: the response to an allowed request is allowed out automatically."
+      },
+      {
+        "text": "The network ACL needs an inbound rule for ports 1024-65535.",
+        "correct": false,
+        "why": "Inbound traffic arrives on port 443, which is allowed. It's the outbound responses that are blocked."
+      },
+      {
+        "text": "The network ACL needs an outbound rule for TCP ports 1024-65535.",
+        "correct": true,
+        "why": "Responses leave to the clients' ephemeral ports, and the custom ACL denies them until a rule allows them."
+      },
+      {
+        "text": "A custom network ACL can't be used in a subnet with a load balancer.",
+        "correct": false,
+        "why": "Any subnet can use a custom network ACL; it just needs the right rules."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-07",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "VPC",
+      "RDS"
+    ],
+    "lesson": "firewalls",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A three-tier application runs app servers in an Auto Scaling group in private subnets and a PostgreSQL database on RDS. The database must accept connections only from the app servers, and must have no path to or from the internet. Which two actions meet these requirements?",
+    "explanation": "Reference the app tier's security group so the rule follows instances as they scale, and put the database in subnets with no route out.",
+    "options": [
+      {
+        "text": "Allow inbound traffic to the database on port 5432 only from the private subnets' IP ranges in a network ACL.",
+        "correct": false,
+        "why": "It also lets anything else in those subnets through, and network ACLs are stateless, so the responses need their own rules."
+      },
+      {
+        "text": "In the database's security group, allow inbound TCP 5432 with the app servers' security group as the source.",
+        "correct": true,
+        "why": "Only instances that carry the app servers' group can connect, however many there are."
+      },
+      {
+        "text": "Place the database in subnets whose route table has only the `local` route.",
+        "correct": true,
+        "why": "Isolated subnets have no route to or from the internet."
+      },
+      {
+        "text": "Make the database publicly accessible and require IAM database authentication.",
+        "correct": false,
+        "why": "That gives it a public address, which the requirement forbids."
+      },
+      {
+        "text": "Route the database subnets' `0.0.0.0/0` traffic to a NAT gateway.",
+        "correct": false,
+        "why": "That gives the database an outbound path to the internet, which the requirement forbids."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html",
+      "https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html",
+      "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-08",
+    "domain": 4,
+    "task": "4.4",
+    "services": [
+      "VPC",
+      "S3"
+    ],
+    "lesson": "private-paths",
+    "type": "single",
+    "stem": "Instances in private subnets process several terabytes of S3 data each day. The S3 traffic goes through a NAT gateway, and the NAT gateway's data processing charge has become one of the largest items on the bill. Which change reduces this cost the MOST?",
+    "explanation": "A gateway endpoint for S3 is free and takes S3 traffic off the NAT gateway, so its per-GB processing charge stops for that traffic.",
+    "options": [
+      {
+        "text": "Replace the NAT gateway with a larger number of NAT gateways.",
+        "correct": false,
+        "why": "Each gateway still charges per GB processed; more of them cost more."
+      },
+      {
+        "text": "Turn on S3 Transfer Acceleration for the buckets.",
+        "correct": false,
+        "why": "It speeds up long-distance transfers over the internet for an extra charge; it doesn't avoid the NAT gateway."
+      },
+      {
+        "text": "Create an interface endpoint for S3 in each private subnet.",
+        "correct": false,
+        "why": "It avoids the NAT gateway too, but it charges per hour and per GB; a gateway endpoint costs nothing."
+      },
+      {
+        "text": "Create a gateway endpoint for S3 and associate it with the private subnets' route tables.",
+        "correct": true,
+        "why": "S3 traffic follows the endpoint route instead of the NAT gateway, at no charge."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html",
+      "https://aws.amazon.com/blogs/architecture/overview-of-data-transfer-costs-for-common-architectures/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-09",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "VPC",
+      "PrivateLink",
+      "S3",
+      "Direct Connect"
+    ],
+    "lesson": "private-paths",
+    "type": "single",
+    "stem": "On-premises servers reach a VPC over an existing Direct Connect private virtual interface. They must now read objects from S3 in the same Region using private IP addresses in the VPC, without any traffic crossing the internet. Which solution meets these requirements?",
+    "explanation": "A gateway endpoint can be used only from inside its VPC. Traffic arriving over Direct Connect or VPN needs an interface endpoint, which has private IPs in the VPC.",
+    "options": [
+      {
+        "text": "Create a gateway endpoint for S3 in the VPC and add a route to it on the on-premises router.",
+        "correct": false,
+        "why": "Resources on the other side of a VPN or Direct Connect connection can't use a gateway endpoint."
+      },
+      {
+        "text": "Create an interface endpoint for S3 in the VPC and point the on-premises servers at its DNS name.",
+        "correct": true,
+        "why": "The endpoint's network interfaces have private IPs in the VPC, reachable over the private virtual interface."
+      },
+      {
+        "text": "Create a NAT gateway in the VPC and route the on-premises S3 traffic through it.",
+        "correct": false,
+        "why": "A NAT gateway can't take traffic from Direct Connect through a virtual private gateway, and it reaches S3 on public addresses."
+      },
+      {
+        "text": "Turn on S3 Transfer Acceleration and use its endpoint from the data centre.",
+        "correct": false,
+        "why": "It uses the internet and CloudFront edge locations, not private IPs in the VPC."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/privatelink-interface-endpoints.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-10",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "PrivateLink",
+      "ELB"
+    ],
+    "lesson": "private-paths",
+    "type": "single",
+    "stem": "A software company runs an API in its own VPC. Hundreds of customers must call it privately from their own VPCs. Many customer VPCs use the same CIDR ranges as each other and as the company's VPC. Customers must not reach anything except the API. Which solution meets these requirements?",
+    "explanation": "PrivateLink exchanges no routes, so overlapping ranges don't matter, and consumers see only the one service.",
+    "options": [
+      {
+        "text": "Create a VPC peering connection to each customer VPC.",
+        "correct": false,
+        "why": "Peering refuses overlapping ranges and would expose whole networks."
+      },
+      {
+        "text": "Attach every customer VPC to a transit gateway shared with Resource Access Manager.",
+        "correct": false,
+        "why": "A transit gateway routes between networks; overlapping ranges can't be routed, and customers could reach more than the API."
+      },
+      {
+        "text": "Put the API behind a Network Load Balancer, create a VPC endpoint service, and have each customer create an interface endpoint.",
+        "correct": true,
+        "why": "Each customer gets a private endpoint in its own VPC that reaches only the API."
+      },
+      {
+        "text": "Give the API a public Application Load Balancer and allow each customer's NAT gateway IP in its security group.",
+        "correct": false,
+        "why": "The traffic crosses the internet, which the requirement rules out."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-11",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Transit Gateway",
+      "Resource Access Manager",
+      "Site-to-Site VPN"
+    ],
+    "lesson": "private-paths",
+    "type": "single",
+    "stem": "A company has 40 VPCs in several accounts of one organization, all in one Region, with non-overlapping ranges. Every VPC must reach every other VPC and the data centre, which connects over a Site-to-Site VPN. Which solution has the LEAST operational overhead?",
+    "explanation": "Many VPCs plus on-premises, all reaching each other, is the transit gateway's job: one hub, one VPN, routes managed in one place.",
+    "options": [
+      {
+        "text": "Create a transit gateway, share it with the accounts through Resource Access Manager, attach every VPC, and attach the VPN to it.",
+        "correct": true,
+        "why": "Each VPC needs one attachment, and the single VPN serves all of them."
+      },
+      {
+        "text": "Create VPC peering connections between every pair of VPCs and a VPN connection from each VPC.",
+        "correct": false,
+        "why": "40 VPCs need 780 peering connections and 40 VPNs, each with routes to manage."
+      },
+      {
+        "text": "Peer every VPC with one central VPC that has the VPN connection.",
+        "correct": false,
+        "why": "Peering isn't transitive: spokes can't reach each other or the VPN through the central VPC."
+      },
+      {
+        "text": "Create a VPC endpoint service in each VPC and interface endpoints in all the others.",
+        "correct": false,
+        "why": "PrivateLink exposes single services one way; it isn't a way to connect whole networks."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html",
+      "https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-12",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "Direct Connect",
+      "Site-to-Site VPN"
+    ],
+    "lesson": "hybrid",
+    "type": "single",
+    "stem": "A company has ordered an AWS Direct Connect connection, which will take several weeks to deliver. It needs encrypted connectivity between its data centre and its VPC starting this week. Once Direct Connect works, the company wants a low-cost backup path for it. Which solution meets these requirements?",
+    "explanation": "A Site-to-Site VPN is up in hours and encrypted. Kept after Direct Connect arrives, it's the low-cost backup: with BGP, AWS prefers the Direct Connect path.",
+    "options": [
+      {
+        "text": "Order a second Direct Connect connection at another location to use this week.",
+        "correct": false,
+        "why": "A Direct Connect connection takes weeks to deliver, and a second one costs much more than a VPN."
+      },
+      {
+        "text": "Use AWS Client VPN from each server in the data centre.",
+        "correct": false,
+        "why": "Client VPN is for individual users' devices, not for connecting a network."
+      },
+      {
+        "text": "Create a VPC peering connection between the VPC and the data centre.",
+        "correct": false,
+        "why": "Peering connects two VPCs; a data centre can't be a peer."
+      },
+      {
+        "text": "Create a Site-to-Site VPN now, and keep it as a backup once Direct Connect is in service.",
+        "correct": true,
+        "why": "It meets the deadline and the encryption requirement, and it's the usual low-cost backup for Direct Connect."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpn/latest/s2svpn/VPC_VPN.html",
+      "https://docs.aws.amazon.com/directconnect/latest/UserGuide/dedicated_connection.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-13",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Client VPN"
+    ],
+    "lesson": "hybrid",
+    "type": "single",
+    "stem": "Five hundred employees now work from home and must reach internal web applications in private subnets of a VPC. They must sign in with the company's existing SAML identity provider. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "Remote access for individual users is Client VPN, a managed service that supports SAML federated authentication.",
+    "options": [
+      {
+        "text": "Run an OpenVPN server on an EC2 instance in a public subnet and integrate it with the identity provider.",
+        "correct": false,
+        "why": "It works, but you patch, scale and make highly available the server yourself."
+      },
+      {
+        "text": "Create an AWS Client VPN endpoint associated with the private subnets, with SAML federated authentication and authorization rules.",
+        "correct": true,
+        "why": "It's managed and scales by itself, and users sign in through the company's identity provider."
+      },
+      {
+        "text": "Create a Site-to-Site VPN connection to each employee's home router.",
+        "correct": false,
+        "why": "Site-to-Site VPN connects networks with a customer gateway device; it doesn't fit 500 home connections."
+      },
+      {
+        "text": "Give each employee SSH access through a bastion host in a public subnet.",
+        "correct": false,
+        "why": "A bastion gives shell access to servers, not access to web applications, and it is one more server to run."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpn/latest/clientvpn-admin/what-is.html",
+      "https://docs.aws.amazon.com/vpn/latest/clientvpn-admin/client-authentication.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-14",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Direct Connect",
+      "Site-to-Site VPN"
+    ],
+    "lesson": "hybrid",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A bank sends data to AWS over a 10 Gbps dedicated Direct Connect connection. A new regulation requires the traffic to be encrypted in transit. Which two solutions meet this requirement?",
+    "explanation": "Direct Connect is private but not encrypted by itself. MACsec encrypts the link on dedicated 10, 100 and 400 Gbps connections; an IPsec VPN over Direct Connect encrypts end to end.",
+    "options": [
+      {
+        "text": "Turn on MACsec on the dedicated connection, with a MACsec-capable router on the bank's side.",
+        "correct": true,
+        "why": "MACsec is supported on 10 Gbps dedicated connections and encrypts the link at layer 2."
+      },
+      {
+        "text": "Turn on encryption on the private virtual interface.",
+        "correct": false,
+        "why": "Virtual interfaces have no encryption setting."
+      },
+      {
+        "text": "Run a Site-to-Site VPN over the Direct Connect connection.",
+        "correct": true,
+        "why": "IPsec encrypts the traffic end to end while it still uses the private line."
+      },
+      {
+        "text": "Move to a 1 Gbps hosted connection with MACsec.",
+        "correct": false,
+        "why": "MACsec isn't supported on hosted connections."
+      },
+      {
+        "text": "Attach a KMS key to the Direct Connect gateway.",
+        "correct": false,
+        "why": "A Direct Connect gateway exchanges routes; it doesn't encrypt traffic and takes no KMS key."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/directconnect/latest/UserGuide/MACsec.html",
+      "https://docs.aws.amazon.com/vpn/latest/s2svpn/VPC_VPN.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-02-15",
+    "domain": 4,
+    "task": "4.4",
+    "services": [
+      "CloudFront",
+      "S3"
+    ],
+    "lesson": "transfer-costs",
+    "type": "single",
+    "stem": "A company serves product videos and images straight from an S3 bucket to customers around the world. Data transfer out to the internet is now the largest item on its bill, and most customers download the same files. Which solution reduces this cost the MOST while keeping downloads fast?",
+    "explanation": "Transfer from S3 to CloudFront is free, CloudFront's own rates are often lower, and cached files are fetched from S3 only once per edge, not per download.",
+    "options": [
+      {
+        "text": "Turn on S3 Transfer Acceleration.",
+        "correct": false,
+        "why": "It speeds up transfers to and from the bucket for an extra charge per GB; it doesn't reduce data out."
+      },
+      {
+        "text": "Move the objects to S3 Standard-Infrequent Access.",
+        "correct": false,
+        "why": "It lowers the storage price and adds a retrieval charge; data transfer out stays the same."
+      },
+      {
+        "text": "Put a CloudFront distribution in front of the bucket and serve the files through it.",
+        "correct": true,
+        "why": "Repeat downloads come from edge caches, and the origin-to-CloudFront transfer isn't charged."
+      },
+      {
+        "text": "Copy the bucket to a second Region with replication and serve each customer from the nearer one.",
+        "correct": false,
+        "why": "Replication adds inter-Region transfer and storage; customers still download from S3 over the internet."
+      }
+    ],
+    "refs": [
+      "https://aws.amazon.com/cloudfront/pricing/",
+      "https://aws.amazon.com/blogs/architecture/overview-of-data-transfer-costs-for-common-architectures/"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

@@ -1,0 +1,109 @@
+{
+  "number": 2,
+  "slug": "networks",
+  "title": "Networks",
+  "summary": "VPCs, subnets and routes, the two firewalls, private paths to AWS services and other VPCs, links to your data centre, and what moving data costs.",
+  "tasks": ["1.2", "3.4", "4.4"],
+  "lessons": [
+    {
+      "id": "vpc-basics",
+      "title": "Addresses, subnets and routes",
+      "minutes": 6,
+      "tasks": ["3.4", "1.2"],
+      "services": ["VPC", "EC2"],
+      "refs": [
+        "https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html",
+        "https://aws.amazon.com/vpc/pricing/",
+        "https://aws.amazon.com/about-aws/whats-new/2024/02/aws-free-tier-750-hours-free-public-ipv4-addresses/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "nat-access",
+      "title": "Getting out and getting in: NAT, IPv6 and bastions",
+      "minutes": 6,
+      "tasks": ["1.2", "3.4"],
+      "services": ["VPC", "EC2", "Systems Manager"],
+      "refs": [
+        "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/11/aws-nat-gateway-regional-availability",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-comparison.html",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/work-with-nat-instances.html",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/egress-only-internet-gateway.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-with-ec2-instance-connect-endpoint.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "firewalls",
+      "title": "Security groups, network ACLs and flow logs",
+      "minutes": 5,
+      "tasks": ["1.2"],
+      "services": ["VPC", "EC2", "CloudWatch"],
+      "refs": [
+        "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html",
+        "https://aws.amazon.com/about-aws/whats-new/2024/10/amazon-virtual-private-cloud-security-group-sharing",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "private-paths",
+      "title": "Private paths: endpoints, PrivateLink, peering and Transit Gateway",
+      "minutes": 7,
+      "tasks": ["1.2", "3.4", "4.4"],
+      "services": ["VPC", "PrivateLink", "Transit Gateway", "S3", "DynamoDB", "Resource Access Manager"],
+      "refs": [
+        "https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html",
+        "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html",
+        "https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html",
+        "https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html",
+        "https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html",
+        "https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html",
+        "https://aws.amazon.com/privatelink/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "hybrid",
+      "title": "Connecting your data centre and your people",
+      "minutes": 6,
+      "tasks": ["3.4", "1.2"],
+      "services": ["Site-to-Site VPN", "Client VPN", "Direct Connect", "Transit Gateway", "Global Accelerator"],
+      "refs": [
+        "https://docs.aws.amazon.com/vpn/latest/s2svpn/VPC_VPN.html",
+        "https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html",
+        "https://docs.aws.amazon.com/vpn/latest/s2svpn/accelerated-vpn.html",
+        "https://docs.aws.amazon.com/vpn/latest/s2svpn/VPN_CloudHub.html",
+        "https://docs.aws.amazon.com/vpn/latest/clientvpn-admin/what-is.html",
+        "https://docs.aws.amazon.com/directconnect/latest/UserGuide/dedicated_connection.html",
+        "https://docs.aws.amazon.com/directconnect/latest/UserGuide/hosted_connection.html",
+        "https://docs.aws.amazon.com/directconnect/latest/UserGuide/WorkingWithVirtualInterfaces.html",
+        "https://docs.aws.amazon.com/directconnect/latest/UserGuide/direct-connect-gateways-intro.html",
+        "https://docs.aws.amazon.com/directconnect/latest/UserGuide/MACsec.html",
+        "https://docs.aws.amazon.com/directconnect/latest/UserGuide/resiliency_toolkit.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "transfer-costs",
+      "title": "Data transfer costs, and choosing",
+      "minutes": 6,
+      "tasks": ["4.4", "3.4"],
+      "services": ["VPC", "CloudFront", "Direct Connect", "S3"],
+      "refs": [
+        "https://aws.amazon.com/blogs/architecture/overview-of-data-transfer-costs-for-common-architectures/",
+        "https://aws.amazon.com/vpc/pricing/",
+        "https://aws.amazon.com/ec2/pricing/on-demand/",
+        "https://aws.amazon.com/about-aws/global-infrastructure/global-network/faqs",
+        "https://aws.amazon.com/cloudfront/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

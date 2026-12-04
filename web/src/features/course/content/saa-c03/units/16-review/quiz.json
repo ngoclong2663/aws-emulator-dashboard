@@ -1,0 +1,616 @@
+[
+  {
+    "id": "q-16-01",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "EC2 Auto Scaling",
+      "ELB",
+      "ElastiCache"
+    ],
+    "lesson": "stateless-web",
+    "type": "single",
+    "stem": "An online store runs on EC2 instances in an Auto Scaling group behind an Application Load Balancer. The application keeps shopping carts in each instance's memory. When the group scales in at night, some customers find their carts empty. What should a solutions architect do so that carts survive scaling, with the LEAST impact on response time?",
+    "explanation": "State held in one server's memory dies with that server. Moving sessions to a shared in-memory store makes every instance interchangeable; ElastiCache keeps the latency low.",
+    "options": [
+      {
+        "text": "Turn on sticky sessions in the target group's attributes, with an application cookie and a duration of seven days so customers keep returning to the same instance.",
+        "correct": false,
+        "why": "Customers still lose their carts when their instance is terminated; stickiness only hides the problem."
+      },
+      {
+        "text": "Store carts in an ElastiCache (Valkey or Redis OSS) cluster with replicas in two Availability Zones, keyed by session ID.",
+        "correct": true,
+        "why": "Every instance reads the same carts in sub-millisecond time, and instances can be replaced freely."
+      },
+      {
+        "text": "Turn on scale-in protection for every instance in the group.",
+        "correct": false,
+        "why": "The group could never scale in, which removes the elasticity and the savings."
+      },
+      {
+        "text": "Write carts to the instances' EBS volumes and take hourly snapshots.",
+        "correct": false,
+        "why": "An EBS volume is tied to one instance; other instances can't read it, and snapshots don't restore carts in time."
+      }
+    ],
+    "refs": [
+      "https://aws.amazon.com/caching/session-management/",
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/sticky-sessions.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-02",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "EC2 Auto Scaling",
+      "ELB",
+      "VPC"
+    ],
+    "lesson": "stateless-web",
+    "type": "single",
+    "stem": "A web application runs on two EC2 instances with public IP addresses in one public subnet. The company wants it to keep running if an Availability Zone fails, and the instances must not be reachable directly from the internet. Which design meets these requirements?",
+    "explanation": "High availability needs capacity in at least two zones behind a load balancer; keeping instances private means private subnets and a security group that admits only the load balancer.",
+    "options": [
+      {
+        "text": "Add a third instance in the same subnet, register all three public IP addresses in a Route 53 multivalue answer record, and turn on Route 53 health checks for each address.",
+        "correct": false,
+        "why": "All three instances are still in one zone and still directly reachable."
+      },
+      {
+        "text": "Move the instances to a larger instance type and attach Elastic IP addresses.",
+        "correct": false,
+        "why": "Bigger instances in one zone don't survive a zone failure, and Elastic IPs keep them public."
+      },
+      {
+        "text": "Put the instances in a placement group of the cluster type in two subnets.",
+        "correct": false,
+        "why": "A cluster placement group packs instances close together in one zone: the opposite of what's needed."
+      },
+      {
+        "text": "An internet-facing ALB in public subnets in two zones, and an Auto Scaling group in private subnets in both zones that accepts traffic only from the ALB's security group.",
+        "correct": true,
+        "why": "The ALB spreads traffic over both zones, the group replaces failed instances, and the instances have no public path."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-benefits.html",
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-03",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "EC2 Auto Scaling"
+    ],
+    "lesson": "stateless-web",
+    "type": "single",
+    "stem": "A reporting site's traffic jumps every weekday at 08:00 when staff log in, and its instances take about 10 minutes to boot and warm up. With target tracking on CPU, users see slow pages for the first 15 minutes each morning. What change fixes this MOST effectively?",
+    "explanation": "Target tracking reacts after load rises. A known, recurring rise is handled by adding capacity before it: scheduled scaling or predictive scaling (and warm pools shorten the boot).",
+    "options": [
+      {
+        "text": "Add a weekday scheduled action at 07:45 that raises the minimum capacity, or turn on predictive scaling.",
+        "correct": true,
+        "why": "Capacity is ready before the rise, and target tracking still handles anything unexpected."
+      },
+      {
+        "text": "Lower the target tracking CPU target from 50 to 20 percent, so the group keeps a large margin of spare instances all day and reacts sooner to any rise.",
+        "correct": false,
+        "why": "It keeps far more instances running all day and still reacts only after the rise starts."
+      },
+      {
+        "text": "Replace target tracking with step scaling on a 1-minute alarm.",
+        "correct": false,
+        "why": "Faster alarms don't make instances boot faster; capacity still arrives 10 minutes late."
+      },
+      {
+        "text": "Move the instances to a larger instance type.",
+        "correct": false,
+        "why": "Bigger instances cost more all day and may still be too few at 08:00."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scheduled-scaling.html",
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-predictive-scaling.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-04",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "EFS",
+      "EC2",
+      "ELB"
+    ],
+    "lesson": "stateful-apps",
+    "type": "single",
+    "stem": "A content management system runs on Linux EC2 instances in an Auto Scaling group across three Availability Zones. Editors upload images, which the application saves to a local directory. Visitors often get broken images because the request reaches another instance. The application can't be changed. What should a solutions architect do?",
+    "explanation": "When the code expects a file system and many instances in several zones must share it, mount one EFS file system on all of them.",
+    "options": [
+      {
+        "text": "Turn on sticky sessions on the ALB.",
+        "correct": false,
+        "why": "Visitors who didn't upload the image still land on other instances, and replaced instances lose their files."
+      },
+      {
+        "text": "Attach one EBS io2 volume to every instance with Multi-Attach.",
+        "correct": false,
+        "why": "Multi-Attach works only within one zone and needs a cluster-aware file system."
+      },
+      {
+        "text": "Mount an Amazon EFS file system at the upload directory on every instance.",
+        "correct": true,
+        "why": "EFS is a Regional NFS file system: all instances in all zones see the same files, with no code change."
+      },
+      {
+        "text": "Run a cron job that copies new files between instances every minute with rsync.",
+        "correct": false,
+        "why": "Custom code, delays and conflicts; it gets worse as the group grows."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-05",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "RDS"
+    ],
+    "lesson": "stateful-apps",
+    "type": "multi",
+    "pick": 2,
+    "stem": "An order application uses a single-AZ RDS for MySQL DB instance. Long reporting queries slow down order processing every afternoon, and the company now also requires the database to fail over automatically if its Availability Zone fails. Which actions meet both requirements?",
+    "explanation": "Two different needs, two features: a read replica offloads the reports, and Multi-AZ provides automatic failover. Neither one alone does both.",
+    "options": [
+      {
+        "text": "Move the database to a larger instance class.",
+        "correct": false,
+        "why": "It might absorb the reports for a while but gives no failover."
+      },
+      {
+        "text": "Convert the DB instance to a Multi-AZ deployment.",
+        "correct": true,
+        "why": "A synchronous standby in another zone takes over automatically if the primary or its zone fails."
+      },
+      {
+        "text": "Put ElastiCache in front of the database for the order writes.",
+        "correct": false,
+        "why": "A cache doesn't speed up writes, and it adds no database failover."
+      },
+      {
+        "text": "Migrate the order tables to DynamoDB.",
+        "correct": false,
+        "why": "A rewrite of the application, far beyond what either requirement needs."
+      },
+      {
+        "text": "Create a read replica and point the reporting tool at its endpoint.",
+        "correct": true,
+        "why": "Reports run on the replica, so they no longer compete with order processing."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-06",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "SQS",
+      "EC2",
+      "Lambda"
+    ],
+    "lesson": "serverless-microservices",
+    "type": "single",
+    "stem": "A ticketing website sends each purchase by HTTP to an order service. When sales open, traffic rises fifty-fold for a few minutes, the order service falls behind, and purchases are lost with timeout errors. Purchases may be processed a few minutes late but must not be lost. What should a solutions architect recommend?",
+    "explanation": "A queue between a bursty producer and a slower consumer absorbs the spike and keeps every message until it's processed; a dead-letter queue keeps those that keep failing.",
+    "options": [
+      {
+        "text": "Send purchases to an SQS queue with a dead-letter queue, processed by consumers that scale on queue depth.",
+        "correct": true,
+        "why": "The website answers at once, consumers work at their own pace, and failing messages are kept for inspection."
+      },
+      {
+        "text": "Scale the order service to the peak size permanently.",
+        "correct": false,
+        "why": "It pays for peak capacity all day and still fails on a bigger spike."
+      },
+      {
+        "text": "Add retries with exponential backoff and jitter in the website's HTTP client, and raise the order service's request timeout from 30 to 120 seconds.",
+        "correct": false,
+        "why": "Retries add more load during the spike, and purchases are still lost when retries run out."
+      },
+      {
+        "text": "Put the order service behind a second ALB in another Region.",
+        "correct": false,
+        "why": "More capacity elsewhere doesn't decouple the website from the service's speed."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html",
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-07",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "SNS",
+      "SQS"
+    ],
+    "lesson": "serverless-microservices",
+    "type": "single",
+    "stem": "When an order is placed, three microservices (payments, inventory and email) must each process it independently, at their own pace, and a slow email service must not delay the other two. New services may be added later. Which design meets these requirements?",
+    "explanation": "Fan-out: one topic delivers each event to a queue per service, so each consumes at its own rate and new services just subscribe a new queue.",
+    "options": [
+      {
+        "text": "One SQS queue read by all three services.",
+        "correct": false,
+        "why": "Each message goes to only one consumer, so every order would reach just one of the services."
+      },
+      {
+        "text": "The order service calls each microservice's API in turn.",
+        "correct": false,
+        "why": "A slow email API delays the whole sequence, and adding a service means changing the order service."
+      },
+      {
+        "text": "Publish each order to an SNS topic with one SQS queue per service subscribed to it.",
+        "correct": true,
+        "why": "Every queue gets its own copy, each service reads at its own pace, and new subscribers need no change to the publisher."
+      },
+      {
+        "text": "Write each order to a DynamoDB table that the services scan every minute.",
+        "correct": false,
+        "why": "Polling scans waste capacity and add delay; tracking what each service has processed becomes custom code."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-08",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "S3",
+      "CloudFront",
+      "ACM"
+    ],
+    "lesson": "serverless-microservices",
+    "type": "single",
+    "stem": "A marketing team needs a static website on `www.example.com` served over HTTPS worldwide. The files must not be readable directly from S3, and nobody wants to manage servers. Which solution meets these requirements?",
+    "explanation": "S3 static website endpoints don't support HTTPS. CloudFront with an ACM certificate (from us-east-1) serves HTTPS, and an origin access control lets only CloudFront read the private bucket.",
+    "options": [
+      {
+        "text": "Turn on S3 static website hosting and make the bucket public.",
+        "correct": false,
+        "why": "The website endpoint is HTTP only, and the files would be readable directly."
+      },
+      {
+        "text": "Run nginx on two EC2 instances in an Auto Scaling group behind an ALB with an ACM certificate, copying the site's files from S3 at boot with user data.",
+        "correct": false,
+        "why": "It works, but it's servers to patch and scale for static files."
+      },
+      {
+        "text": "Turn on S3 static website hosting and upload an ACM certificate to the bucket.",
+        "correct": false,
+        "why": "S3 can't use ACM certificates; the website endpoint has no HTTPS."
+      },
+      {
+        "text": "Keep the bucket private and serve it through CloudFront with an origin access control and an ACM certificate from us-east-1.",
+        "correct": true,
+        "why": "HTTPS on the custom domain at the edge, the bucket readable only by CloudFront, and nothing to manage."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/WebsiteEndpoints.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-09",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "RDS",
+      "ElastiCache"
+    ],
+    "lesson": "layers",
+    "type": "single",
+    "stem": "A product catalogue on RDS for PostgreSQL serves the same few thousand product pages over and over. Database CPU is at 90 percent from these identical reads. Product data changes a few times a day, and a few minutes of staleness is acceptable. Which solution reduces database load MOST?",
+    "explanation": "Repeated identical reads that tolerate staleness are what a cache is for. Lazy loading with a TTL serves most reads from ElastiCache and bounds staleness.",
+    "options": [
+      {
+        "text": "Turn on Multi-AZ for the DB instance.",
+        "correct": false,
+        "why": "The standby doesn't serve reads, so load on the primary is unchanged."
+      },
+      {
+        "text": "Add ElastiCache and use lazy loading with a TTL of a few minutes for product pages.",
+        "correct": true,
+        "why": "Most reads hit the cache; the database sees only misses and expired entries."
+      },
+      {
+        "text": "Increase the DB instance's storage and provisioned IOPS.",
+        "correct": false,
+        "why": "The bottleneck is CPU from repeated queries, not storage throughput."
+      },
+      {
+        "text": "Move the database to a larger instance class each time CPU passes 80 percent.",
+        "correct": false,
+        "why": "It costs more each time and keeps repeating the same work."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-10",
+    "domain": 3,
+    "task": "3.3",
+    "services": [
+      "DynamoDB"
+    ],
+    "lesson": "layers",
+    "type": "single",
+    "stem": "A gaming leaderboard on DynamoDB needs read latency in microseconds for a few very popular items. The team wants to avoid rewriting its data access code. What should they use?",
+    "explanation": "DAX is an in-memory cache for DynamoDB that speaks the DynamoDB API, so the code changes only its client.",
+    "options": [
+      {
+        "text": "DynamoDB Accelerator (DAX) in front of the table.",
+        "correct": true,
+        "why": "Microsecond reads for cached items with the same API calls."
+      },
+      {
+        "text": "ElastiCache in front of the table with lazy loading.",
+        "correct": false,
+        "why": "It can be as fast, but the application must be rewritten to read and fill the cache."
+      },
+      {
+        "text": "Switch the table to on-demand capacity.",
+        "correct": false,
+        "why": "On-demand changes billing and scaling, not latency."
+      },
+      {
+        "text": "Create a global secondary index on the score attribute.",
+        "correct": false,
+        "why": "An index helps query patterns, not latency below DynamoDB's milliseconds."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-11",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "CloudFront",
+      "S3",
+      "ELB"
+    ],
+    "lesson": "layers",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A site serves images from an S3 bucket and its API from an internet-facing ALB, both through CloudFront with AWS WAF on the distribution. Security finds that some users call the ALB and the bucket directly, skipping WAF. Which actions make CloudFront the only way in?",
+    "explanation": "Close the origins: an origin access control lets only CloudFront read the bucket, and the ALB accepts only CloudFront's prefix list and requests with CloudFront's secret header. A newer option, a CloudFront VPC origin, lets the ALB become internal with no public address.",
+    "options": [
+      {
+        "text": "Make the bucket public with a bucket policy condition on the `Referer` header.",
+        "correct": false,
+        "why": "Anyone can send any Referer header; public access would make things worse."
+      },
+      {
+        "text": "Add a network ACL rule that denies all inbound traffic except from CloudFront's IP ranges, with one rule per range.",
+        "correct": false,
+        "why": "CloudFront has many ranges, network ACLs have a small rule limit, and S3 isn't behind a network ACL."
+      },
+      {
+        "text": "Keep the bucket private and allow only the distribution, through an origin access control and a bucket policy.",
+        "correct": true,
+        "why": "Direct S3 requests are denied, while CloudFront can still read objects."
+      },
+      {
+        "text": "Allow only the CloudFront managed prefix list in the ALB's security group, and forward only requests that carry a secret header CloudFront adds.",
+        "correct": true,
+        "why": "Traffic from outside CloudFront is dropped by the security group, and the listener refuses requests without the header."
+      },
+      {
+        "text": "Subscribe to Shield Advanced for the ALB and the bucket.",
+        "correct": false,
+        "why": "Shield protects against DDoS; it doesn't stop ordinary direct requests."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html",
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/restrict-access-to-load-balancer.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-12",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "CloudFront",
+      "S3"
+    ],
+    "lesson": "layers",
+    "type": "single",
+    "stem": "A training company sells video courses. Videos are in a private S3 bucket behind CloudFront. Only paying subscribers may watch, and each subscriber should be able to play every video of a course without a new link per file. What should a solutions architect use?",
+    "explanation": "Signed cookies let CloudFront check access for many files at once; signed URLs suit one file per link. The private bucket stays behind an origin access control.",
+    "options": [
+      {
+        "text": "Presigned S3 URLs generated for each video.",
+        "correct": false,
+        "why": "Presigned URLs go to S3 directly, skipping CloudFront's caching, and need one URL per file."
+      },
+      {
+        "text": "A WAF rule that allows only subscribers' IP addresses.",
+        "correct": false,
+        "why": "Subscribers' addresses change and are unknown in advance."
+      },
+      {
+        "text": "CloudFront signed cookies issued by the application after sign-in, with a policy covering the course's path.",
+        "correct": true,
+        "why": "One cookie grants access to every file under the path until it expires."
+      },
+      {
+        "text": "CloudFront geographic restrictions to the countries where subscribers live.",
+        "correct": false,
+        "why": "It filters by country, not by who has paid."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/PrivateContent.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-13",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "EC2",
+      "Savings Plans"
+    ],
+    "lesson": "stateless-web",
+    "type": "single",
+    "stem": "A company runs 12 EC2 instances around the clock for its web tier, a load that has been steady for two years. Every night, a batch job uses 40 more instances for four hours; the job can be stopped and resumed. Which purchasing approach is MOST cost-effective?",
+    "explanation": "Commit for the steady part, and use Spot for interruptible work. On-demand for either part pays the highest price.",
+    "options": [
+      {
+        "text": "On-Demand Instances for everything, so nothing is committed.",
+        "correct": false,
+        "why": "The steady web tier pays on-demand prices every hour of the year."
+      },
+      {
+        "text": "A Savings Plan covering the 12 web instances, and Spot Instances for the nightly batch job.",
+        "correct": true,
+        "why": "The plan discounts the steady baseline; Spot is the cheapest for work that can be interrupted and resumed."
+      },
+      {
+        "text": "A Savings Plan sized for 52 instances.",
+        "correct": false,
+        "why": "Most of the commitment would go unused for 20 hours a day."
+      },
+      {
+        "text": "Dedicated Hosts for the web tier, so the instances never share hardware, and On-Demand Instances for the nightly batch job so it's never interrupted.",
+        "correct": false,
+        "why": "Dedicated Hosts are for licensing or compliance needs, and on-demand batch capacity misses the Spot savings."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/savingsplans/latest/userguide/what-is-savings-plans.html",
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-14",
+    "domain": 4,
+    "task": "4.4",
+    "services": [
+      "VPC",
+      "S3",
+      "EC2"
+    ],
+    "lesson": "layers",
+    "type": "single",
+    "stem": "Instances in private subnets read several terabytes a day from S3 in the same Region through a NAT gateway. The NAT gateway's data processing charges are now the largest line on the bill. What should a solutions architect do to cut this cost with the LEAST effort?",
+    "explanation": "A gateway VPC endpoint for S3 is free, is added to the route tables, and takes S3 traffic off the NAT gateway.",
+    "options": [
+      {
+        "text": "Move the instances to public subnets with public IP addresses.",
+        "correct": false,
+        "why": "It exposes the instances to the internet to save money, against the security design."
+      },
+      {
+        "text": "Replace the NAT gateway with a NAT instance.",
+        "correct": false,
+        "why": "A NAT instance is a server to manage, less available, and still in the data path."
+      },
+      {
+        "text": "Copy the data to EBS volumes once a week.",
+        "correct": false,
+        "why": "Stale data and extra storage cost, and the application must change."
+      },
+      {
+        "text": "Add an S3 gateway endpoint to the VPC and associate it with the private subnets' route tables.",
+        "correct": true,
+        "why": "S3 traffic goes through the endpoint at no charge instead of through the NAT gateway."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html",
+      "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-16-15",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "Systems Manager",
+      "Secrets Manager",
+      "IAM",
+      "EC2"
+    ],
+    "lesson": "stateless-web",
+    "type": "single",
+    "stem": "Web servers in an Auto Scaling group need the URL of an SQS queue and the password of an Aurora database. Today both are in the AMI. Security requires the password to rotate automatically, and the operations team wants to change the queue URL without building a new AMI. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "Configuration in Parameter Store, secrets in Secrets Manager with rotation, both read at start-up by the instance role. Nothing sensitive in the image.",
+    "options": [
+      {
+        "text": "Store the queue URL in Parameter Store and the password in Secrets Manager with automatic rotation, and let the instance role read both.",
+        "correct": true,
+        "why": "Each value lives in the service made for it; changing either needs no new AMI."
+      },
+      {
+        "text": "Keep both in the AMI and rebuild it with each change through a pipeline.",
+        "correct": false,
+        "why": "Every change means a new image and an instance refresh, and the password stays in every copy of the image."
+      },
+      {
+        "text": "Put both in the launch template's user data.",
+        "correct": false,
+        "why": "User data is readable by anyone who can describe the instance, and changing it still needs new instances."
+      },
+      {
+        "text": "Store both values in an S3 object encrypted with SSE-KMS, give the instance role read access, and write a Lambda function that changes the password every month.",
+        "correct": false,
+        "why": "It rebuilds rotation by hand, where Secrets Manager provides it."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html",
+      "https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

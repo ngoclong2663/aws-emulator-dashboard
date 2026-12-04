@@ -1,0 +1,127 @@
+{
+  "number": 10,
+  "slug": "serverless",
+  "title": "Serverless and containers",
+  "summary": "Lambda, API Gateway, Step Functions and Cognito for applications with no servers to run, and ECR, ECS, EKS and Fargate for containers, in AWS and on your own servers.",
+  "tasks": ["2.1", "3.2"],
+  "lessons": [
+    {
+      "id": "lambda",
+      "title": "AWS Lambda",
+      "minutes": 7,
+      "tasks": ["3.2", "2.1"],
+      "services": ["Lambda", "Application Auto Scaling"],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-30-minute-ondemand-event-functions/",
+        "https://aws.amazon.com/about-aws/whats-new/2025/10/aws-lambda-payload-size-256-kb-1-mb-invocations/",
+        "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/provisioned-concurrency.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html",
+        "https://aws.amazon.com/lambda/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "lambda-architecture",
+      "title": "Lambda in an architecture",
+      "minutes": 6,
+      "tasks": ["2.1", "1.2"],
+      "services": ["Lambda", "VPC", "RDS", "Secrets Manager", "Step Functions"],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc-internet.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/urls-configuration.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuration-aliases.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/11/aws-lambda-managed-instances/",
+        "https://aws.amazon.com/about-aws/whats-new/2025/12/lambda-durable-multi-step-applications-ai-workflows/",
+        "https://aws.amazon.com/lambda/faqs/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "api-gateway",
+      "title": "Amazon API Gateway",
+      "minutes": 7,
+      "tasks": ["2.1", "1.2"],
+      "services": ["API Gateway", "Lambda", "Cognito", "SQS", "WAF"],
+      "refs": [
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html",
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-endpoint-types.html",
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html",
+        "https://aws.amazon.com/about-aws/whats-new/2024/06/amazon-api-gateway-integration-timeout-limit-29-seconds/",
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html",
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html",
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html",
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/rest-api-jwt-authorizer.html",
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/integrating-api-with-aws-services-sqs.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "step-functions-cognito",
+      "title": "Step Functions and Cognito",
+      "minutes": 6,
+      "tasks": ["2.1", "1.1"],
+      "services": ["Step Functions", "Cognito", "IAM", "S3"],
+      "refs": [
+        "https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html",
+        "https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html",
+        "https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html",
+        "https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html",
+        "https://docs.aws.amazon.com/cognito/latest/developerguide/what-is-amazon-cognito.html",
+        "https://docs.aws.amazon.com/cognito/latest/developerguide/identity-pools.html",
+        "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-managed-login.html",
+        "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-sign-in-feature-plans.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "containers",
+      "title": "Containers: ECR, ECS, EKS and Fargate",
+      "minutes": 7,
+      "tasks": ["3.2", "4.2"],
+      "services": ["ECR", "ECS", "EKS", "Fargate", "ECS Anywhere", "EKS Anywhere", "EKS Distro", "App Runner"],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html",
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html",
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html",
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html",
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html",
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html",
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-capacity-providers.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/06/amazon-ecs-fargate-32vcpu/",
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ManagedInstances.html",
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-anywhere.html",
+        "https://docs.aws.amazon.com/eks/latest/userguide/eks-deployment-options.html",
+        "https://docs.aws.amazon.com/eks/latest/userguide/fargate.html",
+        "https://aws.amazon.com/eks/eks-anywhere/faqs/",
+        "https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html",
+        "https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "frontend-choosing",
+      "title": "Amplify, Device Farm, the Serverless Application Repository, and choosing",
+      "minutes": 6,
+      "tasks": ["2.1", "3.2"],
+      "services": ["Amplify", "Device Farm", "Serverless Application Repository", "Lambda", "API Gateway", "Step Functions", "Cognito", "ECS", "EKS", "Fargate", "ECR"],
+      "refs": [
+        "https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/11/reintroducing-aws-amplify-for-web-apps/",
+        "https://docs.aws.amazon.com/devicefarm/latest/developerguide/welcome.html",
+        "https://docs.aws.amazon.com/devicefarm/latest/testgrid/what-is-testgrid.html",
+        "https://docs.aws.amazon.com/serverlessrepo/latest/devguide/what-is-serverlessrepo.html",
+        "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/what-is-sam.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

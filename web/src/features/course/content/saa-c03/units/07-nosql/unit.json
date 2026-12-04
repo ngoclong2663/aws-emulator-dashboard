@@ -1,0 +1,92 @@
+{
+  "number": 7,
+  "slug": "nosql",
+  "title": "NoSQL and choosing a database",
+  "summary": "DynamoDB from keys to global tables, the other NoSQL engines (DocumentDB, Neptune, Keyspaces), and how to pick a database from the access pattern and the operational requirement.",
+  "tasks": ["3.3", "4.3"],
+  "lessons": [
+    {
+      "id": "dynamodb-basics",
+      "title": "DynamoDB tables, keys and indexes",
+      "minutes": 6,
+      "tasks": ["3.3"],
+      "services": ["DynamoDB"],
+      "refs": [
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/LSI.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-reference.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "dynamodb-capacity",
+      "title": "DynamoDB capacity and cost",
+      "minutes": 7,
+      "tasks": ["4.3", "3.3"],
+      "services": ["DynamoDB", "Savings Plans"],
+      "refs": [
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/AutoScaling.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithTables.tableclasses.html",
+        "https://aws.amazon.com/about-aws/whats-new/2024/11/amazon-dynamo-db-reduces-prices-on-demand-throughput-global-tables/",
+        "https://aws.amazon.com/dynamodb/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "dynamodb-features",
+      "title": "DAX, streams, TTL, backups and global tables",
+      "minutes": 6,
+      "tasks": ["3.3"],
+      "services": ["DynamoDB", "Lambda", "AWS Backup"],
+      "refs": [
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.consistency.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/kds.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Point-in-time-recovery.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/backuprestore_HowItWorks.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/S3DataExport.HowItWorks.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/06/amazon-dynamo-db-global-tables-multi-region-strong-consistency-generally-available/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "other-nosql",
+      "title": "DocumentDB, Neptune and Keyspaces",
+      "minutes": 4,
+      "tasks": ["3.3"],
+      "services": ["DocumentDB", "Neptune", "Keyspaces"],
+      "refs": [
+        "https://docs.aws.amazon.com/documentdb/latest/developerguide/what-is.html",
+        "https://docs.aws.amazon.com/documentdb/latest/developerguide/docdb-serverless.html",
+        "https://docs.aws.amazon.com/documentdb/latest/developerguide/global-clusters.html",
+        "https://docs.aws.amazon.com/neptune/latest/userguide/intro.html",
+        "https://docs.aws.amazon.com/keyspaces/latest/devguide/what-is-keyspaces.html",
+        "https://docs.aws.amazon.com/keyspaces/latest/devguide/multiRegion-replication.html",
+        "https://docs.aws.amazon.com/timestream/latest/developerguide/AmazonTimestreamForLiveAnalytics-availability-change.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "choosing-a-database",
+      "title": "Choosing a database",
+      "minutes": 4,
+      "tasks": ["3.3", "4.3"],
+      "services": ["DynamoDB", "DocumentDB", "Neptune", "Keyspaces", "RDS", "Aurora", "ElastiCache"],
+      "refs": [
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

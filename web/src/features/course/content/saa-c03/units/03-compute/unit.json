@@ -1,0 +1,116 @@
+{
+  "number": 3,
+  "slug": "compute",
+  "title": "Compute",
+  "summary": "Choosing EC2 instance types, buying them at the right price, placing them, and the compute services for batch jobs, your own data centre and mobile networks.",
+  "tasks": ["3.2", "4.2"],
+  "lessons": [
+    {
+      "id": "instance-types",
+      "title": "Instance types",
+      "minutes": 6,
+      "tasks": ["3.2"],
+      "services": ["EC2"],
+      "refs": [
+        "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-names.html",
+        "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-types.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances-unlimited-mode-concepts.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances-standard-mode-concepts.html",
+        "https://aws.amazon.com/ec2/graviton/",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/change-instance-type-of-ebs-backed-instance.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "purchasing",
+      "title": "Purchasing options",
+      "minutes": 7,
+      "tasks": ["4.2"],
+      "services": ["EC2", "Savings Plans", "Fargate", "Lambda"],
+      "refs": [
+        "https://aws.amazon.com/ec2/pricing/on-demand/",
+        "https://docs.aws.amazon.com/savingsplans/latest/userguide/plan-types.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-reserved-instances.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/reserved-instances-scope.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ri-market-general.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/interruption-behavior.html",
+        "https://aws.amazon.com/blogs/aws/new-ec2-spot-blocks-for-defined-duration-workloads/",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/dedicated-hosts-overview.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/capacity-reservations-pricing-billing.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-blocks.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "placement-networking",
+      "title": "Placement groups and networking",
+      "minutes": 6,
+      "tasks": ["3.2", "2.2"],
+      "services": ["EC2", "VPC"],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/placement-strategies.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/network-interface-attachments.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/elastic-ip-addresses-eip.html",
+        "https://aws.amazon.com/vpc/pricing/",
+        "https://aws.amazon.com/blogs/aws/new-aws-public-ipv4-address-charge-public-ip-insights/",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/enhanced-networking.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "instance-lifecycle",
+      "title": "Boot, metadata and instance states",
+      "minutes": 6,
+      "tasks": ["3.2", "1.2"],
+      "services": ["EC2", "IAM", "EBS"],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/user-data.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html",
+        "https://aws.amazon.com/about-aws/whats-new/2024/03/set-imdsv2-default-new-instance-launches/",
+        "https://aws.amazon.com/blogs/aws/amazon-ec2-instance-metadata-service-imdsv2-by-default/",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/hibernating-prerequisites.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-hibernate-overview.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Using_ChangingDisableAPITermination.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "batch-edge",
+      "title": "AWS Batch, Outposts and Wavelength",
+      "minutes": 6,
+      "tasks": ["3.2"],
+      "services": ["Batch", "Outposts", "Wavelength", "Local Zones", "Lambda"],
+      "refs": [
+        "https://docs.aws.amazon.com/batch/latest/userguide/managed_compute_environments.html",
+        "https://docs.aws.amazon.com/batch/latest/userguide/array_jobs.html",
+        "https://docs.aws.amazon.com/batch/latest/userguide/mnp-ce.html",
+        "https://docs.aws.amazon.com/batch/latest/userguide/job_timeouts.html",
+        "https://docs.aws.amazon.com/outposts/latest/userguide/what-is-outposts.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/04/second-generation-aws-outposts-racks/",
+        "https://aws.amazon.com/outposts/servers/",
+        "https://docs.aws.amazon.com/wavelength/latest/developerguide/what-is-wavelength.html",
+        "https://docs.aws.amazon.com/local-zones/latest/ug/what-is-aws-local-zones.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "choosing",
+      "title": "Right-sizing and choosing",
+      "minutes": 5,
+      "tasks": ["4.2", "3.2"],
+      "services": ["Compute Optimizer", "CloudWatch", "EC2", "Savings Plans", "Batch", "Outposts", "Wavelength"],
+      "refs": [
+        "https://docs.aws.amazon.com/compute-optimizer/latest/ug/what-is-compute-optimizer.html",
+        "https://docs.aws.amazon.com/compute-optimizer/latest/ug/ec2-metrics-analyzed.html",
+        "https://aws.amazon.com/compute-optimizer/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

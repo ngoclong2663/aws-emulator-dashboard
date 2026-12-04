@@ -1,0 +1,600 @@
+[
+  {
+    "id": "q-05-01",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "EC2",
+      "EC2 Auto Scaling",
+      "ELB"
+    ],
+    "lesson": "scaling-basics",
+    "type": "single",
+    "stem": "A company runs its web application on one large EC2 instance in one Availability Zone. Traffic is growing, and the site must keep working if an Availability Zone fails. The application is stateless. Which solution meets these requirements?",
+    "explanation": "Surviving an AZ failure and growing with traffic both call for horizontal scaling across AZs, with something in front to spread the requests.",
+    "options": [
+      {
+        "text": "Move the instance to the largest instance type in its family",
+        "correct": false,
+        "why": "Vertical scaling adds capacity up to a limit, but it's still one instance in one AZ."
+      },
+      {
+        "text": "Take a nightly AMI of the instance, to launch in another AZ if the first fails",
+        "correct": false,
+        "why": "Recovery would be manual and slow, and the site would be down meanwhile."
+      },
+      {
+        "text": "Run the application in an Auto Scaling group across two or more AZs, behind an Application Load Balancer",
+        "correct": true,
+        "why": "The group keeps instances running in several AZs and adds more with load, and the load balancer sends traffic only to healthy ones."
+      },
+      {
+        "text": "Attach an Elastic IP to the instance, so clients reconnect after a failure",
+        "correct": false,
+        "why": "An Elastic IP keeps the address but not the service: if the instance or its AZ fails, nothing answers."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/auto-scaling-benefits.html",
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-02",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "EC2 Auto Scaling",
+      "ElastiCache",
+      "DynamoDB"
+    ],
+    "lesson": "scaling-basics",
+    "type": "single",
+    "stem": "An application behind an Application Load Balancer keeps user sessions in each instance's memory. Every time its Auto Scaling group scales in, some users are logged out. Which change keeps users logged in while letting the group scale freely?",
+    "explanation": "The problem is state kept on instances that can be terminated. Moving it to a shared store makes the instances stateless.",
+    "options": [
+      {
+        "text": "Store sessions in Amazon ElastiCache or a DynamoDB table that every instance uses",
+        "correct": true,
+        "why": "Any instance can read any session, so terminating one loses nothing."
+      },
+      {
+        "text": "Turn on sticky sessions on the target group",
+        "correct": false,
+        "why": "Stickiness keeps a user on one instance, but when that instance is terminated, the session is still lost."
+      },
+      {
+        "text": "Turn on scale-in protection for every instance",
+        "correct": false,
+        "why": "Then the group can't scale in at all, which defeats the purpose."
+      },
+      {
+        "text": "Use larger instances, so the group scales in less often",
+        "correct": false,
+        "why": "It reduces how often it happens, at a higher cost, without fixing it."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/elasticache-use-cases.html",
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-03",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "ELB",
+      "ECS"
+    ],
+    "lesson": "load-balancers",
+    "type": "single",
+    "stem": "A company exposes one domain name, `shop.example.com`. Requests whose path starts with `/api/` must go to a fleet of containers, and all other requests to a fleet of web servers. Which solution meets this requirement with the LEAST operational overhead?",
+    "explanation": "Routing by URL path is a layer 7 decision: an Application Load Balancer listener rule does it.",
+    "options": [
+      {
+        "text": "A Network Load Balancer with a listener for each fleet",
+        "correct": false,
+        "why": "An NLB works on connections and ports; it can't read the URL path."
+      },
+      {
+        "text": "An Application Load Balancer with a path-based rule that forwards `/api/*` to the containers' target group, and a default rule to the web servers",
+        "correct": true,
+        "why": "One listener, one rule: the ALB reads each request's path and forwards it to the right target group."
+      },
+      {
+        "text": "Two Classic Load Balancers, and DNS records that split traffic between them",
+        "correct": false,
+        "why": "DNS can't route by path, and the Classic Load Balancer is the previous generation."
+      },
+      {
+        "text": "An Nginx proxy on EC2 instances that routes by path",
+        "correct": false,
+        "why": "It works, but you would run, patch and scale the proxies yourself."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-condition-types.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-04",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "ELB"
+    ],
+    "lesson": "load-balancers",
+    "type": "single",
+    "stem": "A multiplayer game uses UDP for game traffic. Players connect from networks whose firewalls only allow a fixed list of IP addresses, and the company needs static addresses it can publish. The game servers run on EC2 in two Availability Zones. Which load balancer should a solutions architect use?",
+    "explanation": "UDP and static IP addresses are both things only a Network Load Balancer gives.",
+    "options": [
+      {
+        "text": "An Application Load Balancer with an Elastic IP",
+        "correct": false,
+        "why": "An ALB serves HTTP and HTTPS only, and can't take Elastic IPs: its addresses change."
+      },
+      {
+        "text": "A Gateway Load Balancer",
+        "correct": false,
+        "why": "It sends traffic through inspection appliances; it isn't a front door for an application."
+      },
+      {
+        "text": "A Classic Load Balancer with a TCP listener",
+        "correct": false,
+        "why": "It doesn't support UDP and has no static IPs."
+      },
+      {
+        "text": "A Network Load Balancer with a UDP listener and an Elastic IP in each AZ",
+        "correct": true,
+        "why": "An NLB supports UDP and gives one static address per AZ, which can be your own Elastic IPs."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html",
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-listeners.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-05",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "ELB",
+      "VPC"
+    ],
+    "lesson": "load-balancers",
+    "type": "single",
+    "stem": "A company must send all traffic entering its VPC through a fleet of third-party virtual firewall appliances, and the fleet must scale and stay available as traffic grows. The application must not need to change. Which solution meets these requirements?",
+    "explanation": "Inserting a scalable fleet of appliances transparently into the traffic path is what a Gateway Load Balancer is for.",
+    "options": [
+      {
+        "text": "An Application Load Balancer that forwards to the firewall instances",
+        "correct": false,
+        "why": "An ALB terminates HTTP; it doesn't pass all IP traffic through appliances and back."
+      },
+      {
+        "text": "A Network Load Balancer in front of the firewalls, with clients pointed at it",
+        "correct": false,
+        "why": "Clients would have to change, and an NLB doesn't return the traffic to its original path after inspection."
+      },
+      {
+        "text": "A Gateway Load Balancer with the appliances as targets, and Gateway Load Balancer endpoints in the VPC's route tables",
+        "correct": true,
+        "why": "Route tables steer traffic to the endpoints, the GWLB spreads flows over the appliances with GENEVE and keeps each flow on one appliance, and the application sees nothing."
+      },
+      {
+        "text": "Security groups on every instance, with the firewall vendor's rules copied in",
+        "correct": false,
+        "why": "Security groups filter by port and address only; they don't do the deep inspection the appliances provide."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-06",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "EC2 Auto Scaling",
+      "ELB"
+    ],
+    "lesson": "lb-features",
+    "type": "single",
+    "stem": "Instances in an Auto Scaling group behind an Application Load Balancer sometimes stop answering HTTP requests while the operating system keeps running. The load balancer marks them unhealthy, but they stay in the group for days. What should a solutions architect do?",
+    "explanation": "By default an Auto Scaling group only uses EC2 status checks, which a hung application passes. The group must also use the load balancer's health checks.",
+    "options": [
+      {
+        "text": "Turn on Elastic Load Balancing health checks for the Auto Scaling group",
+        "correct": true,
+        "why": "The group then treats a target the load balancer marks unhealthy as unhealthy, and replaces it."
+      },
+      {
+        "text": "Shorten the target group's health check interval",
+        "correct": false,
+        "why": "The load balancer would notice sooner, but the group still wouldn't replace the instance."
+      },
+      {
+        "text": "Increase the health check grace period",
+        "correct": false,
+        "why": "It delays health checks for new instances; it doesn't change which checks count."
+      },
+      {
+        "text": "Add a scaling policy on CPU utilization",
+        "correct": false,
+        "why": "A hung application may use little CPU, and scaling out doesn't remove the bad instance."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-checks-overview.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-07",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "ELB"
+    ],
+    "lesson": "lb-features",
+    "type": "single",
+    "stem": "A Network Load Balancer is enabled in two Availability Zones. One zone has 2 targets and the other has 6. The 2 targets are overloaded while the 6 are mostly idle. What is the simplest fix?",
+    "explanation": "Each NLB node sends traffic only to targets in its own AZ unless cross-zone load balancing is turned on, and it's off by default for NLBs.",
+    "options": [
+      {
+        "text": "Turn on sticky sessions",
+        "correct": false,
+        "why": "Stickiness keeps clients on the same targets; it makes the imbalance no better."
+      },
+      {
+        "text": "Replace the NLB with a Classic Load Balancer",
+        "correct": false,
+        "why": "It's the previous generation and doesn't fix the target layout."
+      },
+      {
+        "text": "Increase the deregistration delay",
+        "correct": false,
+        "why": "It controls how long requests in progress may finish when a target leaves."
+      },
+      {
+        "text": "Turn on cross-zone load balancing for the target group",
+        "correct": true,
+        "why": "Each node then spreads traffic over all registered targets in both AZs. For an NLB, the traffic between AZs is billed."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-08",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "ELB",
+      "ACM"
+    ],
+    "lesson": "lb-features",
+    "type": "single",
+    "stem": "A company hosts three websites, each with its own domain name and TLS certificate, on the same fleet of EC2 instances. It wants to serve all three over HTTPS through one load balancer, at the lowest cost. Which solution meets these requirements?",
+    "explanation": "One HTTPS listener can hold several certificates; SNI lets the client say which host it wants, and the load balancer picks the matching certificate.",
+    "options": [
+      {
+        "text": "Three Application Load Balancers, one for each certificate",
+        "correct": false,
+        "why": "It works but triples the load balancer cost for no gain."
+      },
+      {
+        "text": "One Application Load Balancer with an HTTPS listener that holds the three ACM certificates, using SNI",
+        "correct": true,
+        "why": "The listener presents the right certificate for each requested host name, and host-based rules can route each site if needed."
+      },
+      {
+        "text": "One Application Load Balancer with an HTTP listener, and the certificates installed on the instances",
+        "correct": false,
+        "why": "An HTTP listener can't decrypt TLS; clients connecting with HTTPS to port 443 would fail."
+      },
+      {
+        "text": "A Network Load Balancer with three TCP listeners on port 443",
+        "correct": false,
+        "why": "Only one listener can use a port, and TCP listeners don't present certificates."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/https-listener-certificates.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-09",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "ELB",
+      "VPC",
+      "EC2"
+    ],
+    "lesson": "lb-features",
+    "type": "multi",
+    "pick": 2,
+    "stem": "Web servers sit behind an internet-facing Application Load Balancer. A security review requires that the web servers can't be reached from the internet except through the load balancer. Which two actions meet this requirement in the MOST secure way?",
+    "explanation": "Keep the instances off the internet, and allow traffic to them only from the load balancer by referencing its security group.",
+    "options": [
+      {
+        "text": "Place the web servers in private subnets, without public IP addresses",
+        "correct": true,
+        "why": "With no public address and no route from the internet, nothing outside can connect to them directly."
+      },
+      {
+        "text": "Allow the load balancer's current IP addresses in a network ACL",
+        "correct": false,
+        "why": "An ALB's addresses change as it scales, so the list would break, and NACLs are stateless and harder to keep right."
+      },
+      {
+        "text": "Give the web servers Elastic IPs and allow HTTP from 0.0.0.0/0 in their security group",
+        "correct": false,
+        "why": "That exposes them to the whole internet."
+      },
+      {
+        "text": "Allow inbound traffic in the web servers' security group only from the load balancer's security group",
+        "correct": true,
+        "why": "A rule that names the load balancer's security group follows it whatever addresses it uses."
+      },
+      {
+        "text": "Turn on access logs for the load balancer",
+        "correct": false,
+        "why": "Logs record requests; they don't block anything."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-10",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "EC2 Auto Scaling"
+    ],
+    "lesson": "scaling-policies",
+    "type": "single",
+    "stem": "An internal application's traffic jumps every weekday at 9:00 when staff log in. Its Auto Scaling group scales on CPU with target tracking, but new instances take about 10 minutes to be ready, so users wait during the first part of each morning. Which solution fixes this with the LEAST operational overhead?",
+    "explanation": "When load is predictable in time, add capacity before it arrives. Reacting to CPU starts too late when boot takes 10 minutes.",
+    "options": [
+      {
+        "text": "Lower the target tracking CPU target to 20%",
+        "correct": false,
+        "why": "The group still only reacts after the rise, and runs more instances all day."
+      },
+      {
+        "text": "Write a Lambda function that adds instances whenever users log in",
+        "correct": false,
+        "why": "Custom code to maintain, and it still reacts after the load arrives."
+      },
+      {
+        "text": "Add a scheduled action that raises the group's minimum capacity shortly before 9:00 on weekdays, and keep target tracking",
+        "correct": true,
+        "why": "Capacity is ready before staff arrive, and target tracking still handles anything unexpected. Predictive scaling would also work for a regular pattern like this."
+      },
+      {
+        "text": "Replace target tracking with simple scaling and a short cooldown",
+        "correct": false,
+        "why": "It's still reactive, and simple scaling is the least capable policy."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scheduled-scaling.html",
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/predictive-scaling-policy-overview.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-11",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "EC2 Auto Scaling",
+      "SQS",
+      "CloudWatch"
+    ],
+    "lesson": "scaling-policies",
+    "type": "single",
+    "stem": "Worker instances in an Auto Scaling group process messages from an SQS queue. Each worker handles about 20 messages a minute, and messages should wait no more than 5 minutes. Which scaling approach keeps the number of workers matched to the load?",
+    "explanation": "Scale queue workers on backlog per instance: visible messages divided by running instances, against what one instance can clear in the acceptable time.",
+    "options": [
+      {
+        "text": "Target tracking on average CPU utilization of the group",
+        "correct": false,
+        "why": "Workers waiting on I/O can have low CPU with a long queue, so CPU doesn't follow the backlog."
+      },
+      {
+        "text": "Target tracking on a custom metric of messages visible per instance, with a target of 100",
+        "correct": true,
+        "why": "Each worker can clear 100 messages in 5 minutes (20 a minute), so the metric rises and falls with exactly the right number of workers."
+      },
+      {
+        "text": "A step scaling policy on the queue's total `ApproximateNumberOfMessagesVisible`",
+        "correct": false,
+        "why": "The total doesn't account for how many instances are already working, so the steps are hard to set right."
+      },
+      {
+        "text": "A scheduled action that doubles the workers during business hours",
+        "correct": false,
+        "why": "Queue depth doesn't follow the clock reliably."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-12",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "EC2 Auto Scaling"
+    ],
+    "lesson": "auto-scaling-groups",
+    "type": "single",
+    "stem": "An application needs 15 minutes after launch to load data and warm its caches before it can serve traffic. Its Auto Scaling group must add capacity within a few minutes during spikes, and the company doesn't want to pay for idle running instances. Which solution meets these requirements?",
+    "explanation": "Pre-initialized instances kept stopped cost only their storage and can join the group much faster than a fresh launch.",
+    "options": [
+      {
+        "text": "Raise the minimum capacity to the peak number of instances",
+        "correct": false,
+        "why": "It's always ready, but you pay for idle running instances all the time."
+      },
+      {
+        "text": "Increase the health check grace period to 15 minutes",
+        "correct": false,
+        "why": "It stops early replacement but doesn't make new instances ready any sooner."
+      },
+      {
+        "text": "Use a larger instance type",
+        "correct": false,
+        "why": "Boot and warm-up get somewhat faster at a higher price, still far from a few minutes."
+      },
+      {
+        "text": "Add a warm pool of pre-initialized instances in the Stopped state",
+        "correct": true,
+        "why": "The instances have already done their slow setup; on scale-out they only need to start. While stopped, you pay for their volumes, not compute."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-13",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "EC2 Auto Scaling",
+      "EC2"
+    ],
+    "lesson": "auto-scaling-groups",
+    "type": "single",
+    "stem": "A stateless web tier runs in an Auto Scaling group of 4 to 20 On-Demand instances. The company wants to cut its cost substantially, while making sure that at least 4 instances can never be interrupted. Which solution meets these requirements?",
+    "explanation": "A mixed instances policy keeps an On-Demand base and fills the rest with Spot across several types.",
+    "options": [
+      {
+        "text": "Use a mixed instances policy with an On-Demand base capacity of 4 and Spot above it, over several instance types with the price-capacity-optimized strategy",
+        "correct": true,
+        "why": "The 4 base instances are On-Demand; the rest use Spot at up to 90% off, and several types lower the chance of interruption."
+      },
+      {
+        "text": "Replace the group with Spot Instances only",
+        "correct": false,
+        "why": "Every instance could be interrupted, which breaks the requirement for 4 that can't be."
+      },
+      {
+        "text": "Buy Reserved Instances for 20 instances",
+        "correct": false,
+        "why": "It discounts capacity that is idle most of the time, since the group usually runs far fewer than 20."
+      },
+      {
+        "text": "Use Dedicated Instances for the base capacity",
+        "correct": false,
+        "why": "Dedicated tenancy costs more and has nothing to do with interruption."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/mixed-instances-groups-set-up-overview.html",
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/allocation-strategies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-14",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "Elastic Beanstalk"
+    ],
+    "lesson": "beanstalk-choosing",
+    "type": "single",
+    "stem": "A team deploys a web application with AWS Elastic Beanstalk. Deployments must not reduce the number of instances serving traffic, and if a new version fails its health checks, the team wants the fastest and safest rollback. Which deployment policy should it use?",
+    "explanation": "Immutable deployments launch the new version on new instances and keep the old ones serving until the new ones are healthy.",
+    "options": [
+      {
+        "text": "All at once",
+        "correct": false,
+        "why": "Every instance gets the new version at the same time, with a short outage, and rollback means redeploying."
+      },
+      {
+        "text": "Rolling",
+        "correct": false,
+        "why": "Capacity drops by one batch during the deployment, and rollback means another rolling deployment."
+      },
+      {
+        "text": "Immutable",
+        "correct": true,
+        "why": "The new version runs on a temporary group of new instances. If they fail, they are terminated and the original instances never stopped serving."
+      },
+      {
+        "text": "Rolling with additional batch",
+        "correct": false,
+        "why": "It keeps full capacity, but instances are updated in place, so a rollback is another deployment."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.rolling-version-deploy.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-05-15",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "AWS Auto Scaling",
+      "EC2 Auto Scaling",
+      "DynamoDB",
+      "ECS"
+    ],
+    "lesson": "scaling-policies",
+    "type": "single",
+    "stem": "An application uses an EC2 Auto Scaling group, an ECS service and a DynamoDB table with provisioned capacity. The operations team wants to configure scaling for all three in one place, with one strategy that balances availability and cost. Which solution meets this requirement?",
+    "explanation": "One scaling plan across several resource types, with a chosen strategy, is what AWS Auto Scaling offers.",
+    "options": [
+      {
+        "text": "Add EC2 Auto Scaling policies for the three resources",
+        "correct": false,
+        "why": "EC2 Auto Scaling scales EC2 instances only; it can't scale an ECS service or a DynamoDB table."
+      },
+      {
+        "text": "Create an AWS Auto Scaling scaling plan that covers the three resources",
+        "correct": true,
+        "why": "A scaling plan discovers the application's resources and applies one strategy (availability, balance or cost) to all of them."
+      },
+      {
+        "text": "Write CloudWatch alarms that call a Lambda function to change each resource's capacity",
+        "correct": false,
+        "why": "It works, but it's custom code doing what managed scaling already does."
+      },
+      {
+        "text": "Move the application to Elastic Beanstalk",
+        "correct": false,
+        "why": "Beanstalk scales its own EC2 environment; it doesn't manage the table's capacity or a separate ECS service."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/plans/userguide/what-is-a-scaling-plan.html",
+      "https://docs.aws.amazon.com/autoscaling/application/userguide/integrated-services-list.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

@@ -1,0 +1,94 @@
+{
+  "number": 14,
+  "slug": "analytics",
+  "title": "Data, analytics and ML",
+  "summary": "Which service to choose for data lakes, warehouses, big data, search, streaming, third-party data, dashboards, ready-made AI and your own ML models, including the services that have closed to new customers.",
+  "tasks": ["3.5"],
+  "lessons": [
+    {
+      "id": "data-lakes",
+      "title": "Data lakes: Glue, Lake Formation and Athena",
+      "minutes": 6,
+      "tasks": ["3.5"],
+      "services": ["S3", "Glue", "Lake Formation", "Athena"],
+      "refs": [
+        "https://docs.aws.amazon.com/glue/latest/dg/what-is-glue.html",
+        "https://docs.aws.amazon.com/glue/latest/dg/add-crawler.html",
+        "https://docs.aws.amazon.com/lake-formation/latest/dg/what-is-lake-formation.html",
+        "https://docs.aws.amazon.com/athena/latest/ug/what-is.html",
+        "https://aws.amazon.com/athena/pricing/",
+        "https://aws.amazon.com/about-aws/whats-new/2026/03/aws-service-availability"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "warehouses-search",
+      "title": "EMR, Redshift and OpenSearch Service",
+      "minutes": 6,
+      "tasks": ["3.5"],
+      "services": ["EMR", "Redshift", "OpenSearch Service", "S3", "Aurora", "DynamoDB"],
+      "refs": [
+        "https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-what-is-emr.html",
+        "https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-master-core-task-nodes.html",
+        "https://docs.aws.amazon.com/redshift/latest/mgmt/welcome.html",
+        "https://docs.aws.amazon.com/redshift/latest/dg/c-using-spectrum.html",
+        "https://docs.aws.amazon.com/redshift/latest/mgmt/zero-etl-using.html",
+        "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/what-is.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "streams-sharing-bi",
+      "title": "Streams, data sharing and dashboards",
+      "minutes": 7,
+      "tasks": ["3.5"],
+      "services": ["Amazon MSK", "Kinesis Video Streams", "Data Pipeline", "Data Exchange", "Amazon Quick", "Glue", "Step Functions", "Kinesis Data Streams"],
+      "refs": [
+        "https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html",
+        "https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/what-is-kinesis-video.html",
+        "https://docs.aws.amazon.com/datapipeline/latest/DeveloperGuide/what-is-datapipeline.html",
+        "https://docs.aws.amazon.com/datapipeline/latest/DeveloperGuide/migration.html",
+        "https://docs.aws.amazon.com/data-exchange/latest/userguide/what-is.html",
+        "https://docs.aws.amazon.com/quick/latest/userguide/what-is.html",
+        "https://docs.aws.amazon.com/quicksight/latest/user/spice.html",
+        "https://aws.amazon.com/blogs/business-intelligence/reimagine-business-intelligence-amazon-quicksight-evolves-to-amazon-quick-suite/",
+        "https://aws.amazon.com/blogs/big-data/migrate-workloads-from-aws-data-pipeline/",
+        "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-associate-03/saa-03-in-scope-services.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "ai-services",
+      "title": "Ready-made AI services",
+      "minutes": 6,
+      "tasks": ["3.5"],
+      "services": ["Comprehend", "Translate", "Transcribe", "Polly", "Lex", "Rekognition", "Textract"],
+      "refs": [
+        "https://docs.aws.amazon.com/comprehend/latest/dg/what-is.html",
+        "https://docs.aws.amazon.com/comprehend/latest/dg/comprehend-availability-change.html",
+        "https://docs.aws.amazon.com/translate/latest/dg/what-is.html",
+        "https://docs.aws.amazon.com/transcribe/latest/dg/what-is.html",
+        "https://docs.aws.amazon.com/polly/latest/dg/what-is.html",
+        "https://docs.aws.amazon.com/lexv2/latest/dg/what-is.html",
+        "https://docs.aws.amazon.com/rekognition/latest/dg/what-is.html",
+        "https://docs.aws.amazon.com/rekognition/latest/dg/rekognition-availability-changes.html",
+        "https://docs.aws.amazon.com/rekognition/latest/dg/persons.html",
+        "https://docs.aws.amazon.com/textract/latest/dg/what-is.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "sagemaker-choosing",
+      "title": "SageMaker AI and choosing",
+      "minutes": 6,
+      "tasks": ["3.5"],
+      "services": ["SageMaker AI"],
+      "refs": [
+        "https://docs.aws.amazon.com/sagemaker/latest/dg/whatis.html",
+        "https://docs.aws.amazon.com/sagemaker/latest/dg/whatis-features.html",
+        "https://docs.aws.amazon.com/sagemaker/latest/dg/deploy-model.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

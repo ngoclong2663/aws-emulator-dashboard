@@ -1,0 +1,602 @@
+[
+  {
+    "id": "q-03-01",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "instance-types",
+    "type": "single",
+    "stem": "A company is moving an in-memory analytics engine to EC2. Each node keeps a working set of about 400 GiB in RAM and uses its CPUs only moderately. Which instance family should a solutions architect choose?",
+    "explanation": "The requirement is memory, far more than CPU. Memory-optimized families have the most RAM per vCPU.",
+    "options": [
+      {
+        "text": "Compute optimized (C family)",
+        "correct": false,
+        "why": "C instances have the least memory per vCPU: you would pay for CPUs the engine doesn't use to get enough RAM."
+      },
+      {
+        "text": "Memory optimized (R family)",
+        "correct": true,
+        "why": "R instances are built for large in-memory data sets, with the most RAM per vCPU of the common families."
+      },
+      {
+        "text": "Storage optimized (I family)",
+        "correct": false,
+        "why": "I instances are for very fast local disks. The working set lives in RAM, not on disk."
+      },
+      {
+        "text": "Burstable (T family)",
+        "correct": false,
+        "why": "T instances are for mostly idle workloads with short CPU peaks, and their largest sizes have far less than 400 GiB of memory."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-types.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-02",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "Savings Plans",
+      "EC2",
+      "Fargate",
+      "Lambda"
+    ],
+    "lesson": "purchasing",
+    "type": "single",
+    "stem": "A company runs a steady fleet of EC2 instances that costs about $20 an hour, around the clock. Over the next three years it plans to move some services to ECS on Fargate and others to Lambda, and may change instance families. Which purchasing option gives a discount that follows these changes?",
+    "explanation": "Only one commitment covers EC2 of any family and Region and also Fargate and Lambda: the Compute Savings Plan.",
+    "options": [
+      {
+        "text": "A Compute Savings Plan for part of the hourly spend",
+        "correct": true,
+        "why": "It applies to EC2 in any family, size, Region and OS, and to Fargate and Lambda, so the discount follows the workload as it moves."
+      },
+      {
+        "text": "An EC2 Instance Savings Plan for the current instance family",
+        "correct": false,
+        "why": "It's tied to one family in one Region and doesn't apply to Fargate or Lambda."
+      },
+      {
+        "text": "Standard Reserved Instances for the current instance types",
+        "correct": false,
+        "why": "They match specific instance attributes, and give nothing once the work moves to Fargate or Lambda."
+      },
+      {
+        "text": "Spot Instances for the whole fleet",
+        "correct": false,
+        "why": "Spot capacity can be taken back with two minutes' notice, which a steady production fleet can't accept, and it gives no discount on Lambda."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/savingsplans/latest/userguide/plan-types.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-03",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "purchasing",
+    "type": "single",
+    "stem": "A media company renders video frames every night. Each frame is an independent task that saves its result to Amazon S3, and a task that stops is simply run again. The work must finish by morning, but its timing within the night doesn't matter. Which solution is MOST cost-effective?",
+    "explanation": "Independent, restartable tasks with flexible timing are what Spot is for. Flexibility across instance types and AZs reduces interruptions.",
+    "options": [
+      {
+        "text": "On-Demand Instances started by a nightly schedule",
+        "correct": false,
+        "why": "It works, but costs several times more than Spot for work that tolerates interruption."
+      },
+      {
+        "text": "A three-year EC2 Instance Savings Plan for the render fleet",
+        "correct": false,
+        "why": "A commitment pays for 24 hours a day of usage that only happens at night, and the work doesn't need guaranteed capacity."
+      },
+      {
+        "text": "Dedicated Instances, so that renders don't compete for hardware",
+        "correct": false,
+        "why": "Dedicated tenancy costs more and doesn't speed up the work."
+      },
+      {
+        "text": "Spot Instances over several instance types and AZs, with the price-capacity-optimized allocation strategy",
+        "correct": true,
+        "why": "Spot is up to 90% cheaper, interrupted frames are re-run, and diversifying with price-capacity-optimized lowers the chance of interruption."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-04",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "purchasing",
+    "type": "single",
+    "stem": "A company wants to move a database server to AWS and keep using its existing licences, which are counted per physical CPU socket and per core. The licence terms require it to show which physical server the software runs on. Which option meets these requirements?",
+    "explanation": "Per-socket and per-core licences need visibility of the physical server: that's what Dedicated Hosts give.",
+    "options": [
+      {
+        "text": "Dedicated Instances",
+        "correct": false,
+        "why": "They run on hardware not shared with other accounts, but don't show sockets, cores or the host, so the licence can't be counted against them."
+      },
+      {
+        "text": "On-Demand Instances with default tenancy",
+        "correct": false,
+        "why": "Shared hardware gives no view of the physical server."
+      },
+      {
+        "text": "Dedicated Hosts",
+        "correct": true,
+        "why": "A Dedicated Host shows its sockets, cores and host ID, and host affinity keeps the instance on the same server, as per-socket and per-core licences require."
+      },
+      {
+        "text": "A zonal Reserved Instance",
+        "correct": false,
+        "why": "It's a discount and a capacity reservation on shared hardware, with no view of the physical server."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/dedicated-hosts-overview.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-05",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "placement-networking",
+    "type": "single",
+    "stem": "A research team runs a tightly coupled simulation across 64 EC2 instances. The nodes exchange messages constantly through MPI, and network latency between them limits the run time. Which solution gives the best performance?",
+    "explanation": "Tightly coupled MPI traffic needs the lowest latency between nodes: instances close together, with a network adapter that bypasses the OS.",
+    "options": [
+      {
+        "text": "A spread placement group across three AZs, with Elastic IPs on each instance",
+        "correct": false,
+        "why": "Spread puts each instance on its own rack, and a spread group holds at most 7 running instances per AZ. Spreading adds latency, and Elastic IPs don't change it."
+      },
+      {
+        "text": "A cluster placement group, with an Elastic Fabric Adapter on each instance",
+        "correct": true,
+        "why": "The cluster group puts the nodes close together in one AZ, and EFA lets MPI bypass the operating system for lower latency."
+      },
+      {
+        "text": "A partition placement group, with several network interfaces per instance",
+        "correct": false,
+        "why": "Partitions are for fault isolation of large distributed systems, and extra interfaces don't lower latency."
+      },
+      {
+        "text": "Instances in two AZs behind a Network Load Balancer",
+        "correct": false,
+        "why": "A load balancer spreads client traffic. It doesn't carry node-to-node MPI traffic, and crossing AZs adds latency."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/placement-strategies.html",
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-06",
+    "domain": 2,
+    "task": "2.2",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "placement-networking",
+    "type": "single",
+    "stem": "A company runs a 150-node Apache Cassandra cluster on EC2 in one AZ. Cassandra keeps replicas of each row on different racks, and the company wants to be sure that one hardware rack failing can't take down all replicas of the same data. Which placement strategy should it use?",
+    "explanation": "Hundreds of nodes, and software that places replicas by rack: that's what partition placement groups are for.",
+    "options": [
+      {
+        "text": "Cluster placement group",
+        "correct": false,
+        "why": "It packs instances close together for performance, which raises the chance that one failure hits many of them."
+      },
+      {
+        "text": "Spread placement group",
+        "correct": false,
+        "why": "A spread group allows only 7 running instances per AZ, far fewer than 150."
+      },
+      {
+        "text": "Partition placement group",
+        "correct": true,
+        "why": "Each partition is on its own racks, and Cassandra can read the partition number as its rack, so replicas land on different hardware."
+      },
+      {
+        "text": "No placement group, with instances of several types",
+        "correct": false,
+        "why": "Without a placement group, nothing guarantees that replicas end up on different racks."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/placement-strategies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-07",
+    "domain": 3,
+    "task": "3.4",
+    "services": [
+      "EC2",
+      "VPC"
+    ],
+    "lesson": "placement-networking",
+    "type": "single",
+    "stem": "A partner company allows traffic from one public IP address of an EC2 instance through its firewall. After the instance was stopped for maintenance and started again, the partner's firewall began refusing its traffic. What should a solutions architect do so that this doesn't happen again?",
+    "explanation": "An auto-assigned public IPv4 address is released on stop. A fixed public address that stays with the account is an Elastic IP.",
+    "options": [
+      {
+        "text": "Reboot the instance for maintenance instead of stopping it",
+        "correct": false,
+        "why": "A reboot keeps the address, but some maintenance needs a stop, and the address would still be lost then."
+      },
+      {
+        "text": "Give the instance a second network interface",
+        "correct": false,
+        "why": "A new interface gets its own auto-assigned or private addresses; it doesn't fix the public address."
+      },
+      {
+        "text": "Turn on termination protection",
+        "correct": false,
+        "why": "It prevents accidental termination, not the release of the public IP on stop."
+      },
+      {
+        "text": "Associate an Elastic IP address with the instance and give that address to the partner",
+        "correct": true,
+        "why": "An Elastic IP stays allocated to the account and associated through stops and starts. Note that it's billed hourly, like every public IPv4 address."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/elastic-ip-addresses-eip.html",
+      "https://aws.amazon.com/vpc/pricing/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-08",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "EC2"
+    ],
+    "lesson": "instance-lifecycle",
+    "type": "single",
+    "stem": "An application on EC2 spends 30 minutes after every start loading reference data into memory before it can serve requests. To save money, the company wants to stop the instance every night and start it every morning, ready to serve quickly. The instance has 32 GiB of RAM and an encrypted EBS root volume. What should a solutions architect do?",
+    "explanation": "Keeping memory across a stop is what hibernation does: RAM is written to the encrypted root volume and restored at start.",
+    "options": [
+      {
+        "text": "Launch the instance with hibernation turned on, and hibernate it each night instead of stopping it",
+        "correct": true,
+        "why": "The memory is saved to the EBS root volume and restored at start, so the data is already loaded. Hibernation has to be turned on at launch, and 32 GiB is within the limit."
+      },
+      {
+        "text": "Move the reference data to the instance store",
+        "correct": false,
+        "why": "Instance store data is lost when the instance stops."
+      },
+      {
+        "text": "Use a larger instance type so that loading is faster",
+        "correct": false,
+        "why": "It costs more every hour it runs and still reloads everything after each start."
+      },
+      {
+        "text": "Put the loading commands in user data",
+        "correct": false,
+        "why": "User data runs once, at the first boot by default, and would still take 30 minutes."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/hibernating-prerequisites.html",
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-hibernate-overview.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-09",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "EC2",
+      "EC2 Auto Scaling"
+    ],
+    "lesson": "instance-lifecycle",
+    "type": "multi",
+    "pick": 2,
+    "stem": "New instances in an Auto Scaling group take about 25 minutes to serve traffic, because their user data installs packages and downloads the application at boot. During sudden traffic peaks, users see errors before the new instances are ready. Which two actions shorten the time until new capacity is ready?",
+    "explanation": "The delay comes from work done at boot. Do that work once in advance, either in the image or in instances kept ready.",
+    "options": [
+      {
+        "text": "Build a custom AMI with the packages and the application already installed, and launch from it",
+        "correct": true,
+        "why": "The work happens once when the image is built, so new instances only run the last configuration steps at boot."
+      },
+      {
+        "text": "Increase the health check grace period to 30 minutes",
+        "correct": false,
+        "why": "It only stops the group from replacing instances that aren't ready yet; they still take 25 minutes."
+      },
+      {
+        "text": "Configure the user data to run at every boot",
+        "correct": false,
+        "why": "Running the same slow script more often doesn't make the first boot faster."
+      },
+      {
+        "text": "Add a warm pool of pre-initialized, stopped instances to the group",
+        "correct": true,
+        "why": "Instances in a warm pool have already run their setup, so moving one into service takes a start, not a full setup."
+      },
+      {
+        "text": "Choose a larger instance type for the launch template",
+        "correct": false,
+        "why": "Most of the time goes to downloads and installation, which a bigger type barely shortens, and it costs more."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/user-data.html",
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-10",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "EC2",
+      "IAM"
+    ],
+    "lesson": "instance-lifecycle",
+    "type": "single",
+    "stem": "An application on EC2 reads objects from an S3 bucket. A security review asks for the MOST secure way to give it AWS credentials. Which solution meets this requirement?",
+    "explanation": "EC2 applications should get temporary credentials from an instance role, and IMDSv2 protects those credentials from being read through request forgery.",
+    "options": [
+      {
+        "text": "Create an IAM user for the application and store its access keys in a file on the instance",
+        "correct": false,
+        "why": "Long-term keys on a disk can be copied and don't rotate by themselves."
+      },
+      {
+        "text": "Store the access keys in the instance's user data",
+        "correct": false,
+        "why": "Anyone who can read the instance's metadata or attributes can read user data, and the keys are long-term."
+      },
+      {
+        "text": "Attach an IAM role with read access to the bucket through an instance profile, and require IMDSv2",
+        "correct": true,
+        "why": "The application gets short-lived credentials that rotate automatically, and requiring IMDSv2 blocks many server-side request forgery attacks against the metadata service."
+      },
+      {
+        "text": "Make the bucket public, so that no credentials are needed",
+        "correct": false,
+        "why": "Anyone on the internet could read the objects."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html",
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-11",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "Batch",
+      "EC2"
+    ],
+    "lesson": "batch-edge",
+    "type": "single",
+    "stem": "A genomics lab runs thousands of containerized analysis jobs a day. Each job runs for 4 to 6 hours, can be retried if it fails, and some jobs must wait for others to finish. The lab wants the LEAST operational overhead and a low cost. Which solution meets these requirements?",
+    "explanation": "Long-running container jobs with dependencies and retries, and nothing to manage: that's AWS Batch, and Spot keeps the cost down for retryable jobs.",
+    "options": [
+      {
+        "text": "Run each job as a Lambda function triggered by an S3 upload",
+        "correct": false,
+        "why": "Jobs of 4 to 6 hours run far past Lambda's maximum timeout, and Lambda has no job dependencies."
+      },
+      {
+        "text": "Run a scheduler on an EC2 instance that starts and stops worker instances with scripts",
+        "correct": false,
+        "why": "It works, but the lab would build and run its own scheduler, scaling and retries."
+      },
+      {
+        "text": "Run the jobs on a self-managed Kubernetes cluster on EC2",
+        "correct": false,
+        "why": "Running the cluster and its control plane is much more work than a managed batch service."
+      },
+      {
+        "text": "Submit the jobs to AWS Batch, with job dependencies and a managed compute environment that uses Spot Instances",
+        "correct": true,
+        "why": "Batch queues the jobs, handles dependencies and retries, scales the compute to the queue, and Spot cuts the cost of retryable work."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/batch/latest/userguide/managed_compute_environments.html",
+      "https://docs.aws.amazon.com/batch/latest/userguide/job_dependencies.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-12",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "Outposts"
+    ],
+    "lesson": "batch-edge",
+    "type": "single",
+    "stem": "A manufacturer controls machines on its factory floor with an application that needs single-digit millisecond latency to on-premises systems. Production data must stay in the factory. The company wants to run the application with the same AWS services, APIs and tools it uses in its Region. Which solution meets these requirements?",
+    "explanation": "AWS services running inside your own building, managed from a Region, is Outposts.",
+    "options": [
+      {
+        "text": "Deploy the application in an AWS Local Zone near the factory",
+        "correct": false,
+        "why": "A Local Zone is an AWS site in a metro area, so the data would leave the factory."
+      },
+      {
+        "text": "Deploy the application on AWS Outposts installed in the factory",
+        "correct": true,
+        "why": "Outposts runs EC2, EBS and other services on AWS hardware on site, with the same APIs and tools, so latency is local and data stays in the factory."
+      },
+      {
+        "text": "Deploy the application in AWS Wavelength",
+        "correct": false,
+        "why": "Wavelength runs in telecom providers' networks, not on the company's premises."
+      },
+      {
+        "text": "Run the application on VMware Cloud on AWS",
+        "correct": false,
+        "why": "It runs VMware on AWS hardware in AWS data centres, so the data would leave the factory."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/outposts/latest/userguide/what-is-outposts.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-13",
+    "domain": 3,
+    "task": "3.2",
+    "services": [
+      "Wavelength"
+    ],
+    "lesson": "batch-edge",
+    "type": "single",
+    "stem": "A game studio builds an augmented reality game for phones. Most players use one telecom provider's mobile network, and every extra millisecond between the phone and the game server hurts the experience. Which solution gives these players the lowest latency?",
+    "explanation": "Compute inside the carrier's network, so traffic from a phone doesn't leave it for the internet: that's Wavelength.",
+    "options": [
+      {
+        "text": "Run the game servers in AWS Wavelength Zones in that provider's network",
+        "correct": true,
+        "why": "Traffic from devices on the carrier's network reaches the servers without leaving that network."
+      },
+      {
+        "text": "Serve the game through Amazon CloudFront",
+        "correct": false,
+        "why": "CloudFront caches and delivers content at the edge; it doesn't run the game servers there."
+      },
+      {
+        "text": "Run the game servers in the AWS Region closest to the players, in several AZs",
+        "correct": false,
+        "why": "Several AZs help availability, but traffic still crosses the internet to the Region."
+      },
+      {
+        "text": "Run the game servers on AWS Outposts in the studio's office",
+        "correct": false,
+        "why": "The office isn't where the players are; traffic would still cross the internet."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/wavelength/latest/developerguide/what-is-wavelength.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-14",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "Compute Optimizer",
+      "EC2",
+      "CloudWatch"
+    ],
+    "lesson": "choosing",
+    "type": "single",
+    "stem": "A company runs 300 EC2 instances of many types. It suspects many are too large, including memory-heavy servers, and wants recommendations for the right instance types based on actual CPU and memory usage, with the LEAST effort. What should a solutions architect do?",
+    "explanation": "Compute Optimizer recommends instance types from usage. It sees memory only when the CloudWatch agent (or a supported tool) reports it.",
+    "options": [
+      {
+        "text": "Write a script that reads CloudWatch CPU metrics and picks a smaller type for each instance",
+        "correct": false,
+        "why": "It's custom work to build and maintain, and EC2 doesn't report memory to CloudWatch without an agent."
+      },
+      {
+        "text": "Buy a Compute Savings Plan for the current spend",
+        "correct": false,
+        "why": "It discounts the waste instead of removing it. Right-size first, then commit."
+      },
+      {
+        "text": "Opt in to AWS Compute Optimizer and install the CloudWatch agent on the instances to report memory",
+        "correct": true,
+        "why": "Compute Optimizer analyses the metrics and recommends types and sizes; the agent's memory metrics make the recommendations safe for memory-heavy servers."
+      },
+      {
+        "text": "Move every instance to the next smaller size and watch for complaints",
+        "correct": false,
+        "why": "It risks outages on the servers that were already the right size, and gives no evidence beforehand."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/compute-optimizer/latest/ug/what-is-compute-optimizer.html",
+      "https://docs.aws.amazon.com/compute-optimizer/latest/ug/ec2-metrics-analyzed.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-03-15",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "EC2",
+      "Savings Plans"
+    ],
+    "lesson": "purchasing",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A company runs a steady workload of 20 m7i.large instances in one AZ for the next year. It must always be able to relaunch them in that AZ, even when EC2 capacity is short, and it wants to pay less than On-Demand. Which two actions together meet these requirements?",
+    "explanation": "A discount and a capacity guarantee are different things. Savings Plans give the discount; a Capacity Reservation gives the guarantee, and the plan's discount applies to it.",
+    "options": [
+      {
+        "text": "Buy Spot Instances for the workload",
+        "correct": false,
+        "why": "Spot capacity can be taken back at any time: the opposite of a guarantee."
+      },
+      {
+        "text": "Create an On-Demand Capacity Reservation for 20 m7i.large instances in that AZ",
+        "correct": true,
+        "why": "It holds the capacity in that AZ for as long as it exists, whether the instances run or not."
+      },
+      {
+        "text": "Buy regional Reserved Instances and rely on them for capacity",
+        "correct": false,
+        "why": "Regional RIs give a discount but reserve no capacity; only zonal RIs do."
+      },
+      {
+        "text": "Run the instances on a Dedicated Host",
+        "correct": false,
+        "why": "It's a whole server with its own pricing, meant for licensing and compliance, not a cheaper way to guarantee capacity."
+      },
+      {
+        "text": "Buy a one-year Savings Plan that covers the instances' hourly spend",
+        "correct": true,
+        "why": "Savings Plans discounts apply to instances running in a Capacity Reservation, so the reserved capacity costs less than On-Demand."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html",
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/capacity-reservations-pricing-billing.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]
