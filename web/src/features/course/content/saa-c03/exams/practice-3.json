@@ -1,0 +1,2615 @@
+{
+  "id": "practice-3",
+  "title": "Practice exam 3",
+  "checkedOn": "2026-12-04",
+  "questions": [
+    {
+      "id": "q-p3-001",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "IAM"
+      ],
+      "lesson": "identity/roles-sts",
+      "type": "single",
+      "stem": "An engineer pasted the temporary credentials from an assumed-role session into a public chat channel by mistake. They belong to the `support-admin` role, which 25 other engineers assume through federation every day, and they stay valid for several more hours. The security team must make the leaked credentials useless immediately, while the other engineers can keep working once they sign in again. What should a solutions architect do?",
+      "explanation": "Revoking a role's active sessions attaches an inline deny policy that applies only to credentials issued before that moment (`aws:TokenIssueTime`). Sessions started afterwards aren't affected.",
+      "options": [
+        {
+          "text": "Remove the engineer's permission to assume the `support-admin` role through federation.",
+          "correct": false,
+          "why": "That stops new sessions for that engineer, but credentials that were already issued stay valid until they expire."
+        },
+        {
+          "text": "Rotate the access keys of every IAM user in the account and deactivate the old keys.",
+          "correct": false,
+          "why": "Assumed-role credentials aren't an IAM user's access keys, so rotating user keys doesn't touch them."
+        },
+        {
+          "text": "On the `support-admin` role, choose Revoke active sessions to deny credentials issued before now.",
+          "correct": true,
+          "why": "IAM denies every request made with credentials issued before now, so the leaked ones stop working, and engineers who assume the role again get new credentials that work."
+        },
+        {
+          "text": "Attach an SCP to the account that denies `sts:AssumeRole` on the role until the credentials have expired.",
+          "correct": false,
+          "why": "Blocking new role assumptions doesn't invalidate credentials already issued, and it locks out the other 25 engineers as well."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-002",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "Organizations",
+        "EC2"
+      ],
+      "lesson": "identity/organizations",
+      "type": "single",
+      "stem": "A company attached an SCP to its organization's root that denies launching GPU instance types. A month later, the cost report shows GPU instances launched by engineers working in the organization's management account. The SCP is still attached and correctly written. What explains this, and what should a solutions architect recommend?",
+      "explanation": "SCPs never restrict principals in the management account, wherever they are attached. The usual remedy is to keep workloads out of the management account and tightly limit who can use it.",
+      "options": [
+        {
+          "text": "SCPs never restrict the management account; move the workloads to member accounts and limit who can use it.",
+          "correct": true,
+          "why": "Every user and role in the management account is outside the reach of SCPs, so the only reliable fix is not to run workloads there."
+        },
+        {
+          "text": "The SCP also needs an explicit Allow statement for the other EC2 actions; add one and the deny will take effect.",
+          "correct": false,
+          "why": "With the default `FullAWSAccess` policy still attached, a deny-list SCP works as written. Adding an Allow changes nothing for the management account."
+        },
+        {
+          "text": "Attach the same SCP directly to the management account as well as to the root, so that it covers every account.",
+          "correct": false,
+          "why": "Attaching an SCP to the management account has no effect on it; SCPs never limit that account."
+        },
+        {
+          "text": "SCPs take up to 30 days to propagate; wait and confirm that later launches are denied.",
+          "correct": false,
+          "why": "SCPs take effect within minutes. The launches succeeded because of where the engineers work, not because of a delay."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_best-practices_mgmt-acct.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-003",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "ECR",
+        "ECS",
+        "Organizations"
+      ],
+      "lesson": "serverless/containers",
+      "type": "single",
+      "stem": "A shared services account holds the company's container images in Amazon ECR. ECS tasks on Fargate in 15 workload accounts of the same organization must pull these images, and more accounts are added every quarter. The platform team doesn't want to copy images into each account. Which solution meets these requirements with the LEAST ongoing effort?",
+      "explanation": "Cross-account pulls need two permissions: the repository policy must allow the other account's principals, and the pulling role must allow the ECR actions. An organization condition in the repository policy covers future accounts too.",
+      "options": [
+        {
+          "text": "Set up ECR cross-account replication rules from the shared services account to every workload account, so that each pulls a local copy.",
+          "correct": false,
+          "why": "It works, but it copies every image into every account and needs a new destination for each account added, which the team wants to avoid."
+        },
+        {
+          "text": "Attach ECR pull permissions to the task role in each workload account, without changing anything on the repositories themselves.",
+          "correct": false,
+          "why": "A cross-account pull also needs the repository policy to allow it. And for Fargate the image is pulled with the task execution role, not the task role."
+        },
+        {
+          "text": "Move the images to ECR Public so that every account can pull them without permissions.",
+          "correct": false,
+          "why": "Public repositories are open to anyone on the internet, which exposes the company's private images."
+        },
+        {
+          "text": "Allow pulls by the organization (`aws:PrincipalOrgID`) in the repository policy, and allow ECR pulls in each task execution role.",
+          "correct": true,
+          "why": "One repository policy statement covers every current and future account, and the execution role, which pulls images for Fargate tasks, holds the matching identity permissions."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-policy-examples.html",
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-004",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "EKS",
+        "IAM"
+      ],
+      "lesson": "identity/roles-sts",
+      "type": "single",
+      "stem": "An Amazon EKS cluster runs 12 microservices on a managed node group. Each microservice needs different AWS permissions: one reads a DynamoDB table, another writes to an S3 bucket, and so on. Today the node group's instance role holds the permissions of all 12, so every pod can do everything. How can a solutions architect give each microservice only its own permissions?",
+      "explanation": "EKS can hand AWS credentials to pods per Kubernetes service account, through EKS Pod Identity or IAM roles for service accounts. Each microservice then runs with its own role instead of the node's.",
+      "options": [
+        {
+          "text": "Use Kubernetes RBAC roles and role bindings to limit what each microservice may do.",
+          "correct": false,
+          "why": "Kubernetes RBAC controls access to the Kubernetes API, not to AWS services such as DynamoDB or S3."
+        },
+        {
+          "text": "Give each microservice's Kubernetes service account its own IAM role through EKS Pod Identity, and trim the node role.",
+          "correct": true,
+          "why": "Each pod receives temporary credentials for its own role only, so a compromised pod can't use another service's permissions."
+        },
+        {
+          "text": "Create a separate node group with its own instance role for each microservice, and use node selectors to schedule each microservice onto its own node group.",
+          "correct": false,
+          "why": "It isolates permissions only as far as scheduling allows, multiplies the node groups to run and patch, and wastes capacity."
+        },
+        {
+          "text": "Create an IAM user per microservice and store its access keys in a Kubernetes Secret mounted into the pods.",
+          "correct": false,
+          "why": "Long-term keys in a cluster secret must be rotated by hand and can leak; roles with temporary credentials are the safer choice."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html",
+        "https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-005",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "IAM",
+        "Lambda"
+      ],
+      "lesson": "identity/roles-sts",
+      "type": "single",
+      "stem": "Developers in a shared account can create and update Lambda functions. The account also holds a powerful `deploy-admin` role used by the CI pipeline. A review found that a developer had created a function with `deploy-admin` as its execution role, which gave the code permissions the developer doesn't have. Developers must be able to use only the execution roles whose names start with `app-fn-`, and only with Lambda. Which change meets these requirements?",
+      "explanation": "Setting a function's execution role requires `iam:PassRole` on that role. Limiting the role ARNs in the `Resource` element, plus the `iam:PassedToService` condition, controls which roles can be handed to which service.",
+      "options": [
+        {
+          "text": "Tag the approved roles `approved=true` and allow `iam:PassRole` only when `aws:ResourceTag/approved` is `true`.",
+          "correct": false,
+          "why": "AWS advises against controlling PassRole with role tags because the results aren't reliable; limit the role ARNs instead."
+        },
+        {
+          "text": "Allow `iam:PassRole` only on `arn:aws:iam::111122223333:role/app-fn-*`, with `iam:PassedToService` set to `lambda.amazonaws.com`.",
+          "correct": true,
+          "why": "Developers can then give functions only the approved roles, and can't pass those roles to any other service."
+        },
+        {
+          "text": "Remove `lambda:UpdateFunctionConfiguration` from the developers so they can't switch execution roles after creating a function.",
+          "correct": false,
+          "why": "They could still choose `deploy-admin` when they create a function; the control belongs on which roles they may pass."
+        },
+        {
+          "text": "Give the developers a permissions boundary that denies every IAM action, so that they can't touch any role.",
+          "correct": false,
+          "why": "Denying all IAM actions, `iam:PassRole` included, would stop developers from choosing any execution role, so they couldn't create functions."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-006",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "S3",
+        "Lambda"
+      ],
+      "lesson": "object-storage/access-encryption",
+      "type": "single",
+      "stem": "A web application emails customers a link to download their monthly invoice PDF from a private S3 bucket. A Lambda function creates each link as a presigned URL with a 7-day expiration, signed with the function's execution role. Customers report that the links stop working after a few hours. Company policy forbids long-term access keys. Which solution fixes the problem?",
+      "explanation": "A presigned URL is valid only while the credentials that signed it are valid, so a URL signed with role credentials expires when the role session ends. Creating the URL when it's needed, with a short expiry, avoids this.",
+      "options": [
+        {
+          "text": "Pass an expiration of 604,800 seconds explicitly when the function creates each presigned URL.",
+          "correct": false,
+          "why": "That is already 7 days; a URL signed with temporary credentials stops working when they expire, whatever expiration it carries."
+        },
+        {
+          "text": "Create an IAM user for the function and sign the URLs with its access key, so that each URL stays valid for the full 7 days.",
+          "correct": false,
+          "why": "It would work, but it relies on a long-term access key, which company policy forbids."
+        },
+        {
+          "text": "Add a bucket policy that allows `s3:GetObject` when the request's `Referer` header is the company's domain.",
+          "correct": false,
+          "why": "Clients set the Referer header themselves and can forge it, so the invoices would be readable by anyone who guesses a key."
+        },
+        {
+          "text": "Link to an API endpoint that checks the customer and redirects to a presigned URL created then, valid for 5 minutes.",
+          "correct": true,
+          "why": "Each URL is created when the customer clicks, long before the role's temporary credentials expire, and no access key is needed."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-007",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "Lambda",
+        "IAM"
+      ],
+      "lesson": "identity/global-infrastructure",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A company is moving an API from EC2 instances to AWS Lambda functions. The security team asks which security tasks stay with the company under the AWS shared responsibility model. Which tasks are the company's responsibility?",
+      "explanation": "With Lambda, AWS runs and patches the infrastructure, the operating system and the managed runtimes. The customer remains responsible for its own code, its dependencies, its data and the permissions it grants.",
+      "options": [
+        {
+          "text": "Keeping the function code and its third-party libraries free of known vulnerabilities.",
+          "correct": true,
+          "why": "The code and the packages bundled with it are the customer's; AWS doesn't patch them."
+        },
+        {
+          "text": "Applying security patches to the operating system that runs the functions.",
+          "correct": false,
+          "why": "Lambda's execution environment, including its operating system, is managed and patched by AWS."
+        },
+        {
+          "text": "Adding capacity to the hosts when the number of invocations grows.",
+          "correct": false,
+          "why": "Lambda scales the underlying fleet itself; the customer only manages concurrency settings."
+        },
+        {
+          "text": "Granting the functions' execution roles only the permissions they need.",
+          "correct": true,
+          "why": "IAM configuration is always the customer's side of the model."
+        },
+        {
+          "text": "Protecting the physical servers in the data centres that run the functions.",
+          "correct": false,
+          "why": "Physical security of the infrastructure is always AWS's responsibility."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/whitepapers/latest/security-overview-aws-lambda/the-shared-responsibility-model.html",
+        "https://aws.amazon.com/compliance/shared-responsibility-model/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-008",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "ECS",
+        "Fargate",
+        "RDS",
+        "VPC"
+      ],
+      "lesson": "networks/firewalls",
+      "type": "single",
+      "stem": "Several ECS services run as Fargate tasks in the same private subnets. Only the tasks of the `payments` service may connect to an Amazon RDS for PostgreSQL database; the other services' tasks must not reach it. Task IP addresses change every time tasks are replaced. What should a solutions architect do?",
+      "explanation": "Fargate tasks use the awsvpc network mode, so each task has its own network interface and security groups. A security group rule can then name another security group as the source instead of IP addresses.",
+      "options": [
+        {
+          "text": "Give the `payments` service its own security group, and allow port 5432 on the database only from that group.",
+          "correct": true,
+          "why": "Each payments task carries the security group on its own network interface, so the rule follows the tasks wherever they run and whatever their addresses."
+        },
+        {
+          "text": "Add network ACL rules on the private subnets that allow port 5432 to the database only from the current IP addresses of the `payments` tasks.",
+          "correct": false,
+          "why": "The addresses change with every deployment, and every service shares the same subnets, so subnet-level rules can't tell the services apart."
+        },
+        {
+          "text": "Allow inbound TCP 5432 on the database's security group from the CIDR blocks of the private subnets.",
+          "correct": false,
+          "why": "Every service in those subnets would be allowed, not only payments."
+        },
+        {
+          "text": "Attach a policy that allows `rds:*` on the database to the `payments` task role only.",
+          "correct": false,
+          "why": "IAM permissions on the RDS API don't control network connections to the database engine on port 5432."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-networking-awsvpc.html",
+        "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-009",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "API Gateway"
+      ],
+      "lesson": "serverless/api-gateway",
+      "type": "single",
+      "stem": "A logistics company exposes a business-to-business API with a Regional REST API in Amazon API Gateway, on the custom domain `api.partners.example.com`. Each partner's systems must authenticate with a client certificate issued by the company's own certificate authority, and connections without a valid certificate must be refused before reaching the backend. Which solution meets these requirements with the LEAST custom code?",
+      "explanation": "API Gateway can require mutual TLS on a custom domain name: clients present a certificate during the TLS handshake, and API Gateway checks it against a truststore you upload to S3.",
+      "options": [
+        {
+          "text": "Issue an API key to each partner through a usage plan, and require the key on every method.",
+          "correct": false,
+          "why": "API keys identify callers for quotas and throttling; they're not an authentication mechanism and don't involve certificates."
+        },
+        {
+          "text": "Write a Lambda authorizer that reads each partner's client certificate from a request header and validates it against the company's CA.",
+          "correct": false,
+          "why": "Without mutual TLS, no client certificate is presented to API Gateway, so there's nothing reliable for the authorizer to check."
+        },
+        {
+          "text": "Require mutual TLS on the custom domain name, with the company CA's certificate in a truststore in S3.",
+          "correct": true,
+          "why": "API Gateway rejects handshakes without a certificate signed by the company's CA, so unauthenticated clients never reach the backend."
+        },
+        {
+          "text": "Attach an AWS WAF web ACL with an IP set that holds each partner's public IP addresses.",
+          "correct": false,
+          "why": "An IP allow list isn't certificate-based authentication, and partners' addresses change."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/rest-api-mutual-tls.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-010",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "ECR",
+        "Inspector"
+      ],
+      "lesson": "serverless/containers",
+      "type": "single",
+      "stem": "A security team wants every container image in the company's Amazon ECR repositories checked for vulnerabilities in operating system packages and in programming language packages, such as Python and Java libraries. Images must be checked again automatically when new vulnerabilities are published, not only when they're pushed. Which solution meets these requirements?",
+      "explanation": "ECR's enhanced scanning uses Amazon Inspector, which covers language packages and rescans images continuously as new vulnerabilities are published.",
+      "options": [
+        {
+          "text": "Turn on ECR basic scanning with scan on push for every repository.",
+          "correct": false,
+          "why": "Basic scanning looks for operating system vulnerabilities when an image is pushed or scanned by hand; it doesn't rescan continuously or cover language packages."
+        },
+        {
+          "text": "Turn on GuardDuty Runtime Monitoring for the ECS and EKS clusters that run the images.",
+          "correct": false,
+          "why": "Runtime Monitoring detects threats in running workloads, such as suspicious processes; it doesn't list package vulnerabilities in stored images."
+        },
+        {
+          "text": "Configure Amazon Macie to scan the repositories every day.",
+          "correct": false,
+          "why": "Macie finds sensitive data in S3; it doesn't scan container images for vulnerabilities."
+        },
+        {
+          "text": "Turn on ECR enhanced scanning (Amazon Inspector) with continuous scanning.",
+          "correct": true,
+          "why": "Inspector scans operating system and language packages, and rescans images automatically when new vulnerability data arrives."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-enhanced.html",
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-basic.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-011",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "Cognito"
+      ],
+      "lesson": "serverless/step-functions-cognito",
+      "type": "single",
+      "stem": "A startup is building a web application for consumers. Users must be able to sign up with an email address and password or sign in with their existing Google or Apple accounts, and the application must support MFA. The team wants to write and host as little authentication code as possible. Which solution meets these requirements?",
+      "explanation": "A Cognito user pool is a user directory that handles sign-up, sign-in and MFA, and it can federate social identity providers. Its managed login pages remove the need to build sign-in screens.",
+      "options": [
+        {
+          "text": "An Amazon Cognito identity pool configured with Google and Apple as identity providers, issuing temporary credentials to each user.",
+          "correct": false,
+          "why": "An identity pool exchanges identities for AWS credentials; it isn't a user directory and offers no email and password sign-up or MFA of its own."
+        },
+        {
+          "text": "IAM Identity Center with Google as an external identity provider.",
+          "correct": false,
+          "why": "Identity Center gives a workforce access to AWS accounts and business applications, not consumers access to the startup's own app."
+        },
+        {
+          "text": "A Cognito user pool with Google and Apple as identity providers, MFA, and managed login pages.",
+          "correct": true,
+          "why": "The user pool stores email users, federates the social logins into the same directory and issues tokens the application can verify, with no authentication server to run."
+        },
+        {
+          "text": "An IAM user for each customer, with MFA required by an IAM policy.",
+          "correct": false,
+          "why": "IAM users are for access to AWS itself, are limited in number and would expose the account to every customer."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-social-idp.html",
+        "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-012",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "CloudFront"
+      ],
+      "lesson": "dns-edge/edge-security",
+      "type": "single",
+      "stem": "A streaming company serves licensed films through an Amazon CloudFront distribution. Its licence allows viewing only from the United States and Canada. Viewers elsewhere must receive an error, and the company wants the simplest solution at no extra cost. What should a solutions architect do?",
+      "explanation": "CloudFront's geographic restriction allows or blocks whole countries for a distribution and answers other viewers with 403, at no additional charge.",
+      "options": [
+        {
+          "text": "Create Route 53 geolocation records that resolve the domain only for the United States and Canada.",
+          "correct": false,
+          "why": "DNS answers can be cached, forwarded or bypassed with the distribution's own domain name, so viewers elsewhere could still reach the films."
+        },
+        {
+          "text": "Turn on geographic restrictions for the distribution with an allow list of the United States and Canada.",
+          "correct": true,
+          "why": "CloudFront looks up each viewer's country and refuses requests from anywhere else, with nothing to build or pay for."
+        },
+        {
+          "text": "Serve the films with CloudFront signed URLs that expire after a few hours.",
+          "correct": false,
+          "why": "Signed URLs control who may download and for how long, not from which country."
+        },
+        {
+          "text": "Add a bucket policy on the origin bucket that allows only the two countries' IP address ranges with `aws:SourceIp`.",
+          "correct": false,
+          "why": "Requests reach the bucket from CloudFront, not from viewers, and maintaining country IP ranges by hand is impractical."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/georestrictions.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-013",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "WAF",
+        "CloudFront"
+      ],
+      "lesson": "security/edge-protection",
+      "type": "single",
+      "stem": "An online retailer's sign-in page, served through Amazon CloudFront, is under a credential stuffing attack: attackers try username and password pairs leaked from other websites. The requests come from thousands of IP addresses, each sending only a few attempts an hour. Which solution BEST protects the sign-in page?",
+      "explanation": "AWS WAF's account takeover prevention (ATP) managed rule group inspects requests to the login endpoint, checks credentials against a database of stolen ones, and tracks failures per client session and IP address.",
+      "options": [
+        {
+          "text": "Add the AWS WAF account takeover prevention (ATP) managed rule group for the sign-in path to the distribution's web ACL.",
+          "correct": true,
+          "why": "It's built for this attack: it flags logins that use known stolen credentials and blocks clients with suspicious patterns of failed logins, even at a low rate per IP address."
+        },
+        {
+          "text": "Add an AWS WAF rate-based rule to the distribution's web ACL that blocks any IP address sending more than 100 requests in 5 minutes.",
+          "correct": false,
+          "why": "Each address sends only a few requests, far below any reasonable rate limit, so the attack stays under it."
+        },
+        {
+          "text": "Subscribe to AWS Shield Advanced for the distribution.",
+          "correct": false,
+          "why": "Shield Advanced targets DDoS attacks; a slow, distributed attempt to log in with stolen credentials isn't a volumetric attack."
+        },
+        {
+          "text": "Turn on Amazon GuardDuty in the account.",
+          "correct": false,
+          "why": "GuardDuty analyses AWS logs for threats to the account and workloads; it doesn't inspect HTTP requests to the retailer's sign-in page."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/waf/latest/developerguide/waf-atp.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-014",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "ECS",
+        "Fargate",
+        "Secrets Manager",
+        "IAM"
+      ],
+      "lesson": "serverless/containers",
+      "type": "single",
+      "stem": "An ECS task definition for a Fargate service references a database password stored in Secrets Manager in its `secrets` section, to be injected as an environment variable. New tasks fail to start with an error that the secret can't be retrieved. The task role already allows `secretsmanager:GetSecretValue` on the secret. What should a solutions architect change?",
+      "explanation": "Secrets referenced in a task definition are fetched by the ECS agent before the containers start, using the task execution role. The task role is what the application code uses afterwards.",
+      "options": [
+        {
+          "text": "Allow `secretsmanager:GetSecretValue` on the secret (and `kms:Decrypt` for its key) in the task execution role.",
+          "correct": true,
+          "why": "The execution role is the identity that retrieves secrets for the task definition at launch, so the permission must be there."
+        },
+        {
+          "text": "Allow `secretsmanager:DescribeSecret` in the task role as well.",
+          "correct": false,
+          "why": "The task role isn't used to inject secrets at launch, so more permissions on it don't help."
+        },
+        {
+          "text": "Add a resource-based policy to the secret that allows the ECS service principal `ecs.amazonaws.com` to call `secretsmanager:GetSecretValue`.",
+          "correct": false,
+          "why": "ECS retrieves the secret with the task execution role, not as a service principal, so this policy wouldn't be used."
+        },
+        {
+          "text": "Move the password to a plain environment variable in the task definition.",
+          "correct": false,
+          "why": "It removes the error by exposing the password in the task definition, which defeats the purpose of Secrets Manager."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-secrets-manager.html",
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-015",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "ACM",
+        "ELB",
+        "Route 53"
+      ],
+      "lesson": "security/edge-protection",
+      "type": "single",
+      "stem": "A public website uses an ACM certificate for `shop.example.com` on its Application Load Balancer. The certificate was requested with email validation, and last year it nearly expired because the renewal email went to a former employee's mailbox. The domain is hosted in Route 53. The company wants certificate renewals to need no human action. What should a solutions architect do?",
+      "explanation": "ACM renews DNS-validated certificates automatically while the validation CNAME record stays in place, but an email-validated certificate needs a domain owner to approve every renewal.",
+      "options": [
+        {
+          "text": "Import a certificate bought from a commercial certificate authority into ACM and attach it to the listener.",
+          "correct": false,
+          "why": "ACM doesn't renew imported certificates; someone must import a new one before each expiry."
+        },
+        {
+          "text": "Request a new certificate with DNS validation, create its CNAME record in Route 53, and swap it onto the listener.",
+          "correct": true,
+          "why": "As long as the CNAME record exists, ACM renews the certificate on its own, and the ARN stays the same after each renewal."
+        },
+        {
+          "text": "Create an EventBridge rule on ACM's expiry events that emails the security team 45 days before the certificate expires.",
+          "correct": false,
+          "why": "A reminder still depends on a person approving the renewal; nothing becomes automatic."
+        },
+        {
+          "text": "Put a CloudFront distribution in front of the load balancer, because certificates on CloudFront renew without validation.",
+          "correct": false,
+          "why": "CloudFront uses ACM certificates with the same validation rules, so an email-validated one still needs approval."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html",
+        "https://docs.aws.amazon.com/acm/latest/userguide/email-renewal-validation.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-016",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "S3",
+        "KMS"
+      ],
+      "lesson": "object-storage/access-encryption",
+      "type": "single",
+      "stem": "A healthcare company stores lab results in an S3 bucket. A new regulation requires two independent layers of encryption at rest for this data. The company must control the keys in AWS KMS and see every use of them in CloudTrail, and it doesn't want to build encryption into its applications. Which solution meets these requirements?",
+      "explanation": "DSSE-KMS is S3 server-side encryption that applies two independent layers of AES-256 encryption with AWS KMS keys, for rules that require multilayer encryption.",
+      "options": [
+        {
+          "text": "Set default encryption to SSE-KMS with a customer managed key, and turn on S3 Bucket Keys.",
+          "correct": false,
+          "why": "SSE-KMS applies a single layer of encryption; Bucket Keys only cut the number of KMS requests."
+        },
+        {
+          "text": "Keep SSE-S3 as the default encryption and also require SSE-KMS headers on uploads, so each object gets both.",
+          "correct": false,
+          "why": "An object is encrypted with one server-side method; SSE-S3 and SSE-KMS don't stack. Two layers on the server side is what DSSE-KMS provides."
+        },
+        {
+          "text": "Set the bucket's default encryption to DSSE-KMS with a customer managed key.",
+          "correct": true,
+          "why": "S3 encrypts each object twice, one layer using a data key from KMS, and KMS logs key use in CloudTrail; the applications don't change."
+        },
+        {
+          "text": "Encrypt each file with the AWS Encryption SDK inside the applications, then upload it with SSE-KMS.",
+          "correct": false,
+          "why": "That gives two layers, but it means building encryption into every application, which the company wants to avoid."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingDSSEncryption.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-017",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "ElastiCache"
+      ],
+      "lesson": "security/encryption-choices",
+      "type": "multi",
+      "pick": 2,
+      "stem": "Two applications will share a new ElastiCache for Valkey replication group. The security team requires that all traffic between the applications and the cache is encrypted, and that each application can read and write only its own keys (`orders:*` and `catalog:*`), with its own credentials. Which actions together meet these requirements?",
+      "explanation": "Encryption in transit adds TLS between clients and the cache. Role-based access control gives each client its own user and password with an access string limiting its commands and keys, and it requires in-transit encryption.",
+      "options": [
+        {
+          "text": "Set a single AUTH token on the replication group and give it to both applications.",
+          "correct": false,
+          "why": "One shared token can't tell the applications apart; any client with it has full access to every key."
+        },
+        {
+          "text": "Turn on in-transit encryption (TLS) for the replication group.",
+          "correct": true,
+          "why": "All connections between clients and the nodes are encrypted, which RBAC also requires."
+        },
+        {
+          "text": "Turn on encryption at rest with a customer managed KMS key.",
+          "correct": false,
+          "why": "It protects data on disk and in backups, not traffic between the applications and the cache."
+        },
+        {
+          "text": "Put each application in its own security group and allow both on the cache's port.",
+          "correct": false,
+          "why": "Security groups control which hosts may connect; they don't encrypt traffic or limit which keys a client can use."
+        },
+        {
+          "text": "Create an RBAC user for each application with an access string limited to its key prefix, and assign a user group with both users to the replication group.",
+          "correct": true,
+          "why": "Each application authenticates with its own credentials, and the access strings keep each one to its own keys."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/in-transit-encryption.html",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Clusters.RBAC.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-018",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "KMS",
+        "S3"
+      ],
+      "lesson": "security/kms",
+      "type": "single",
+      "stem": "Objects in an S3 bucket are encrypted with SSE-KMS under a customer managed key. Two days ago, an administrator scheduled that key for deletion by mistake, with the default waiting period. Since then, every read of the objects fails with a KMS error. What should a solutions architect do to restore access without losing data?",
+      "explanation": "A key pending deletion can't be used for any cryptographic operation, but deletion can be cancelled at any time during the waiting period (7 to 30 days, 30 by default). After cancellation the key is disabled until it's enabled again.",
+      "options": [
+        {
+          "text": "Create a new customer managed key, give it the old key's alias, and point the bucket's default encryption at it.",
+          "correct": false,
+          "why": "A different key can't decrypt data encrypted under the old one; an alias is only a name."
+        },
+        {
+          "text": "Let the deletion complete, then ask AWS Support to restore the key from its backups.",
+          "correct": false,
+          "why": "Once a KMS key is deleted, it's gone and its data can't be decrypted; AWS can't restore it."
+        },
+        {
+          "text": "Copy the objects to a new bucket that uses SSE-S3.",
+          "correct": false,
+          "why": "Copying requires decrypting the objects, which fails while the key is pending deletion."
+        },
+        {
+          "text": "Cancel the scheduled key deletion, then enable the key again.",
+          "correct": true,
+          "why": "The key and its key material are intact during the waiting period, so the objects become readable again as soon as the key is enabled."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html",
+        "https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys-cancelling-key-deletion.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-019",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "CloudFront",
+        "ELB",
+        "ACM"
+      ],
+      "lesson": "dns-edge/cloudfront",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A web application runs behind an internet-facing Application Load Balancer and is served to users through an Amazon CloudFront distribution on `shop.example.com`. A new rule requires traffic to be encrypted on every hop, from the browser to CloudFront and from CloudFront to the load balancer. The load balancer has an HTTPS listener with an ACM certificate for `origin.shop.example.com`. Which actions together meet this requirement?",
+      "explanation": "CloudFront has two separate HTTPS settings: the viewer protocol policy for browsers, and the origin protocol policy for its connections to a custom origin such as a load balancer.",
+      "options": [
+        {
+          "text": "Attach an origin access control to the load balancer origin.",
+          "correct": false,
+          "why": "Origin access control signs requests to origins such as S3 buckets; it doesn't apply to a load balancer or encrypt traffic."
+        },
+        {
+          "text": "Attach the load balancer's ACM certificate from its own Region to the distribution.",
+          "correct": false,
+          "why": "A distribution can only use ACM certificates from `us-east-1`, and certificates for viewers don't change how CloudFront talks to the origin."
+        },
+        {
+          "text": "Set the cache behaviours' viewer protocol policy to Redirect HTTP to HTTPS or HTTPS only.",
+          "correct": true,
+          "why": "Browsers then reach CloudFront only over HTTPS."
+        },
+        {
+          "text": "Set the origin protocol policy to HTTPS only, with the origin domain `origin.shop.example.com`, which matches the listener's certificate.",
+          "correct": true,
+          "why": "CloudFront then connects to the load balancer over TLS and can validate the certificate against the origin's name."
+        },
+        {
+          "text": "Turn on field-level encryption for all requests.",
+          "correct": false,
+          "why": "Field-level encryption protects a few chosen form fields in POST requests; it doesn't encrypt the connections."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-viewers-to-cloudfront.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-020",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "Lambda"
+      ],
+      "lesson": "serverless/lambda-architecture",
+      "type": "single",
+      "stem": "A Lambda function is invoked asynchronously for every flash-sale event and sends push notifications to the app's users. During a traffic spike the function was throttled, and events waited in Lambda's asynchronous queue for hours, so users received notifications for sales that had already ended. A notification more than 15 minutes old is worthless. Which change meets this requirement with the LEAST effort?",
+      "explanation": "For asynchronous invocations, the maximum event age sets how long Lambda keeps an event in its queue (up to 6 hours, the default); older events are discarded instead of processed.",
+      "options": [
+        {
+          "text": "Set the function's retry attempts for asynchronous invocations to 0.",
+          "correct": false,
+          "why": "Retry attempts apply when the function returns an error; throttled events still wait in the queue for up to 6 hours."
+        },
+        {
+          "text": "Add an on-failure destination that sends events that couldn't be processed to an SQS queue.",
+          "correct": false,
+          "why": "A destination keeps a record of discarded events; it doesn't stop old events from being processed."
+        },
+        {
+          "text": "Set the function's maximum event age for asynchronous invocations to 15 minutes.",
+          "correct": true,
+          "why": "Lambda drops events older than 15 minutes instead of retrying throttled events for up to 6 hours."
+        },
+        {
+          "text": "Lower the function's timeout to 15 minutes so that old events are cut off.",
+          "correct": false,
+          "why": "The timeout limits how long one invocation runs, not how long an event waits before it starts."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-configuring.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-021",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "Step Functions",
+        "Lambda",
+        "S3"
+      ],
+      "lesson": "serverless/step-functions-cognito",
+      "type": "single",
+      "stem": "Every night, a photo platform must run an analysis on about 3 million images stored in S3. Each image takes about 2 seconds with a Lambda function. The run must finish within an hour, retry failed images, and produce a list of the images that still failed. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "A Distributed Map state reads a large list of items, such as objects under an S3 prefix, and runs a child workflow per batch with high parallelism, with retries and a report of failed items.",
+      "options": [
+        {
+          "text": "A Step Functions Distributed Map over the image prefix that invokes the function per batch, with retries.",
+          "correct": true,
+          "why": "It fans out to thousands of parallel child executions, retries failures per item, and records which items failed, with nothing to operate."
+        },
+        {
+          "text": "One Lambda function that lists the bucket and processes the images in a loop.",
+          "correct": false,
+          "why": "A single function processes one image at a time and stops at its timeout, so it can't finish 3 million images in an hour."
+        },
+        {
+          "text": "A Step Functions Standard workflow with an inline Map state that iterates over all 3 million keys, listed by a first Lambda step.",
+          "correct": false,
+          "why": "An inline Map runs inside one execution, with limited parallelism and the execution's history and payload limits, which 3 million items exceed."
+        },
+        {
+          "text": "A cron job on an EC2 instance that starts worker threads for the images.",
+          "correct": false,
+          "why": "It works only with servers to manage, scale and retry by hand, which is more overhead."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-022",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "EventBridge",
+        "Lambda"
+      ],
+      "lesson": "decoupling/eventbridge",
+      "type": "single",
+      "stem": "A clinic booking application must send each patient a reminder exactly 24 hours before their appointment. There are millions of appointments, and patients book, move and cancel them at any time. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "EventBridge Scheduler can create one-time schedules (`at()` expressions) at large scale, each with its own target and payload, and delete them automatically after they run.",
+      "options": [
+        {
+          "text": "Send a message to an SQS queue for each appointment, with a delivery delay that releases it 24 hours before the appointment.",
+          "correct": false,
+          "why": "SQS delays are at most 15 minutes, so a queue can't hold a message back for a day."
+        },
+        {
+          "text": "Create an EventBridge rule with a cron expression for each appointment.",
+          "correct": false,
+          "why": "Rules are designed for event patterns and recurring schedules, and an event bus allows only a limited number of rules, far fewer than millions."
+        },
+        {
+          "text": "Run a Lambda function every minute that scans the appointments table for reminders due and sends them.",
+          "correct": false,
+          "why": "It works, but the scan grows with the table, needs tracking of what was sent, and is code the team must run and scale."
+        },
+        {
+          "text": "A one-time EventBridge Scheduler schedule per appointment, deleted after it runs and updated when the booking changes.",
+          "correct": true,
+          "why": "Each reminder fires on time by itself, the default quota is millions of schedules per Region, and completed schedules clean themselves up."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html",
+        "https://docs.aws.amazon.com/scheduler/latest/UserGuide/scheduler-quotas.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-023",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "SQS",
+        "Lambda"
+      ],
+      "lesson": "decoupling/sqs",
+      "type": "single",
+      "stem": "Orders from a web shop go to an SQS queue that a Lambda function processes. A bug in a new release made 4,000 order messages fail repeatedly, and the queue's redrive policy moved them to a dead-letter queue. The bug is now fixed. The team wants those orders processed by the same function in the normal way, with the LEAST effort. What should a solutions architect do?",
+      "explanation": "SQS dead-letter queue redrive (the console or `StartMessageMoveTask`) moves messages from a DLQ back to their source queue, or to another queue of the same type, at a rate you can limit.",
+      "options": [
+        {
+          "text": "Write a script that receives each message from the dead-letter queue, sends it to the source queue and deletes it.",
+          "correct": false,
+          "why": "It does what a redrive does, but someone must write, run and check the script."
+        },
+        {
+          "text": "Start a dead-letter queue redrive from the console that moves the 4,000 messages back to their source queue.",
+          "correct": true,
+          "why": "SQS moves the 4,000 messages to the source queue, where the fixed function processes them like any new order."
+        },
+        {
+          "text": "Raise `maxReceiveCount` on the source queue so the messages return to it automatically.",
+          "correct": false,
+          "why": "The redrive policy only moves messages into the dead-letter queue; it never moves them back."
+        },
+        {
+          "text": "Wait for the messages' retention period to end in the dead-letter queue, after which SQS returns them to the source queue.",
+          "correct": false,
+          "why": "Messages whose retention period ends are deleted, not returned."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-024",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "EventBridge",
+        "SQS"
+      ],
+      "lesson": "decoupling/eventbridge",
+      "type": "single",
+      "stem": "An EventBridge rule sends every `OrderShipped` event to a partner's tracking API through an API destination. The partner's API was down for 30 hours during a migration, and some events from that period never reached the partner; nobody can tell which ones. The company wants every event that can't be delivered to be kept so it can be sent again. Which change meets this requirement?",
+      "explanation": "EventBridge retries a target for up to 24 hours and 185 attempts by default, then drops the event. A dead-letter queue on the target keeps events that couldn't be delivered, with the error details.",
+      "options": [
+        {
+          "text": "Raise the target's retry policy to keep retrying for 48 hours.",
+          "correct": false,
+          "why": "The retry policy allows at most 24 hours (86,400 seconds), so a 30-hour outage would still drop events."
+        },
+        {
+          "text": "Configure an SQS standard queue as the dead-letter queue of the rule's target.",
+          "correct": true,
+          "why": "Events that fail after all retries land in the queue with the rule, target and error, ready to be resent once the partner is back."
+        },
+        {
+          "text": "Set the target's retry attempts to 0 so that failures are reported at once.",
+          "correct": false,
+          "why": "Without a dead-letter queue, events would simply be dropped sooner."
+        },
+        {
+          "text": "Add a second target to the rule: a Lambda function that copies every event into a DynamoDB table.",
+          "correct": false,
+          "why": "It keeps every event, but nobody would know which ones the partner missed; a dead-letter queue holds exactly the failed ones."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html",
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-025",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "Lambda"
+      ],
+      "lesson": "serverless/lambda-architecture",
+      "type": "single",
+      "stem": "A payment provider sends webhook notifications as HTTPS POST requests to a single URL. One Lambda function processes them and verifies each request's HMAC signature in its code. The team doesn't need per-client throttling, API keys, caching or a custom domain, and wants the simplest and cheapest setup. Which solution meets these requirements?",
+      "explanation": "A Lambda function URL gives one function its own HTTPS endpoint at no extra charge, which suits single-function webhooks that authenticate requests themselves.",
+      "options": [
+        {
+          "text": "Create an API Gateway REST API with a usage plan and an API key for the provider, integrated with the function.",
+          "correct": false,
+          "why": "It works, but it adds a service, a per-request charge and features the team said it doesn't need."
+        },
+        {
+          "text": "Put the function behind an Application Load Balancer as a Lambda target.",
+          "correct": false,
+          "why": "A load balancer is billed by the hour even when idle, which is more cost than one webhook needs."
+        },
+        {
+          "text": "Run the webhook receiver as an ECS service on Fargate behind a load balancer.",
+          "correct": false,
+          "why": "Containers and a load balancer running all the time are more to manage and pay for than a single function."
+        },
+        {
+          "text": "Create a function URL for the function with the auth type `NONE`, and give that URL to the payment provider.",
+          "correct": true,
+          "why": "The function gets an HTTPS endpoint directly, with no API to manage and no extra service charges; the HMAC check in the code authenticates each request."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/urls-configuration.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-026",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "SQS",
+        "DynamoDB"
+      ],
+      "lesson": "decoupling/sqs",
+      "type": "single",
+      "stem": "A worker reads payment requests from an SQS standard queue and charges customers' cards. The visibility timeout is well above the processing time, yet a few customers a month are charged twice for the same order. The company must never charge an order twice and wants to keep the queue's throughput. What should a solutions architect do?",
+      "explanation": "Standard queues deliver each message at least once, so a message can occasionally arrive twice. Consumers that do something non-repeatable must be idempotent, for example by recording each order ID with a conditional write before acting.",
+      "options": [
+        {
+          "text": "Record each order ID with a conditional DynamoDB write before charging, and skip orders already recorded.",
+          "correct": true,
+          "why": "Only the first delivery of an order succeeds in the conditional write, so duplicates are recognised and never charged, whatever the queue delivers."
+        },
+        {
+          "text": "Increase the visibility timeout further, to 12 hours.",
+          "correct": false,
+          "why": "Duplicates from at-least-once delivery happen even with a correct timeout, and a long timeout delays retries after real failures."
+        },
+        {
+          "text": "Switch to a FIFO queue with content-based deduplication.",
+          "correct": false,
+          "why": "Deduplication drops duplicate sends within 5 minutes, but a worker that charges and fails before deleting the message still receives it again later."
+        },
+        {
+          "text": "Turn on long polling with a receive wait time of 20 seconds, so workers get fewer duplicate deliveries.",
+          "correct": false,
+          "why": "Long polling reduces empty receives; it has no effect on duplicate deliveries."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ConditionExpressions.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-027",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "SQS",
+        "Lambda"
+      ],
+      "lesson": "decoupling/sqs",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A Lambda function processes image-moderation jobs from an SQS standard queue whose visibility timeout is 2 minutes. Last week the team raised the function's timeout from 1 minute to 5 minutes for larger images, and since then many jobs are processed twice. The team also sees thousands of invocations an hour that each handle only one or two messages and wants fewer, larger batches; a job may wait up to 30 seconds before it starts. Which actions together meet these requirements?",
+      "explanation": "For an SQS event source, AWS recommends a visibility timeout of at least six times the function timeout, plus the batch window. A batch window lets Lambda gather bigger batches, up to 10,000 messages for a standard queue.",
+      "options": [
+        {
+          "text": "Raise the queue's visibility timeout to about 31 minutes: six times the function timeout plus the batch window.",
+          "correct": true,
+          "why": "Messages stay hidden while a batch runs and while Lambda retries after throttling, so a second invocation doesn't receive them."
+        },
+        {
+          "text": "Set the function's timeout back to 1 minute.",
+          "correct": false,
+          "why": "Large images would time out again, which is why the timeout was raised."
+        },
+        {
+          "text": "Set the event source mapping's batch size to 100 and its batch window to 30 seconds.",
+          "correct": true,
+          "why": "Lambda waits up to 30 seconds to gather up to 100 messages, so each invocation handles many jobs."
+        },
+        {
+          "text": "Move the jobs to an SQS FIFO queue to stop the duplicates.",
+          "correct": false,
+          "why": "A FIFO queue also redelivers a message whose visibility timeout runs out; the cause is a timeout shorter than the processing time."
+        },
+        {
+          "text": "Set reserved concurrency on the function to 1 so that each invocation receives more messages.",
+          "correct": false,
+          "why": "It slows processing and causes throttling; batch size and batch window control how many messages an invocation gets."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-028",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "EventBridge"
+      ],
+      "lesson": "decoupling/eventbridge",
+      "type": "single",
+      "stem": "Each new customer order is published as an event on an EventBridge event bus. Every order must also be sent to a SaaS CRM's HTTPS API, which uses OAuth client credentials and accepts at most 20 requests per second. The team wants retries on failure and no code to maintain. Which solution meets these requirements?",
+      "explanation": "An EventBridge API destination sends events to an HTTPS endpoint as a rule target, with authorization handled by a connection (including OAuth) and an invocation rate limit.",
+      "options": [
+        {
+          "text": "Target a Lambda function that calls the CRM API, with reserved concurrency to limit the request rate.",
+          "correct": false,
+          "why": "It works, but the team must write and maintain the OAuth and HTTP code, and concurrency limits don't map exactly to requests per second."
+        },
+        {
+          "text": "Subscribe the CRM's HTTPS endpoint to an SNS topic and route the events to the topic.",
+          "correct": false,
+          "why": "SNS HTTPS subscriptions don't obtain OAuth client-credential tokens, so the CRM would reject the requests."
+        },
+        {
+          "text": "An EventBridge API destination with an OAuth connection and a rate limit of 20 per second.",
+          "correct": true,
+          "why": "EventBridge obtains and refreshes the OAuth token, keeps to the rate limit, and retries failed deliveries, with no code."
+        },
+        {
+          "text": "Target an SQS queue with the rule, and give the CRM's AWS account permission to read the orders from it.",
+          "correct": false,
+          "why": "A SaaS CRM expects requests to its own API; it doesn't poll a customer's SQS queue."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-api-destinations.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-029",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "EC2 Auto Scaling",
+        "ELB",
+        "EC2"
+      ],
+      "lesson": "review/stateless-web",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A ticketing website runs on EC2 instances in an Auto Scaling group behind an Application Load Balancer. At peak it needs 12 instances, and today it runs 12 instances across two Availability Zones. The business requires the site to keep serving peak traffic if one Availability Zone fails, without depending on launching new instances during the failure. Which actions together meet this requirement at the LOWEST cost?",
+      "explanation": "Static stability means running, before any failure, enough capacity in the remaining zones to carry the load if one zone is lost. The more zones you use, the less extra capacity that takes.",
+      "options": [
+        {
+          "text": "Keep two zones and rely on Auto Scaling to launch replacement instances in the healthy zone.",
+          "correct": false,
+          "why": "That depends on launching instances during the failure, which the requirement rules out."
+        },
+        {
+          "text": "Add subnets in a third Availability Zone to the Auto Scaling group.",
+          "correct": true,
+          "why": "With three zones, losing one removes a third of the capacity instead of half."
+        },
+        {
+          "text": "Keep two zones and run 24 instances, 12 in each zone.",
+          "correct": false,
+          "why": "It survives a zone failure without launches, but it costs six more instances than 18 spread over three zones."
+        },
+        {
+          "text": "Set the group's minimum and desired capacity to 18, six per zone.",
+          "correct": true,
+          "why": "Any two zones then run 12 instances, enough for peak, with no launches needed during a failure."
+        },
+        {
+          "text": "Add a warm pool of stopped instances in each zone to the Auto Scaling group.",
+          "correct": false,
+          "why": "Starting warm-pool instances is still a scaling action during the failure, and they need time to start before serving."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_withstand_component_failures_static_stability.html",
+        "https://docs.aws.amazon.com/whitepapers/latest/aws-fault-isolation-boundaries/static-stability.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-030",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "Global Accelerator",
+        "ELB"
+      ],
+      "lesson": "dns-edge/global-accelerator",
+      "type": "single",
+      "stem": "Hundreds of thousands of IoT devices connect over MQTT (TCP port 8883) to a service that runs behind Network Load Balancers in two Regions. The devices' firmware caches DNS answers for 24 hours and can't be changed. If one Region fails, devices must reconnect to the other Region within about a minute. Which solution meets these requirements?",
+      "explanation": "Global Accelerator gives fixed anycast IP addresses and moves traffic between endpoints on health, so failover doesn't depend on DNS caches. It also handles non-HTTP TCP traffic.",
+      "options": [
+        {
+          "text": "Create Route 53 failover records with a 60-second TTL and health checks on the primary Region.",
+          "correct": false,
+          "why": "Route 53 would change its answer quickly, but devices keep the old answer for 24 hours, so they'd keep trying the failed Region."
+        },
+        {
+          "text": "Put a CloudFront distribution in front of the Network Load Balancers with an origin group.",
+          "correct": false,
+          "why": "CloudFront serves HTTP and HTTPS; it can't carry MQTT over raw TCP."
+        },
+        {
+          "text": "Turn on cross-zone load balancing on both Network Load Balancers.",
+          "correct": false,
+          "why": "Cross-zone load balancing spreads traffic across zones within one Region; it doesn't help when a whole Region fails."
+        },
+        {
+          "text": "A Global Accelerator with a TCP listener on port 8883 and an endpoint group in each Region.",
+          "correct": true,
+          "why": "The devices always connect to the same addresses, and Global Accelerator sends new connections to the healthy Region within seconds, whatever their DNS cache holds."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/global-accelerator/latest/dg/introduction-how-it-works.html",
+        "https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoint-groups-health-check-options.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-031",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "ECS",
+        "EC2"
+      ],
+      "lesson": "serverless/containers",
+      "type": "single",
+      "stem": "An ECS service runs 6 tasks on a cluster of EC2 instances in an Auto Scaling group that spans three Availability Zones. To save money, the team set the service's placement strategy to binpack on memory. During an outage of one Availability Zone, the whole service went down, because all 6 tasks were on two instances in that zone. What should a solutions architect change?",
+      "explanation": "Task placement strategies decide where ECS puts tasks on EC2 capacity. Spreading by Availability Zone first, then bin packing within each zone, keeps both availability and efficient use of instances.",
+      "options": [
+        {
+          "text": "Add a placement constraint that runs the tasks only on instances of one instance type with enough memory for two tasks each.",
+          "correct": false,
+          "why": "Constraints limit which instances qualify; they don't spread tasks across zones."
+        },
+        {
+          "text": "Raise the service's minimum healthy percent to 100.",
+          "correct": false,
+          "why": "It affects deployments, keeping tasks running while new ones start; it doesn't change where tasks are placed."
+        },
+        {
+          "text": "Spread on `attribute:ecs.availability-zone` first, then binpack on memory.",
+          "correct": true,
+          "why": "Tasks are balanced across the three zones first, so one zone's failure leaves the others running, and instances within each zone are still filled efficiently."
+        },
+        {
+          "text": "Change the strategy to random placement.",
+          "correct": false,
+          "why": "Random placement doesn't guarantee balance; tasks can still end up in one zone."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-032",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "CloudFront",
+        "ELB",
+        "EC2"
+      ],
+      "lesson": "dns-edge/cloudfront",
+      "type": "single",
+      "stem": "A news website serves articles through CloudFront from an origin of EC2 instances behind an Application Load Balancer in one Region. Articles are cached for 60 seconds so that updates appear quickly. During a 20-minute origin outage, readers received 502 errors even for articles that had been cached minutes earlier. The company wants readers to keep getting the last cached copy for up to a day when the origin fails. Which solution meets these requirements with the LEAST change and cost?",
+      "explanation": "The `stale-if-error` directive tells CloudFront it may keep serving an expired cached object when the origin is unreachable or returns a 5xx error, for the time given.",
+      "options": [
+        {
+          "text": "Raise the cache TTL for articles to 24 hours.",
+          "correct": false,
+          "why": "Readers would see updates up to a day late even when the origin is healthy."
+        },
+        {
+          "text": "Have the origin send `Cache-Control: max-age=60, stale-if-error=86400` with each article.",
+          "correct": true,
+          "why": "Articles still refresh every minute when the origin is healthy, and CloudFront serves the last copy for up to a day when the origin fails."
+        },
+        {
+          "text": "Build a second origin stack in another Region and add an origin group to the distribution.",
+          "correct": false,
+          "why": "It improves availability, but running a second copy of the application costs far more than a header change."
+        },
+        {
+          "text": "Configure a custom error response that returns a static error page from S3 for 502 errors.",
+          "correct": false,
+          "why": "Readers would get a friendlier error page, not the article they asked for."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-033",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "Lambda",
+        "CloudWatch",
+        "API Gateway"
+      ],
+      "lesson": "serverless/lambda-architecture",
+      "type": "single",
+      "stem": "A Lambda function behind an API Gateway API handles checkout. The team wants each new version to receive 10% of the traffic for 10 minutes first, and to roll back automatically if a CloudWatch alarm on the function's errors goes off; otherwise all traffic should move to the new version. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "A Lambda alias can split traffic between two versions by weight. A CodeDeploy deployment of the alias (for example through AWS SAM) shifts the weights on a canary schedule and rolls back on a CloudWatch alarm.",
+      "options": [
+        {
+          "text": "Deploy through a `live` alias with a CodeDeploy canary (10% for 10 minutes) that rolls back on the alarm.",
+          "correct": true,
+          "why": "CodeDeploy shifts the alias weights for you, watches the alarm, and returns all traffic to the old version if it fires."
+        },
+        {
+          "text": "Point the API at `$LATEST` and publish new code directly.",
+          "correct": false,
+          "why": "Every request immediately uses the new code, with no gradual shift and no automatic rollback."
+        },
+        {
+          "text": "Create a second API for the new version, and use Route 53 weighted records to send 10% of users to it for the first 10 minutes.",
+          "correct": false,
+          "why": "DNS caching makes the split imprecise, and nothing rolls back automatically when the alarm fires."
+        },
+        {
+          "text": "Configure provisioned concurrency on the new version before each release.",
+          "correct": false,
+          "why": "It removes cold starts but doesn't shift traffic or roll back."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html",
+        "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-034",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "EC2 Auto Scaling",
+        "ELB",
+        "CloudWatch"
+      ],
+      "lesson": "scaling/auto-scaling-groups",
+      "type": "single",
+      "stem": "A web tier of 40 instances runs in an Auto Scaling group behind an Application Load Balancer. To release a new AMI, an engineer creates a new launch template version, then terminates instances by hand in small groups while watching error rates. The team wants this automated: at least 90% of capacity must stay in service during a rollout, and the rollout must undo itself if the load balancer's 5XX alarm goes off. Which solution meets these requirements with the LEAST operational effort?",
+      "explanation": "An instance refresh replaces instances in batches limited by the minimum healthy percentage, and with auto rollback it reverts to the previous configuration if the refresh fails or a chosen CloudWatch alarm enters the ALARM state.",
+      "options": [
+        {
+          "text": "Start an instance refresh with the new template version, 90% minimum healthy, auto rollback and the 5XX alarm.",
+          "correct": true,
+          "why": "Auto Scaling replaces about a tenth of the group at a time, waits for health checks and warmup, and rolls back if the alarm fires."
+        },
+        {
+          "text": "Point the group at the `$Latest` template version and let normal scale-in and scale-out replace the instances over time.",
+          "correct": false,
+          "why": "Old instances could run for weeks, nothing watches the error rate, and rollback isn't available with `$Latest`."
+        },
+        {
+          "text": "Create a second Auto Scaling group from the new AMI and shift traffic between weighted target groups by hand.",
+          "correct": false,
+          "why": "That's a workable blue/green release, but shifting traffic and rolling back are still manual."
+        },
+        {
+          "text": "Run a scheduled Systems Manager Automation runbook that terminates 10% of the instances every 15 minutes.",
+          "correct": false,
+          "why": "It needs custom logic to check health and to roll back when the alarm fires."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-overview.html",
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-rollback.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-035",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "ELB",
+        "EC2 Auto Scaling"
+      ],
+      "lesson": "scaling/lb-features",
+      "type": "single",
+      "stem": "Users download large reports, which take up to 15 minutes each, from EC2 instances behind an Application Load Balancer. When the Auto Scaling group scales in or a deployment replaces instances, some downloads fail part-way. The target group uses its default settings. What should a solutions architect do?",
+      "explanation": "When a target is deregistered, the load balancer stops sending it new requests and waits for the deregistration delay (300 seconds by default, up to 3,600) before closing the connections still in progress.",
+      "options": [
+        {
+          "text": "Turn on sticky sessions for the target group, so each user stays on the same instance.",
+          "correct": false,
+          "why": "Stickiness keeps a user on the same target, but it doesn't keep that target alive while a download finishes."
+        },
+        {
+          "text": "Raise the deregistration delay to about 1,000 seconds.",
+          "correct": true,
+          "why": "Downloads in progress get enough time to finish before the instance is removed, while new requests go to other targets."
+        },
+        {
+          "text": "Turn on slow start mode for the target group.",
+          "correct": false,
+          "why": "Slow start ramps up traffic to new targets; it does nothing for targets being removed."
+        },
+        {
+          "text": "Lower the health check interval to 5 seconds.",
+          "correct": false,
+          "why": "Faster health checks don't change what happens to connections when a healthy target is deregistered."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-036",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "EC2 Auto Scaling",
+        "ELB"
+      ],
+      "lesson": "scaling/auto-scaling-groups",
+      "type": "single",
+      "stem": "A team created an Auto Scaling group with the AWS CLI and turned on Elastic Load Balancing health checks. The application needs about 6 minutes after boot before it answers health checks. Since then, new instances are terminated and replaced a few minutes after launch, again and again, and the group never reaches its desired capacity. What should a solutions architect do?",
+      "explanation": "The health check grace period tells Auto Scaling to ignore failed health checks for a while after launch. A group created with the CLI or API defaults to 0 seconds, so instances that are still starting look unhealthy.",
+      "options": [
+        {
+          "text": "Switch the group's health check type back to EC2 only.",
+          "correct": false,
+          "why": "It stops the loop, but instances whose application fails later would never be replaced."
+        },
+        {
+          "text": "Raise the target group's deregistration delay so that new targets have more time to register.",
+          "correct": false,
+          "why": "The deregistration delay concerns requests in progress on targets being removed, not when health checks start counting."
+        },
+        {
+          "text": "Set a health check grace period longer than the start-up time, such as 420 seconds.",
+          "correct": true,
+          "why": "Auto Scaling stops judging instances before the application has started, and real failures are still caught afterwards."
+        },
+        {
+          "text": "Turn on scale-in protection for new instances.",
+          "correct": false,
+          "why": "Scale-in protection doesn't stop Auto Scaling replacing instances it considers unhealthy."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-check-grace-period.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-037",
+      "domain": 3,
+      "task": "3.1",
+      "services": [
+        "Lambda",
+        "EFS"
+      ],
+      "lesson": "block-file-storage/efs",
+      "type": "single",
+      "stem": "Several Python Lambda functions load the same 4 GB machine learning model and reference files when they start. Today each new execution environment downloads them from S3 into `/tmp`, which makes cold starts slow. The data science team replaces the model every week and doesn't want to redeploy the functions each time. Which solution meets these requirements?",
+      "explanation": "Lambda functions attached to a VPC can mount an EFS file system through an access point. Every function sees the same files, which can be replaced without changing the functions.",
+      "options": [
+        {
+          "text": "Package the model in a Lambda layer shared by all the functions.",
+          "correct": false,
+          "why": "A function and its layers are limited to 250 MB unzipped, and a new model would mean publishing a layer version and updating every function."
+        },
+        {
+          "text": "Package each function and the model as a container image of up to 10 GB.",
+          "correct": false,
+          "why": "The model fits, but every weekly update means rebuilding and redeploying every function."
+        },
+        {
+          "text": "Raise each function's ephemeral storage to 10 GB and keep downloading the model at startup.",
+          "correct": false,
+          "why": "More `/tmp` space doesn't make the 4 GB download at each cold start any faster."
+        },
+        {
+          "text": "Keep the model on Amazon EFS and mount it in the functions.",
+          "correct": true,
+          "why": "The functions read the shared files in place instead of copying 4 GB at each cold start, and a new model is published by replacing files on EFS."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuration-filesystem.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-038",
+      "domain": 3,
+      "task": "3.1",
+      "services": [
+        "ECS",
+        "Fargate"
+      ],
+      "lesson": "serverless/containers",
+      "type": "single",
+      "stem": "A video service runs thumbnail jobs as ECS tasks on Fargate. Each task downloads a source video of up to 60 GB, processes it with a tool that needs the whole file on local disk, and uploads the results to S3. Tasks fail with \"no space left on device\" on large videos. The files are temporary and never shared between tasks. Which change fixes this with the LEAST effort?",
+      "explanation": "Fargate tasks on platform version 1.4.0 or later get at least 20 GiB of ephemeral storage, and the `ephemeralStorage` task definition parameter raises it to up to 200 GiB; the container image uses part of it.",
+      "options": [
+        {
+          "text": "Mount an Amazon EFS file system in every task and download the videos to it.",
+          "correct": false,
+          "why": "It works, but adds a file system, mount targets and security group rules for data that is temporary and never shared."
+        },
+        {
+          "text": "Move the jobs to a Lambda function with 10,240 MB of ephemeral storage.",
+          "correct": false,
+          "why": "10 GB of `/tmp` can't hold a 60 GB video, and long videos could exceed Lambda's maximum run time."
+        },
+        {
+          "text": "Set `ephemeralStorage` in the task definition to 100 GiB.",
+          "correct": true,
+          "why": "Each task gets room for the video, the output and the container image, with no other service to manage."
+        },
+        {
+          "text": "Have the tool write its downloads to `/var/tmp` instead of the application directory.",
+          "correct": false,
+          "why": "Every writable path in a Fargate container uses the task's ephemeral storage, so it fills up just the same."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-storage.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-039",
+      "domain": 3,
+      "task": "3.1",
+      "services": [
+        "DynamoDB",
+        "S3"
+      ],
+      "lesson": "nosql/dynamodb-basics",
+      "type": "single",
+      "stem": "A chat application stores each message as an item in a DynamoDB table, keyed by conversation. Users can now attach images and documents of up to 25 MB, and writes of messages with attachments fail with a `ValidationException`. Conversations must still load quickly, and an attachment is downloaded only when a user opens it. Which solution meets these requirements?",
+      "explanation": "A DynamoDB item can be at most 400 KB. AWS recommends storing larger values as S3 objects and keeping the object's key in the item.",
+      "options": [
+        {
+          "text": "Store each attachment in S3 and keep its object key in the message item.",
+          "correct": true,
+          "why": "Items stay small, so conversations load fast, and the app fetches the file from S3 only when it's opened."
+        },
+        {
+          "text": "Compress each attachment with gzip and store it in a Binary attribute of the item.",
+          "correct": false,
+          "why": "Images and documents are often compressed already, and a 25 MB file won't shrink below the 400 KB item limit."
+        },
+        {
+          "text": "Switch the table from provisioned capacity to on-demand capacity mode.",
+          "correct": false,
+          "why": "The capacity mode doesn't change the 400 KB maximum item size."
+        },
+        {
+          "text": "Split each attachment into chunks stored as separate items under the conversation's partition key.",
+          "correct": false,
+          "why": "It works around the limit, but a 25 MB file becomes more than 60 items whose reads and writes cost capacity every time."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-use-s3-too.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-040",
+      "domain": 3,
+      "task": "3.2",
+      "services": [
+        "Lambda",
+        "API Gateway"
+      ],
+      "lesson": "serverless/lambda",
+      "type": "single",
+      "stem": "A Java Lambda function behind an API takes about 7 seconds to initialize on a cold start because of its framework. Traffic arrives at unpredictable times of day, so cold starts are frequent, and users notice the slow responses. The team wants to cut the cold-start latency at the LOWEST cost, without changing the framework. What should a solutions architect do?",
+      "explanation": "Lambda SnapStart takes a snapshot of an initialized execution environment when a version is published and resumes new environments from it, which shortens cold starts without keeping environments running.",
+      "options": [
+        {
+          "text": "Configure provisioned concurrency for the function around the clock.",
+          "correct": false,
+          "why": "It removes cold starts, but paying for warm environments all day is costly when traffic is unpredictable and often idle."
+        },
+        {
+          "text": "Raise the function's memory to 10,240 MB.",
+          "correct": false,
+          "why": "More memory gives more CPU and may shorten initialization somewhat, but it raises the cost of every invocation and won't remove a framework start-up of several seconds."
+        },
+        {
+          "text": "Schedule an EventBridge rule that invokes the function every 5 minutes to keep it warm.",
+          "correct": false,
+          "why": "It keeps at most a few environments warm; any burst still creates new environments with cold starts."
+        },
+        {
+          "text": "Turn on Lambda SnapStart for the function and invoke it through a published version or alias.",
+          "correct": true,
+          "why": "New environments resume from the initialized snapshot instead of running the slow initialization, and for Java it costs nothing extra."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-041",
+      "domain": 3,
+      "task": "3.2",
+      "services": [
+        "ECS",
+        "EC2 Auto Scaling"
+      ],
+      "lesson": "serverless/containers",
+      "type": "single",
+      "stem": "An ECS service runs on EC2 container instances in an Auto Scaling group of fixed size. Service auto scaling adds tasks during traffic peaks, but new tasks often can't be placed because every instance is full, so the team adds instances by hand. The team wants the number of instances to follow the tasks' needs automatically. Which solution meets this requirement?",
+      "explanation": "ECS cluster auto scaling uses an Auto Scaling group capacity provider with managed scaling: ECS creates a target tracking policy on the group, driven by the CapacityProviderReservation metric.",
+      "options": [
+        {
+          "text": "Add a target tracking policy to the Auto Scaling group on average CPU utilization of 60%.",
+          "correct": false,
+          "why": "Instance CPU doesn't reflect tasks that can't be placed; a full cluster can have low CPU and never scale out."
+        },
+        {
+          "text": "An Auto Scaling group capacity provider with managed scaling, used in the service's capacity provider strategy.",
+          "correct": true,
+          "why": "ECS raises the group's desired capacity when tasks need room and lowers it when instances are idle."
+        },
+        {
+          "text": "Change the service's task placement strategy to binpack on memory.",
+          "correct": false,
+          "why": "Binpacking fills existing instances more tightly, but it can't place tasks once every instance is full."
+        },
+        {
+          "text": "Lower the service's minimum healthy percent to 50% so that ECS can place new tasks.",
+          "correct": false,
+          "why": "That setting controls how many tasks may stop during a deployment; it adds no capacity at peaks."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/cluster-auto-scaling.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-042",
+      "domain": 3,
+      "task": "3.2",
+      "services": [
+        "EC2"
+      ],
+      "lesson": "compute/instance-types",
+      "type": "single",
+      "stem": "A web server runs on a t2.medium instance in the default credit configuration. Every afternoon its CPU credit balance reaches zero, CPU is held to the baseline, and pages slow down until the evening. The company wants the instance to keep full CPU performance during the afternoons, without stopping or replacing the instance. What should a solutions architect do?",
+      "explanation": "T2 instances start in standard mode, where CPU drops to the baseline when credits run out. Unlimited mode lets the instance burst as long as needed, for a charge for surplus credits, and it can be turned on for a running instance.",
+      "options": [
+        {
+          "text": "Change the instance type to t2.large, which earns credits faster.",
+          "correct": false,
+          "why": "It needs a stop and start, and a larger T2 in standard mode can still run out of credits."
+        },
+        {
+          "text": "Change the instance's credit specification to unlimited.",
+          "correct": true,
+          "why": "The instance keeps bursting when its balance is empty, paying for the extra CPU, and the change applies without a stop or restart."
+        },
+        {
+          "text": "Turn on detailed monitoring for the instance.",
+          "correct": false,
+          "why": "One-minute metrics show the problem in more detail but don't add CPU."
+        },
+        {
+          "text": "Attach a larger gp3 volume with more IOPS.",
+          "correct": false,
+          "why": "The limit is CPU credits, not storage performance."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances-unlimited-mode.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-043",
+      "domain": 3,
+      "task": "3.2",
+      "services": [
+        "Lambda",
+        "ECR"
+      ],
+      "lesson": "serverless/lambda",
+      "type": "single",
+      "stem": "A team is building a Lambda function for document analysis. Its Python dependencies (machine learning and image libraries) take 1.8 GB unzipped, and deploying the function as a .zip file fails because of the size. The team wants to keep the function on Lambda. What should a solutions architect recommend?",
+      "explanation": "Lambda .zip packages, including layers, are limited to 250 MB unzipped, while a function packaged as a container image can be up to 10 GB.",
+      "options": [
+        {
+          "text": "Move the dependencies into Lambda layers.",
+          "correct": false,
+          "why": "Layers count toward the same 250 MB unzipped limit as the function code."
+        },
+        {
+          "text": "Upload the .zip file to S3 and create the function from the S3 object.",
+          "correct": false,
+          "why": "Uploading from S3 allows a larger zipped file, but the 250 MB unzipped limit still applies."
+        },
+        {
+          "text": "Raise the function's ephemeral storage to 10 GB.",
+          "correct": false,
+          "why": "That's the size of `/tmp` at run time; it doesn't change the deployment package limit."
+        },
+        {
+          "text": "Deploy the function as a container image from Amazon ECR.",
+          "correct": true,
+          "why": "Container images can be up to 10 GB, which fits the 1.8 GB of dependencies, and the function still runs on Lambda."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/images-create.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-044",
+      "domain": 3,
+      "task": "3.3",
+      "services": [
+        "ElastiCache"
+      ],
+      "lesson": "relational/elasticache",
+      "type": "single",
+      "stem": "A social app keeps user feeds in an ElastiCache for Valkey replication group with cluster mode disabled: one large primary node and two replicas. Writes keep the primary's CPU close to its limit, and the dataset will soon outgrow the memory of the biggest node type the team is willing to pay for. Which change lets write capacity and memory keep growing?",
+      "explanation": "A cluster mode disabled group has a single shard, so all writes and all data sit on one primary. Cluster mode enabled spreads the keys over up to 500 shards, each with its own primary.",
+      "options": [
+        {
+          "text": "Move to a cluster mode enabled replication group with several shards.",
+          "correct": true,
+          "why": "Keys are partitioned across the shards, so writes and memory grow with the number of shards."
+        },
+        {
+          "text": "Add three more read replicas to the replication group.",
+          "correct": false,
+          "why": "Replicas serve reads only; every write still goes to the one primary, and each replica holds the full dataset."
+        },
+        {
+          "text": "Turn on Multi-AZ with automatic failover.",
+          "correct": false,
+          "why": "It improves availability when the primary fails, not write throughput or memory."
+        },
+        {
+          "text": "Add a secondary cluster in another Region with Global Datastore and send some writes there.",
+          "correct": false,
+          "why": "Secondary clusters in a Global Datastore are read-only; writes still go to the primary cluster."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Replication.Redis-RedisCluster.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-045",
+      "domain": 3,
+      "task": "3.3",
+      "services": [
+        "ElastiCache"
+      ],
+      "lesson": "relational/elasticache",
+      "type": "single",
+      "stem": "A mobile game has 10 million players. It must show a global top-100 leaderboard that updates in real time and tell any player their exact rank within milliseconds, while scores change thousands of times a second. Which solution meets these requirements?",
+      "explanation": "Valkey and Redis OSS sorted sets keep members ordered by score, so adding a score, reading the top N and finding a member's rank are each fast operations.",
+      "options": [
+        {
+          "text": "Store scores in a DynamoDB table with a global secondary index on the score.",
+          "correct": false,
+          "why": "An index on score doesn't give a player's rank without reading everyone above them, and a single leaderboard key would concentrate writes."
+        },
+        {
+          "text": "Run `ORDER BY score` with `LIMIT` and a rank window function on an RDS for MySQL table for each request.",
+          "correct": false,
+          "why": "Ranking 10 million rows for every request, while thousands of updates arrive each second, can't answer in milliseconds."
+        },
+        {
+          "text": "An ElastiCache for Valkey sorted set of player scores.",
+          "correct": true,
+          "why": "The set stays ordered as scores change, so both the top 100 and any player's rank are answered in milliseconds."
+        },
+        {
+          "text": "Cache the leaderboard in ElastiCache for Memcached and rebuild it every minute.",
+          "correct": false,
+          "why": "Memcached has no sorted data type, and a rebuild every minute isn't real time."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/elasticache-use-cases.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-046",
+      "domain": 3,
+      "task": "3.3",
+      "services": [
+        "DynamoDB"
+      ],
+      "lesson": "nosql/dynamodb-basics",
+      "type": "single",
+      "stem": "A loyalty program stores each customer's points balance as an item in a DynamoDB table. Customers can transfer points to each other. A transfer must subtract points from the sender and add them to the receiver as one unit, and it must fail if the sender doesn't have enough points. Which approach meets these requirements?",
+      "explanation": "DynamoDB transactions change several items all or nothing, and each action can carry a condition expression that cancels the whole transaction if it fails.",
+      "options": [
+        {
+          "text": "Use `BatchWriteItem` to write both items in one call.",
+          "correct": false,
+          "why": "A batch isn't atomic (some writes can succeed while others fail), and it only puts or deletes items, without conditions."
+        },
+        {
+          "text": "Call `UpdateItem` twice and retry the second call until it succeeds.",
+          "correct": false,
+          "why": "If the application fails between the calls, points disappear or appear, and nothing checks the balance first."
+        },
+        {
+          "text": "Turn on DynamoDB Streams and have a Lambda function reverse transfers that fail half-way.",
+          "correct": false,
+          "why": "Others can read the inconsistent state before the fix, and the compensation logic is more code to get right."
+        },
+        {
+          "text": "`TransactWriteItems` with both updates and a balance condition.",
+          "correct": true,
+          "why": "Both updates succeed together or neither does, and the condition cancels the transfer when the balance is too low."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transactions.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-047",
+      "domain": 3,
+      "task": "3.4",
+      "services": [
+        "CloudFront"
+      ],
+      "lesson": "dns-edge/cloudfront",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A product catalogue API is served through CloudFront. Responses vary only by the `lang` query string. The distribution's cache behaviour forwards all headers, all cookies and all query strings, and includes them in the cache key, because the origin uses the `User-Agent` header for logging. The cache hit ratio is 6%, and the origin is overloaded. Which actions together raise the cache hit ratio without breaking the origin's logging?",
+      "explanation": "Every value in the cache key splits the cache. A cache policy should include only what changes the response; an origin request policy can still pass other values to the origin without adding them to the key.",
+      "options": [
+        {
+          "text": "Turn on Origin Shield for the distribution.",
+          "correct": false,
+          "why": "Origin Shield adds a central cache layer, but with every header and cookie in the key, almost every request is still a miss."
+        },
+        {
+          "text": "Raise the maximum TTL in the cache behaviour to one week.",
+          "correct": false,
+          "why": "Longer caching doesn't help when nearly every request has a different cache key."
+        },
+        {
+          "text": "Invalidate `/*` every hour.",
+          "correct": false,
+          "why": "Invalidations empty the caches, which lowers the hit ratio further."
+        },
+        {
+          "text": "Use a cache policy whose cache key includes only the `lang` query string.",
+          "correct": true,
+          "why": "Requests that differ only in headers, cookies or other query strings now share one cached response."
+        },
+        {
+          "text": "Attach an origin request policy that forwards the `User-Agent` header to the origin.",
+          "correct": true,
+          "why": "The origin still receives the header it logs, without it being part of the cache key."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-origin-requests.html",
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cache-hit-ratio.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-048",
+      "domain": 3,
+      "task": "3.4",
+      "services": [
+        "Route 53"
+      ],
+      "lesson": "dns-edge/routing-policies",
+      "type": "single",
+      "stem": "A company serves Europe and the Middle East from `eu-west-1` and has just opened capacity in `me-central-1`. It wants to send users to the nearer Region by geographic distance, and then gradually move more of the surrounding area's users to `me-central-1` as its capacity grows, without listing countries. Which Route 53 routing policy meets these requirements?",
+      "explanation": "Geoproximity routing sends users to the nearest resource by location, and a bias value expands or shrinks the area each resource serves, so traffic can be shifted gradually.",
+      "options": [
+        {
+          "text": "Weighted routing with a growing weight for `me-central-1`.",
+          "correct": false,
+          "why": "Weights split traffic by percentage regardless of where users are, so distant users would be sent to the far Region."
+        },
+        {
+          "text": "Latency routing.",
+          "correct": false,
+          "why": "It follows measured latency, with no setting to move a chosen area's users towards one Region."
+        },
+        {
+          "text": "Geoproximity routing, with a growing bias.",
+          "correct": true,
+          "why": "Users go to the nearer Region, and a growing positive bias widens the area served from `me-central-1` without naming countries."
+        },
+        {
+          "text": "Geolocation routing with a record for each country.",
+          "correct": false,
+          "why": "It requires listing countries and moving them one by one, which the company wants to avoid."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-geoproximity.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-049",
+      "domain": 3,
+      "task": "3.4",
+      "services": [
+        "CloudFront",
+        "EC2"
+      ],
+      "lesson": "dns-edge/cloudfront",
+      "type": "single",
+      "stem": "A sports broadcaster streams live video through CloudFront from packaging servers on EC2 in `us-east-1`. Viewers are spread across the world, and each edge location already caches the video segments well. During big events, the origin is still overloaded, because many edge locations request each new segment separately. Which change reduces the load on the origin the MOST?",
+      "explanation": "Origin Shield adds a single caching layer in one Region in front of the origin, so requests from all edge locations for the same object are combined into one origin fetch.",
+      "options": [
+        {
+          "text": "Change the distribution to Price Class 100.",
+          "correct": false,
+          "why": "Fewer edge locations would serve viewers, slowing distant viewers, and it isn't a designed way to collapse origin requests."
+        },
+        {
+          "text": "Turn on CloudFront Origin Shield in the Region closest to the origin, `us-east-1`.",
+          "correct": true,
+          "why": "All edge locations fetch through one shield cache, so each new segment is requested from the origin about once instead of once per location."
+        },
+        {
+          "text": "Lower the segments' TTL so that edge locations refresh more often.",
+          "correct": false,
+          "why": "Shorter caching sends more requests to the origin, not fewer."
+        },
+        {
+          "text": "Add a CloudFront Function that rewrites segment URLs.",
+          "correct": false,
+          "why": "Rewriting URLs doesn't reduce the number of locations asking the origin for each segment."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/origin-shield.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-050",
+      "domain": 3,
+      "task": "3.5",
+      "services": [
+        "Amazon Data Firehose",
+        "S3",
+        "Athena"
+      ],
+      "lesson": "decoupling/streams",
+      "type": "single",
+      "stem": "A SaaS company sends its customers' clickstream events, as JSON records that include a `customer_id` field, to Amazon Data Firehose, which writes them to S3. Each customer's data must land under its own prefix, such as `customer_id=42/`, so that Athena queries and access policies can target one customer. The team wants no code to write or run. Which solution meets these requirements?",
+      "explanation": "Firehose dynamic partitioning reads keys from each record, for example with inline JSON parsing, and uses them in the S3 prefix, so records are grouped by customer as they're delivered.",
+      "options": [
+        {
+          "text": "Firehose dynamic partitioning on `customer_id`.",
+          "correct": true,
+          "why": "Firehose extracts the key from each record and writes it under that customer's prefix, with no consumer code."
+        },
+        {
+          "text": "Run a nightly AWS Glue job that reads all records and rewrites them under per-customer prefixes.",
+          "correct": false,
+          "why": "It works, but it's another job to run, it doubles the data written, and data isn't partitioned until the next night."
+        },
+        {
+          "text": "Create one Firehose stream per customer and have producers choose the right one.",
+          "correct": false,
+          "why": "Thousands of streams to manage, and every producer must change, which is far more work."
+        },
+        {
+          "text": "Use S3 event notifications to invoke a Lambda function that moves each file to the right prefix.",
+          "correct": false,
+          "why": "Each delivered file mixes many customers, so the function would have to split files, which is code to write and run."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/firehose/latest/dev/dynamic-partitioning.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-051",
+      "domain": 3,
+      "task": "3.5",
+      "services": [
+        "CloudFront",
+        "Kinesis Data Streams"
+      ],
+      "lesson": "dns-edge/edge-security",
+      "type": "single",
+      "stem": "An operations team wants a live dashboard of requests to its CloudFront distributions, showing errors by status code, edge location and URL within a few seconds of each request. Which solution meets these requirements?",
+      "explanation": "CloudFront real-time logs deliver chosen log fields for a sampled or full share of requests to a Kinesis data stream within seconds, from where they can feed a dashboard.",
+      "options": [
+        {
+          "text": "Configure CloudFront real-time logs that send the needed fields to a Kinesis data stream, and feed the dashboard from the stream.",
+          "correct": true,
+          "why": "Log records arrive within seconds of each request, which suits a live view of errors."
+        },
+        {
+          "text": "Turn on CloudFront standard logs to S3 and query them with Athena every minute.",
+          "correct": false,
+          "why": "Standard logs are delivered in batches within minutes, not seconds, so the dashboard would lag."
+        },
+        {
+          "text": "Use the distribution's default CloudWatch metrics.",
+          "correct": false,
+          "why": "The default metrics show totals and error rates, not each request's status code, location and URL."
+        },
+        {
+          "text": "Turn on AWS CloudTrail data events for the distribution.",
+          "correct": false,
+          "why": "CloudTrail records API calls that manage CloudFront, not viewer requests."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/real-time-logs.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-052",
+      "domain": 3,
+      "task": "3.5",
+      "services": [
+        "Amazon Data Firehose",
+        "OpenSearch Service",
+        "S3"
+      ],
+      "lesson": "analytics/warehouses-search",
+      "type": "single",
+      "stem": "An e-commerce site's application servers send JSON access and error logs at about 5 MB per second. The support team wants to search the log messages by keyword and filter them in dashboards within about a minute of each request, and every record must also be kept in S3 for a year. The team doesn't want to run servers or write delivery code. Which solution meets these requirements?",
+      "explanation": "Amazon Data Firehose delivers streaming records to OpenSearch Service with no code, and can back up all records, or only failed ones, to S3.",
+      "options": [
+        {
+          "text": "Firehose to S3 only, with Athena queries behind the dashboards.",
+          "correct": false,
+          "why": "Athena runs SQL over files in S3; it doesn't offer full-text keyword search, and files land only after Firehose buffers them."
+        },
+        {
+          "text": "Amazon Data Firehose to OpenSearch Service with a short buffer interval, backing up all records to S3.",
+          "correct": true,
+          "why": "Firehose indexes the logs into OpenSearch for keyword search and dashboards, and copies every record to S3."
+        },
+        {
+          "text": "A Kinesis data stream read by a consumer application on EC2 that indexes the logs into OpenSearch Service and writes them to S3.",
+          "correct": false,
+          "why": "It works, but the team would run servers and write and maintain the delivery code."
+        },
+        {
+          "text": "One DynamoDB item per log record, with a TTL of one year.",
+          "correct": false,
+          "why": "DynamoDB has no keyword search across messages, and it's an expensive place to keep a year of logs."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/firehose/latest/dev/create-destination.html",
+        "https://docs.aws.amazon.com/firehose/latest/dev/create-configure-backup.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-053",
+      "domain": 4,
+      "task": "4.1",
+      "services": [
+        "EBS",
+        "EC2"
+      ],
+      "lesson": "block-file-storage/snapshots-amis",
+      "type": "single",
+      "stem": "Each of a company's web servers has an EBS data volume. For three years a cron job on every instance has taken a daily snapshot, and nothing deletes them; snapshot storage is now a large part of the bill. A new policy requires daily snapshots kept for 14 days only. Which solution meets this requirement with the LEAST operational effort?",
+      "explanation": "Amazon Data Lifecycle Manager creates, retains and deletes EBS snapshots on a schedule for volumes chosen by tag, at no extra cost, but it manages only snapshots that its own policies created.",
+      "options": [
+        {
+          "text": "Create a Data Lifecycle Manager policy with 14-day retention for the tagged volumes, and let it delete the existing cron snapshots too.",
+          "correct": false,
+          "why": "DLM can't manage snapshots created by other means, so three years of cron snapshots would stay."
+        },
+        {
+          "text": "Move all existing snapshots to the EBS Snapshots Archive tier.",
+          "correct": false,
+          "why": "Archive is cheaper for snapshots kept 90 days or more, but these should be deleted, not kept."
+        },
+        {
+          "text": "A Data Lifecycle Manager policy for the tagged volumes that keeps 14 daily snapshots, plus a one-time deletion of the cron snapshots.",
+          "correct": true,
+          "why": "DLM takes and expires the snapshots from now on; because it ignores snapshots it didn't create, the old ones are removed in one pass."
+        },
+        {
+          "text": "Create a Recycle Bin retention rule for EBS snapshots with a 14-day retention period.",
+          "correct": false,
+          "why": "Recycle Bin keeps deleted snapshots for recovery; it doesn't create or delete snapshots on a schedule."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/ebs/latest/userguide/snapshot-lifecycle.html",
+        "https://docs.aws.amazon.com/ebs/latest/userguide/snapshot-archive.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-054",
+      "domain": 4,
+      "task": "4.1",
+      "services": [
+        "S3"
+      ],
+      "lesson": "object-storage/storage-classes",
+      "type": "single",
+      "stem": "A photo service stores 400 million thumbnails of about 16 KB each. To save money, a developer changed the upload code to store new thumbnails directly in S3 Standard-IA. Thumbnails are read occasionally, and they must load in milliseconds. After the change, the storage bill went up. Which storage class is MOST cost-effective for the thumbnails?",
+      "explanation": "Standard-IA, One Zone-IA and Glacier Instant Retrieval bill each object as at least 128 KB, so tiny objects cost more there than in S3 Standard, and every read adds a retrieval fee.",
+      "options": [
+        {
+          "text": "S3 One Zone-Infrequent Access",
+          "correct": false,
+          "why": "It has the same 128 KB minimum billable size per object as Standard-IA, so each thumbnail is billed eight times its size."
+        },
+        {
+          "text": "S3 Glacier Instant Retrieval",
+          "correct": false,
+          "why": "It also bills each object as at least 128 KB and charges more per GB retrieved, which outweighs its lower storage price for these objects."
+        },
+        {
+          "text": "S3 Glacier Flexible Retrieval",
+          "correct": false,
+          "why": "Reads need a restore that takes minutes to hours, so thumbnails couldn't load in milliseconds, and each archived object carries 40 KB of extra metadata storage."
+        },
+        {
+          "text": "S3 Standard",
+          "correct": true,
+          "why": "Each 16 KB thumbnail is billed at its real size, with no retrieval fees, which makes Standard the cheapest choice for millions of tiny objects."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html",
+        "https://aws.amazon.com/s3/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-055",
+      "domain": 4,
+      "task": "4.1",
+      "services": [
+        "ECR"
+      ],
+      "lesson": "serverless/containers",
+      "type": "single",
+      "stem": "A CI pipeline pushes a new container image to Amazon ECR for every commit, and the repositories now hold more than 30,000 images. Storage costs keep rising. The team needs only the 20 most recent release images (tagged `v*`) and doesn't need untagged images older than 7 days. Which solution reduces the cost with the LEAST operational overhead?",
+      "explanation": "ECR lifecycle policies expire images automatically by rules such as tag prefix, count and age.",
+      "options": [
+        {
+          "text": "Add an S3 lifecycle rule to the bucket where ECR stores the image layers.",
+          "correct": false,
+          "why": "ECR's storage isn't a bucket in the customer's account, so there's no bucket to put a rule on."
+        },
+        {
+          "text": "Turn on tag immutability for the repositories.",
+          "correct": false,
+          "why": "Immutability stops tags being overwritten; it doesn't delete any images."
+        },
+        {
+          "text": "An ECR lifecycle policy: keep 20 `v*` images, expire untagged after 7 days.",
+          "correct": true,
+          "why": "ECR applies the rules automatically, so storage stays bounded with no scripts to run."
+        },
+        {
+          "text": "Run a weekly Lambda function that lists images and deletes the old ones.",
+          "correct": false,
+          "why": "It works, but it's code to write and maintain for what a lifecycle policy does natively."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-056",
+      "domain": 4,
+      "task": "4.1",
+      "services": [
+        "CloudWatch",
+        "S3"
+      ],
+      "lesson": "operations/monitoring",
+      "type": "single",
+      "stem": "A company's Lambda functions and ECS services write several terabytes of logs a month to CloudWatch Logs. The log groups were created with default settings. Engineers search the logs only for the last 30 days, and auditors require one year of logs, which they almost never read. Which solution reduces cost the MOST while meeting these requirements?",
+      "explanation": "CloudWatch Logs keeps log events forever unless a retention period is set. Logs that must be kept longer but are rarely read cost less in S3, where lifecycle rules can move them to colder classes.",
+      "options": [
+        {
+          "text": "30-day retention in CloudWatch Logs, and a copy in S3 archived and expired after a year.",
+          "correct": true,
+          "why": "Searchable logs are kept only as long as engineers need them, and the audit copy sits in much cheaper archive storage for exactly a year."
+        },
+        {
+          "text": "Keep the default retention and switch the log groups to the Infrequent Access log class.",
+          "correct": false,
+          "why": "The class lowers the ingestion price, but logs are still kept forever, so storage keeps growing."
+        },
+        {
+          "text": "Set a one-year retention period on every log group, so that CloudWatch Logs deletes older events automatically.",
+          "correct": false,
+          "why": "It meets the audit rule but keeps a year of logs in CloudWatch Logs storage, which costs more than archiving the older months in S3."
+        },
+        {
+          "text": "Run a monthly script that deletes and recreates the log groups.",
+          "correct": false,
+          "why": "It loses the logs auditors need and is fragile manual work."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html",
+        "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-057",
+      "domain": 4,
+      "task": "4.2",
+      "services": [
+        "Lambda",
+        "DynamoDB"
+      ],
+      "lesson": "serverless/lambda",
+      "type": "single",
+      "stem": "A Lambda function reads a DynamoDB stream from an orders table. It acts only on new orders whose `channel` attribute is `partner`, about 2% of the records, and returns at once for everything else. The function is invoked millions of times a day, mostly for records it ignores. How can the company reduce the function's cost with the LEAST effort?",
+      "explanation": "Event source mappings support event filtering: Lambda evaluates a filter pattern on each record and invokes the function only for records that match.",
+      "options": [
+        {
+          "text": "Lower the function's memory to 128 MB.",
+          "correct": false,
+          "why": "Each invocation becomes a little cheaper, but the function is still invoked for every record."
+        },
+        {
+          "text": "Increase the batch size of the event source mapping.",
+          "correct": false,
+          "why": "Fewer, larger invocations still process every record, including the 98% that are ignored."
+        },
+        {
+          "text": "Replace DynamoDB Streams with a scheduled function that scans the table every minute.",
+          "correct": false,
+          "why": "Scans read the whole table each time, which costs more and adds delay."
+        },
+        {
+          "text": "Add an event filter for new `partner` orders to the event source mapping.",
+          "correct": true,
+          "why": "Lambda drops non-matching records before invoking the function, so the company pays only for the 2% that matter."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/invocation-eventfiltering.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-058",
+      "domain": 4,
+      "task": "4.2",
+      "services": [
+        "API Gateway",
+        "Lambda"
+      ],
+      "lesson": "serverless/api-gateway",
+      "type": "single",
+      "stem": "A mobile backend uses an API Gateway REST API that proxies about 900 million requests a month to Lambda functions. Users authenticate with JSON Web Tokens from a third-party OpenID Connect provider, checked by a Lambda authorizer. The API uses no caching, API keys, usage plans, request validation or AWS WAF. Which change reduces the API cost the MOST with little effort?",
+      "explanation": "HTTP APIs cost much less per request than REST APIs and include a built-in JWT authorizer, so a simple Lambda proxy that needs none of the REST-only features is cheaper on an HTTP API.",
+      "options": [
+        {
+          "text": "Turn on API caching for the REST API stage.",
+          "correct": false,
+          "why": "The cache is billed by the hour, and personalised mobile responses wouldn't be served from it much."
+        },
+        {
+          "text": "Move to an HTTP API with a JWT authorizer.",
+          "correct": true,
+          "why": "HTTP API requests cost a fraction of REST API requests, and the JWT authorizer removes the authorizer function's invocations too."
+        },
+        {
+          "text": "Change the REST API's endpoint type from edge-optimized to Regional.",
+          "correct": false,
+          "why": "The endpoint type changes the network path, not the price per request."
+        },
+        {
+          "text": "Add a usage plan that throttles each client to 10 requests per second.",
+          "correct": false,
+          "why": "Throttling refuses some requests but doesn't make the API cheaper per request, and it hurts users."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html",
+        "https://aws.amazon.com/api-gateway/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-059",
+      "domain": 4,
+      "task": "4.2",
+      "services": [
+        "ECS",
+        "Fargate"
+      ],
+      "lesson": "serverless/containers",
+      "type": "single",
+      "stem": "A development team runs 25 ECS services on Fargate for its test environments, around the clock. Developers use them only on weekdays, from about 08:00 to 18:00. While developers are working, tasks must not be interrupted. Which solution reduces the cost the MOST with the LEAST operational overhead?",
+      "explanation": "ECS services scale through Application Auto Scaling, which supports scheduled actions. Setting the capacity to 0 at night and at weekends stops paying for Fargate tasks when nobody uses them.",
+      "options": [
+        {
+          "text": "Run the services on the Fargate Spot capacity provider around the clock.",
+          "correct": false,
+          "why": "Spot is cheaper per hour, but tasks can be interrupted while developers use them, and they still run all night and all weekend."
+        },
+        {
+          "text": "Scheduled scaling actions that set the services to 0 tasks outside working hours.",
+          "correct": true,
+          "why": "No tasks run, and none are billed, for about 70% of the week, and the services return automatically before developers arrive."
+        },
+        {
+          "text": "Buy a Compute Savings Plan that covers the services' current usage.",
+          "correct": false,
+          "why": "It discounts hours that run anyway, but committing to pay for idle nights and weekends saves less than not running them."
+        },
+        {
+          "text": "Move the services to ECS on EC2 instances and stop the instances at night by hand.",
+          "correct": false,
+          "why": "It adds instances to manage and a manual routine, which is more overhead than a schedule."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/autoscaling/application/userguide/application-auto-scaling-scheduled-scaling.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-060",
+      "domain": 4,
+      "task": "4.3",
+      "services": [
+        "ElastiCache"
+      ],
+      "lesson": "relational/choosing",
+      "type": "single",
+      "stem": "An ElastiCache for Valkey cluster of six cache.r7g.xlarge nodes serves a steady load around the clock. The company expects to run it, unchanged in node family, for at least three more years. Which option reduces its cost the MOST?",
+      "explanation": "ElastiCache sells reserved nodes for one or three years, with a discount over On-Demand, and they're size flexible within a node family in a Region.",
+      "options": [
+        {
+          "text": "Buy a Compute Savings Plan for the cluster's hourly spend.",
+          "correct": false,
+          "why": "Compute Savings Plans cover EC2, Fargate and Lambda, not ElastiCache nodes."
+        },
+        {
+          "text": "Move to ElastiCache Serverless.",
+          "correct": false,
+          "why": "It removes capacity planning, which this steady cluster doesn't need, and reserved nodes can't be applied to Serverless caches."
+        },
+        {
+          "text": "Run Valkey yourself on EC2 Spot Instances.",
+          "correct": false,
+          "why": "Spot interruptions would drop cache nodes and their data, and the team would have to operate the cluster."
+        },
+        {
+          "text": "Buy three-year reserved nodes for the cache.r7g family.",
+          "correct": true,
+          "why": "A three-year reservation gives the largest discount for steady nodes, and size flexibility keeps it applied if the nodes are resized within the family."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheNodes.Reserved.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-061",
+      "domain": 4,
+      "task": "4.3",
+      "services": [
+        "Aurora"
+      ],
+      "lesson": "relational/aurora",
+      "type": "single",
+      "stem": "An online store runs Aurora MySQL as an Aurora global database with its primary cluster in `us-east-1`. The secondary cluster in `us-west-2` has two large reader instances that serve no traffic; they exist only for disaster recovery. The business accepts a recovery time of about an hour but needs the data replicated continuously. Which change reduces cost the MOST while meeting these requirements?",
+      "explanation": "A headless secondary Aurora cluster has no DB instances: Aurora keeps its storage volume in sync, and you pay for storage but not compute. You add an instance before a switchover or failover.",
+      "options": [
+        {
+          "text": "Delete the secondary's reader instances to make it headless; add an instance when failing over.",
+          "correct": true,
+          "why": "Replication continues to the secondary storage volume, the compute charges stop, and adding an instance fits the one-hour recovery time."
+        },
+        {
+          "text": "Replace the global database with daily snapshots copied to `us-west-2`.",
+          "correct": false,
+          "why": "Snapshots aren't continuous replication; up to a day of orders could be lost."
+        },
+        {
+          "text": "Change both reader instances in the secondary cluster to the smallest instance class that Aurora MySQL supports.",
+          "correct": false,
+          "why": "It saves less than removing them, and the instances still do no work."
+        },
+        {
+          "text": "Buy reserved DB instances for the two reader instances.",
+          "correct": false,
+          "why": "It lowers the price of instances that do nothing; removing them saves more."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database-attach.console.headless.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database-disaster-recovery.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-062",
+      "domain": 4,
+      "task": "4.3",
+      "services": [
+        "RDS"
+      ],
+      "lesson": "relational/rds-operations",
+      "type": "single",
+      "stem": "A test team uses a 1 TB RDS for PostgreSQL DB instance for two weeks at the end of each quarter and not at all in between. To save money, the team stops the instance after each test cycle, but the bills show it running again for most of the quarter. Which solution is MOST cost-effective?",
+      "explanation": "A stopped RDS DB instance starts again automatically after 7 days, and storage is billed even while it's stopped. For long idle periods, a snapshot costs less than keeping the instance.",
+      "options": [
+        {
+          "text": "Stop the instance after each cycle and rely on it staying stopped until the next one.",
+          "correct": false,
+          "why": "RDS starts a stopped instance again after 7 consecutive days, which is why the bills show it running."
+        },
+        {
+          "text": "Buy a one-year reserved DB instance for it.",
+          "correct": false,
+          "why": "A reservation discounts an instance that runs all the time; this one is needed only a few weeks a year."
+        },
+        {
+          "text": "Snapshot and delete the instance after each cycle, and restore it before the next.",
+          "correct": true,
+          "why": "Between cycles the company pays only for snapshot storage, with no instance hours and no provisioned storage."
+        },
+        {
+          "text": "Convert it to a Multi-AZ deployment so that it can be stopped for longer.",
+          "correct": false,
+          "why": "Multi-AZ doubles the instance cost and doesn't change the 7-day limit."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CreateSnapshot.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-063",
+      "domain": 4,
+      "task": "4.4",
+      "services": [
+        "ECR",
+        "ECS",
+        "Fargate",
+        "VPC",
+        "PrivateLink"
+      ],
+      "lesson": "networks/private-paths",
+      "type": "multi",
+      "pick": 2,
+      "stem": "ECS tasks on Fargate in private subnets pull large container images from Amazon ECR in the same Region through a NAT gateway, and the NAT gateway's data processing charges have grown with every deployment. The tasks need no other internet access. Which actions together remove this traffic from the NAT gateway?",
+      "explanation": "ECR is reached over two interface endpoints (the API and the Docker registry), while the image layers themselves are downloaded from S3, which needs an S3 gateway endpoint.",
+      "options": [
+        {
+          "text": "Create interface VPC endpoints for `ecr.api` and `ecr.dkr` in the private subnets, with private DNS turned on.",
+          "correct": true,
+          "why": "Registry and API calls stay inside the VPC instead of going through the NAT gateway."
+        },
+        {
+          "text": "Replace the NAT gateway with a NAT instance on a small EC2 instance.",
+          "correct": false,
+          "why": "The traffic still flows through a NAT, now one the team must manage and that can become a bottleneck."
+        },
+        {
+          "text": "Move the tasks to public subnets and give them public IP addresses.",
+          "correct": false,
+          "why": "It exposes the tasks, and each public IPv4 address is billed by the hour."
+        },
+        {
+          "text": "Turn on an ECR pull through cache rule for the repositories.",
+          "correct": false,
+          "why": "Pull through cache copies images from upstream registries into ECR; it doesn't change the network path the tasks use."
+        },
+        {
+          "text": "Create an S3 gateway endpoint and associate it with the private subnets' route tables.",
+          "correct": true,
+          "why": "ECR stores image layers in S3, so layer downloads, the bulk of the data, travel through the free gateway endpoint."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-064",
+      "domain": 4,
+      "task": "4.4",
+      "services": [
+        "CloudFront"
+      ],
+      "lesson": "dns-edge/cloudfront",
+      "type": "single",
+      "stem": "A single-page web application serves large JavaScript bundles, CSS files and JSON API responses through CloudFront. Its origins, an S3 bucket and an Application Load Balancer, return these files uncompressed. Data transfer out from CloudFront is the largest item on the bill. Which change reduces this cost with the LEAST effort?",
+      "explanation": "CloudFront can compress responses with Gzip or Brotli at the edge. CloudFront data transfer is charged on the bytes served, so compressed files cost less to deliver.",
+      "options": [
+        {
+          "text": "Lower the default TTL in the cache policy so that the edge locations refresh their cached copies more often.",
+          "correct": false,
+          "why": "Shorter TTLs send more requests to the origins; they don't make any response smaller."
+        },
+        {
+          "text": "Turn on Origin Shield in the Region closest to the origins.",
+          "correct": false,
+          "why": "Origin Shield reduces requests to the origins, not the bytes CloudFront sends to viewers."
+        },
+        {
+          "text": "Turn on S3 Transfer Acceleration for the bucket.",
+          "correct": false,
+          "why": "It speeds long-distance transfers to and from S3; it doesn't change what CloudFront sends to viewers."
+        },
+        {
+          "text": "Turn on Compress objects automatically, with Gzip and Brotli enabled in the cache policy.",
+          "correct": true,
+          "why": "CloudFront compresses text files of 1,000 bytes to 10 MB for viewers that accept it, so far fewer bytes are sent."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p3-065",
+      "domain": 4,
+      "task": "4.4",
+      "services": [
+        "Route 53",
+        "CloudFront",
+        "ELB"
+      ],
+      "lesson": "dns-edge/route53-records",
+      "type": "single",
+      "stem": "A popular website's Route 53 hosted zone has `www.example.com` as a CNAME record pointing to a CloudFront distribution and `api.example.com` as a CNAME record pointing to an Application Load Balancer's DNS name. The site's DNS queries now cost several hundred dollars a month. Which change reduces this cost the MOST?",
+      "explanation": "Route 53 doesn't charge for queries to alias records that point to AWS resources such as CloudFront distributions and load balancers, while CNAME queries are billed.",
+      "options": [
+        {
+          "text": "Raise the TTL of the CNAME records to one day.",
+          "correct": false,
+          "why": "Fewer queries would reach Route 53, but they'd still be billed, and changes would take longer to take effect."
+        },
+        {
+          "text": "Move the records to a private hosted zone.",
+          "correct": false,
+          "why": "Private zones answer only inside associated VPCs, so internet users couldn't resolve the site."
+        },
+        {
+          "text": "Replace both CNAME records with alias A (and AAAA) records that target the distribution and the load balancer.",
+          "correct": true,
+          "why": "Queries to alias records for these AWS resources are free, so the query charges for these names go away."
+        },
+        {
+          "text": "Put an AWS Global Accelerator in front of both endpoints.",
+          "correct": false,
+          "why": "It adds hourly and data transfer charges and doesn't change how DNS queries are billed."
+        }
+      ],
+      "refs": [
+        "https://aws.amazon.com/route53/pricing/",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

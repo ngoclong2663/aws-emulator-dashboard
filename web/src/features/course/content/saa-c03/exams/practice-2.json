@@ -1,0 +1,2623 @@
+{
+  "id": "practice-2",
+  "title": "Practice exam 2",
+  "checkedOn": "2026-12-04",
+  "questions": [
+    {
+      "id": "q-p2-001",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "Organizations",
+        "Config",
+        "CloudTrail",
+        "IAM"
+      ],
+      "lesson": "identity/organizations",
+      "type": "single",
+      "stem": "A company with 70 accounts in AWS Organizations records every account with AWS Config and an organization trail. An administrator in one member account recently stopped the Config recorder for a day. Nobody in a member account may stop or delete the Config recorder or delivery channel, not even account administrators, but the security team's `SecurityAutomation` role, which exists in every account, must still be able to change them. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "An SCP limits every principal in the member accounts it applies to, administrators included, and a condition on `aws:PrincipalArn` can exempt one role. Accounts created later inherit the policy from the root.",
+      "options": [
+        {
+          "text": "An SCP on the organization's root that denies the Config stop and delete actions unless `aws:PrincipalArn` is the `SecurityAutomation` role.",
+          "correct": true,
+          "why": "The SCP applies to every IAM principal in every member account, present and future, and the condition leaves the automation role free to make changes."
+        },
+        {
+          "text": "Attach a permissions boundary that denies the Config stop and delete actions to every IAM user and role in all 70 member accounts.",
+          "correct": false,
+          "why": "Boundaries must be attached to each principal one by one, and an administrator can create a new role without one or remove it."
+        },
+        {
+          "text": "Create an EventBridge rule in each member account that matches `StopConfigurationRecorder` calls and invokes a Lambda function to restart the recorder.",
+          "correct": false,
+          "why": "It reacts after the change, so there's still a gap with nothing recorded, and it has to be built and kept in every account."
+        },
+        {
+          "text": "Replace `AdministratorAccess` for the member accounts' administrators with a custom managed policy that leaves out all Config actions.",
+          "correct": false,
+          "why": "It's a change for every administrator in 70 accounts, and an administrator who can manage IAM can grant the actions back."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-002",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "Organizations",
+        "EC2",
+        "EBS",
+        "Config"
+      ],
+      "lesson": "operations/cost-tools",
+      "type": "single",
+      "stem": "A finance team requires every EC2 instance and EBS volume in the company's 30 development accounts to carry a `CostCenter` tag. A launch or volume creation that doesn't include the tag must fail, in every development account, including accounts created later. Which solution meets these requirements?",
+      "explanation": "Only a policy that evaluates the request itself can refuse an untagged create. An SCP with a `Null` condition on `aws:RequestTag/CostCenter` does that for every account in the OU.",
+      "options": [
+        {
+          "text": "Create a tag policy that defines `CostCenter` and its allowed values, and turn on enforcement for EC2 instances and volumes.",
+          "correct": false,
+          "why": "Tag policies check tags when they are attached. A resource created with no tags at all isn't evaluated, so an untagged launch still succeeds."
+        },
+        {
+          "text": "Deploy the AWS Config `required-tags` rule to every development account and notify the finance team of noncompliant resources.",
+          "correct": false,
+          "why": "Config detects untagged resources after they exist; it doesn't make the launch fail."
+        },
+        {
+          "text": "Activate `CostCenter` as a cost allocation tag in the management account.",
+          "correct": false,
+          "why": "Activation makes the tag usable in Cost Explorer and cost reports. It enforces nothing at launch."
+        },
+        {
+          "text": "An SCP on the development OU that denies creating instances and volumes when `aws:RequestTag/CostCenter` is null.",
+          "correct": true,
+          "why": "The request is refused unless it carries the tag, in every account under the OU, including new ones."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_tag-policies.html",
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-003",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "IAM"
+      ],
+      "lesson": "identity/roles-sts",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A team deploys infrastructure into an AWS account from GitHub Actions workflows. Today an IAM user's access key is stored as a repository secret. The security team wants no long-term AWS credentials anywhere, and only workflows that run on the `main` branch of the company's `infra` repository may deploy. Which actions together meet these requirements?",
+      "explanation": "GitHub Actions issues an OIDC token for each workflow run. With an IAM OIDC identity provider and a role whose trust policy checks the token's `sub` claim, a workflow gets temporary credentials through `AssumeRoleWithWebIdentity`.",
+      "options": [
+        {
+          "text": "Create an IAM OIDC identity provider in the account for GitHub's token issuer, `token.actions.githubusercontent.com`.",
+          "correct": true,
+          "why": "The provider lets IAM trust the tokens that GitHub signs for each workflow run."
+        },
+        {
+          "text": "Rotate the IAM user's access key every 7 days with a scheduled Lambda function that updates the repository secret.",
+          "correct": false,
+          "why": "The key is still a long-term credential stored outside AWS; rotation only shortens how long a leaked key works."
+        },
+        {
+          "text": "A deployment role that trusts that provider only when the token's `sub` claim is the `infra` repository's `main` branch.",
+          "correct": true,
+          "why": "The condition limits the role to that repository and branch, and each run receives short-lived credentials."
+        },
+        {
+          "text": "Register GitHub as a trust anchor in IAM Roles Anywhere and create a profile that maps the repository to the deployment role.",
+          "correct": false,
+          "why": "Roles Anywhere exchanges X.509 certificates from a certificate authority you register. GitHub workflows present OIDC tokens, not certificates."
+        },
+        {
+          "text": "Add GitHub as an external identity provider in IAM Identity Center and assign a permission set to the repository.",
+          "correct": false,
+          "why": "Identity Center gives people sign-in access to accounts. It can't assign a permission set to a repository or a workflow."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-004",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "IAM Identity Center",
+        "Organizations"
+      ],
+      "lesson": "identity/identity-center",
+      "type": "single",
+      "stem": "A company's 2,500 employees sign in to all of its SaaS applications with Microsoft Entra ID. It is moving to AWS with 25 accounts in AWS Organizations. Employees must reach the accounts with their Entra ID credentials, their access must follow their Entra ID groups, and when someone leaves, their AWS access must end without anyone changing anything in AWS. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "IAM Identity Center can use an external identity provider: sign-in over SAML 2.0, and users and groups provisioned automatically with SCIM, so group changes and leavers flow through on their own.",
+      "options": [
+        {
+          "text": "IAM Identity Center with Entra ID as an external identity provider, SCIM provisioning turned on, and permission sets assigned to the synced groups.",
+          "correct": true,
+          "why": "One setup covers all 25 accounts; users and groups stay in step with Entra ID, so a disabled employee loses access without any AWS change."
+        },
+        {
+          "text": "Create a SAML identity provider and a set of roles in each of the 25 accounts, and map Entra ID groups to the roles through SAML claims rules.",
+          "correct": false,
+          "why": "It works, but it's 25 separate federation setups to build and keep in step, which is more overhead than one Identity Center configuration."
+        },
+        {
+          "text": "Create an IAM user for each employee in a central identity account and let them switch roles into the other accounts.",
+          "correct": false,
+          "why": "Employees would get separate AWS passwords instead of their Entra ID sign-in, and someone has to remove leavers' users by hand."
+        },
+        {
+          "text": "Deploy AWS Managed Microsoft AD, copy the users and groups into it with a scheduled script, and use it as the identity source for IAM Identity Center.",
+          "correct": false,
+          "why": "It adds a directory to run and a sync script to maintain, and leavers keep access until the script runs."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/singlesignon/latest/userguide/manage-your-identity-source-idp.html",
+        "https://docs.aws.amazon.com/singlesignon/latest/userguide/provision-automatically.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-005",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "IAM"
+      ],
+      "lesson": "identity/roles-sts",
+      "type": "single",
+      "stem": "Data analysts federate from the company's SAML identity provider into an `Analyst` role in one AWS account and work in the console and Athena for most of the day. Their sessions end after 1 hour, so they sign in again several times a day. The security team accepts sessions of up to 8 hours. What should a solutions architect do?",
+      "explanation": "A role's maximum session duration can be set from 1 to 12 hours; the identity provider then asks for a duration up to that maximum. Role chaining is always capped at 1 hour.",
+      "options": [
+        {
+          "text": "Have the analysts assume a second role from their `Analyst` session shortly before it expires, which starts a fresh session with its own expiry time.",
+          "correct": false,
+          "why": "A session created by role chaining lasts at most 1 hour, so it doesn't lengthen anything."
+        },
+        {
+          "text": "Create IAM users with console passwords for the analysts, so their sessions don't depend on the identity provider.",
+          "correct": false,
+          "why": "It adds long-term credentials and bypasses the company's identity provider, which is less secure."
+        },
+        {
+          "text": "Raise the role's maximum session duration to 8 hours, and have the identity provider request it with the `SessionDuration` attribute.",
+          "correct": true,
+          "why": "Federated sessions can then last up to 8 hours, within the role's limit, without new credentials of any kind."
+        },
+        {
+          "text": "Attach an SCP to the account that raises the session duration limit for the `Analyst` role.",
+          "correct": false,
+          "why": "SCPs only allow or deny actions; they can't set how long a session lasts."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_update-role-settings.html",
+        "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_saml_assertions.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-006",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "S3",
+        "IAM"
+      ],
+      "lesson": "object-storage/access-encryption",
+      "type": "single",
+      "stem": "Partners upload delivery files from their own AWS accounts to a company's S3 bucket, which was created in 2019 with ACLs enabled. The bucket policy lets the partners' roles call `s3:PutObject`. The company's analytics role, which has full S3 permissions in the bucket's account, gets `AccessDenied` when it reads many of the uploaded files. Which change fixes this for the existing files and future uploads with the LEAST effort?",
+      "explanation": "With ACLs enabled, an object belongs to the account that uploaded it, and the bucket owner's policies don't cover it. Bucket owner enforced disables ACLs and makes the bucket owner the owner of every object, existing ones included.",
+      "options": [
+        {
+          "text": "Ask every partner to add the `bucket-owner-full-control` ACL to its future uploads.",
+          "correct": false,
+          "why": "It depends on every partner changing its code, and the files already uploaded stay owned by the partners."
+        },
+        {
+          "text": "Add a statement to the bucket policy that allows the analytics role `s3:GetObject` on every object in the bucket.",
+          "correct": false,
+          "why": "A bucket policy can't grant access to objects that another account owns, so the denied files stay denied."
+        },
+        {
+          "text": "Turn on S3 Block Public Access for the bucket.",
+          "correct": false,
+          "why": "It stops public access; it doesn't change who owns the uploaded objects."
+        },
+        {
+          "text": "Set the bucket's Object Ownership setting to Bucket owner enforced.",
+          "correct": true,
+          "why": "ACLs are turned off and the bucket owner takes ownership of every object, so the account's own policies govern access to old and new files alike."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-007",
+      "domain": 1,
+      "task": "1.1",
+      "services": [
+        "IAM Identity Center",
+        "Organizations"
+      ],
+      "lesson": "identity/organizations",
+      "type": "single",
+      "stem": "A company manages IAM Identity Center for its 60 accounts from the organization's management account. A security review asks that as few people as possible work in the management account. The identity team still needs to create permission sets and assign groups to member accounts every week. Which solution meets these requirements?",
+      "explanation": "A delegated administrator lets a member account administer Identity Center for the organization, so daily work happens outside the management account. SCPs never restrict the management account.",
+      "options": [
+        {
+          "text": "Create IAM users for the identity team in the management account with a policy limited to Identity Center actions.",
+          "correct": false,
+          "why": "The team would still work in the management account, which is what the review wants to avoid."
+        },
+        {
+          "text": "Attach an SCP to the management account that allows only Identity Center actions for the identity team.",
+          "correct": false,
+          "why": "SCPs don't apply to the management account, and the team would still work there."
+        },
+        {
+          "text": "Register the identity team's account as the delegated administrator for IAM Identity Center.",
+          "correct": true,
+          "why": "The team manages permission sets and assignments for member accounts without signing in to the management account."
+        },
+        {
+          "text": "Move the organization's Identity Center instance to a member account by re-creating it there.",
+          "correct": false,
+          "why": "An organization instance of Identity Center is enabled from the management account; the documented way to work elsewhere is a delegated administrator."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/singlesignon/latest/userguide/delegated-admin.html",
+        "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-008",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "GuardDuty",
+        "Organizations"
+      ],
+      "lesson": "security/detection",
+      "type": "single",
+      "stem": "A company has 90 accounts in AWS Organizations and opens new ones every month. Its security team works from a dedicated security account. Amazon GuardDuty must run in every account in every Region the company uses, new accounts included, with all findings visible in the security account, and the team doesn't want to use the management account for daily work. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "With a GuardDuty delegated administrator, one account manages GuardDuty for the whole organization in a Region, sees every member's findings, and can enable it automatically in new accounts.",
+      "options": [
+        {
+          "text": "Enable GuardDuty in every account with a CloudFormation StackSet, and email each account's findings to the security team through SNS.",
+          "correct": false,
+          "why": "Findings stay in each account and arrive as separate emails, with no central view, and the mail routing is extra work."
+        },
+        {
+          "text": "A GuardDuty delegated administrator, with auto-enable for the organization.",
+          "correct": true,
+          "why": "Every existing and new account gets GuardDuty, and the security account sees all findings in each Region."
+        },
+        {
+          "text": "Enable GuardDuty only in the management account, because it monitors every member account automatically.",
+          "correct": false,
+          "why": "GuardDuty analyses the accounts where it's enabled; the management account alone doesn't cover the members."
+        },
+        {
+          "text": "Enable AWS Security Hub in the security account, which runs GuardDuty's threat detection for the organization.",
+          "correct": false,
+          "why": "Security Hub collects findings from GuardDuty and other services; it doesn't produce GuardDuty's findings itself."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-009",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "Transit Gateway",
+        "Network Firewall",
+        "Direct Connect"
+      ],
+      "lesson": "security/network-firewalls",
+      "type": "single",
+      "stem": "A company has 25 VPCs in several accounts attached to one transit gateway. Its data centre connects through Direct Connect to a Direct Connect gateway associated with the transit gateway. A new rule says that all traffic between VPCs, and between the VPCs and the data centre, must pass stateful intrusion prevention rules that are managed in one place. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "The usual pattern is a central inspection VPC on the transit gateway: route tables send VPC-to-VPC and on-premises traffic through AWS Network Firewall there, and appliance mode keeps each flow on the same firewall endpoint in both directions.",
+      "options": [
+        {
+          "text": "Add network ACL rules in every VPC that deny the IP address ranges listed in the company's threat intelligence feeds.",
+          "correct": false,
+          "why": "Network ACLs are stateless port and address filters in each VPC; they don't run intrusion prevention rules."
+        },
+        {
+          "text": "An inspection VPC with AWS Network Firewall, attached to the transit gateway in appliance mode, with routes that send traffic through it.",
+          "correct": true,
+          "why": "One firewall policy inspects east-west and on-premises traffic for every attached VPC, and new VPCs only need routes."
+        },
+        {
+          "text": "Deploy AWS Network Firewall in each of the 25 VPCs, each with its own firewall policy, endpoints in every Availability Zone and updated route tables.",
+          "correct": false,
+          "why": "It inspects traffic, but 25 firewalls, with endpoints and routes in every VPC, are more to run and pay for than one central firewall."
+        },
+        {
+          "text": "Turn on VPC flow logs in every VPC and let Amazon GuardDuty analyse them.",
+          "correct": false,
+          "why": "Flow logs and GuardDuty detect suspicious activity after the fact; they don't inspect or block traffic in line."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html",
+        "https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-010",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "Lambda",
+        "Secrets Manager",
+        "PrivateLink",
+        "VPC"
+      ],
+      "lesson": "networks/private-paths",
+      "type": "single",
+      "stem": "A Lambda function runs in private subnets of a VPC that has no NAT gateway and no internet gateway, and the security team wants to keep it that way. The function queries an Aurora database in the same VPC, and it must now read the database credentials from AWS Secrets Manager. Its calls to Secrets Manager time out. Which solution meets these requirements?",
+      "explanation": "Without a path to the internet, a function in a VPC reaches AWS APIs through VPC endpoints. Secrets Manager has an interface endpoint (PrivateLink); only S3 and DynamoDB have gateway endpoints.",
+      "options": [
+        {
+          "text": "An interface VPC endpoint for Secrets Manager, with private DNS, in the function's subnets.",
+          "correct": true,
+          "why": "The Secrets Manager hostname resolves to private addresses in the VPC, so the calls succeed without any internet path."
+        },
+        {
+          "text": "Create a gateway VPC endpoint for Secrets Manager and add it to the route tables of the function's private subnets.",
+          "correct": false,
+          "why": "Gateway endpoints exist only for S3 and DynamoDB."
+        },
+        {
+          "text": "Detach the function from the VPC so that it can reach the public Secrets Manager endpoint.",
+          "correct": false,
+          "why": "The function would then lose its route to the Aurora database in the private subnets."
+        },
+        {
+          "text": "Put the database credentials in the function's environment variables instead of Secrets Manager.",
+          "correct": false,
+          "why": "It avoids the call by storing the secret in configuration, without rotation, which is what Secrets Manager was meant to fix."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/secretsmanager/latest/userguide/vpc-endpoint-overview.html",
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-011",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "Route 53",
+        "Firewall Manager",
+        "Organizations"
+      ],
+      "lesson": "dns-edge/hybrid-dns",
+      "type": "single",
+      "stem": "Malware on an instance in one of a company's 60 VPCs tried to send stolen data out by encoding it in DNS queries for an attacker's domain. The VPCs use the Amazon-provided DNS resolver. The security team wants lookups of known malicious domains blocked from every VPC in every account of its organization, including VPCs created later. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "Route 53 Resolver DNS Firewall filters the queries that VPCs send to the Resolver, with AWS managed domain lists, and Firewall Manager can apply its rule groups to every VPC in the organization.",
+      "options": [
+        {
+          "text": "Add outbound network ACL rules in every VPC that deny UDP and TCP port 53 traffic to the IP addresses that the attacker's domain resolves to.",
+          "correct": false,
+          "why": "The instances send DNS queries to the VPC's Resolver, which network ACLs don't filter, and attackers change domains and addresses."
+        },
+        {
+          "text": "Route 53 Resolver DNS Firewall rule groups with AWS managed domain lists, applied to all VPCs by a Firewall Manager policy.",
+          "correct": true,
+          "why": "Queries for listed domains are blocked at the Resolver, and Firewall Manager associates the rules with new VPCs automatically."
+        },
+        {
+          "text": "Turn on Route 53 Resolver query logging for every VPC and review the logs every day.",
+          "correct": false,
+          "why": "Query logs record lookups; they don't block them."
+        },
+        {
+          "text": "Associate an AWS WAF web ACL with a domain block list with each VPC.",
+          "correct": false,
+          "why": "AWS WAF protects HTTP applications behind CloudFront, load balancers and APIs; it can't be attached to a VPC's DNS traffic."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall.html",
+        "https://docs.aws.amazon.com/waf/latest/developerguide/dns-firewall-policies.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-012",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "Systems Manager",
+        "EC2"
+      ],
+      "lesson": "operations/operations",
+      "type": "single",
+      "stem": "During a two-year migration, a company runs 400 Linux servers in its data centre and 600 EC2 instances. The security team wants one service that scans all 1,000 machines for missing operating system patches, installs approved patches during maintenance windows, and reports compliance in one place, without opening inbound SSH. Which solution meets these requirements?",
+      "explanation": "Systems Manager manages on-premises servers as well as EC2 instances once the SSM Agent is registered with a hybrid activation. Patch Manager then applies patch baselines in maintenance windows and reports compliance.",
+      "options": [
+        {
+          "text": "Use Amazon Inspector to find and install missing patches on the EC2 instances and the on-premises servers.",
+          "correct": false,
+          "why": "Inspector reports vulnerabilities on AWS resources; it doesn't install patches, and it doesn't scan servers in a data centre."
+        },
+        {
+          "text": "Patch Manager, with the on-premises servers added through a Systems Manager hybrid activation.",
+          "correct": true,
+          "why": "The agent connects out to Systems Manager, so no inbound port is opened, and patch compliance for every machine is in one place."
+        },
+        {
+          "text": "Run a nightly Ansible playbook from a hardened bastion host that connects to every server and instance over SSH and applies updates.",
+          "correct": false,
+          "why": "It needs inbound SSH on every machine and a self-managed server and schedule."
+        },
+        {
+          "text": "Deploy AWS Config managed rules that detect unpatched servers and patch them through remediation.",
+          "correct": false,
+          "why": "Config evaluates resource settings; it doesn't scan operating system packages or apply patch baselines."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/systems-manager/latest/userguide/activations.html",
+        "https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-013",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "Transfer Family",
+        "S3",
+        "VPC"
+      ],
+      "lesson": "migration-dr/data-transfer",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A company is moving its partners' SFTP uploads from an on-premises server to AWS Transfer Family, with files stored in S3. Security requires that only the 15 partners' known public IP addresses can connect, and each partner needs fixed IP addresses for the server to allow through its own outbound firewall. Which actions together meet these requirements?",
+      "explanation": "Only a VPC-hosted, internet-facing Transfer Family endpoint has Elastic IP addresses and a security group. A public endpoint has neither, so it can't be allow-listed by source address.",
+      "options": [
+        {
+          "text": "Use a public endpoint and add a bucket policy that denies requests unless `aws:SourceIp` is a partner address.",
+          "correct": false,
+          "why": "Transfer Family writes to S3 with its own role, so the bucket never sees the partner's address, and a public endpoint has no fixed IPs."
+        },
+        {
+          "text": "Create the server with a VPC-hosted, internet-facing endpoint that has an Elastic IP address in each subnet.",
+          "correct": true,
+          "why": "The Elastic IP addresses never change, so partners can allow them through their firewalls."
+        },
+        {
+          "text": "Put a CloudFront distribution with an AWS WAF IP set rule in front of the server's public endpoint.",
+          "correct": false,
+          "why": "CloudFront serves HTTP and HTTPS; it doesn't carry SFTP connections."
+        },
+        {
+          "text": "Create the server with a VPC-hosted internal endpoint and give the partners its private IP addresses.",
+          "correct": false,
+          "why": "An internal endpoint has no public addresses, so partners on the internet can't reach it."
+        },
+        {
+          "text": "Attach a security group to the endpoint that allows TCP port 22 only from the partners' public IP addresses.",
+          "correct": true,
+          "why": "Connections from any other address are refused before they reach the SFTP service."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/transfer/latest/userguide/create-server-in-vpc.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-014",
+      "domain": 1,
+      "task": "1.2",
+      "services": [
+        "Config",
+        "Organizations"
+      ],
+      "lesson": "operations/audit-config",
+      "type": "single",
+      "stem": "A compliance team must see in one place which resources in the company's 45 accounts and 6 Regions break its AWS Config rules, such as unencrypted EBS volumes and security groups open to the world. Today an analyst signs in to each account and Region to check. Config is already recording in every account and Region. Which solution meets this requirement with the LEAST operational overhead?",
+      "explanation": "A Config aggregator collects configuration and compliance data from all accounts and Regions of an organization into one account, where it can be viewed and queried.",
+      "options": [
+        {
+          "text": "An organization-wide AWS Config aggregator in a compliance account.",
+          "correct": true,
+          "why": "Compliance results from every account and Region appear in one view, and new accounts are included automatically."
+        },
+        {
+          "text": "Write a script that exports each account's Config data to an S3 bucket every night, and query the exported files with Athena.",
+          "correct": false,
+          "why": "It works, but it's custom code to build and maintain, and the view is up to a day old."
+        },
+        {
+          "text": "Create an organization trail in CloudTrail and search its logs for noncompliant resources.",
+          "correct": false,
+          "why": "CloudTrail records API calls; it doesn't evaluate resources against Config rules."
+        },
+        {
+          "text": "Use the organizational view of the AWS Health Dashboard.",
+          "correct": false,
+          "why": "It shows AWS service events and scheduled changes that affect the accounts, not Config rule compliance."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/config/latest/developerguide/aggregate-data.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-015",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "Secrets Manager",
+        "KMS"
+      ],
+      "lesson": "security/secrets",
+      "type": "multi",
+      "pick": 2,
+      "stem": "An application in account B must read a database password that is stored in AWS Secrets Manager in account A. The secret is encrypted with the AWS managed key `aws/secretsmanager`. The application's role in account B already has an identity policy that allows `secretsmanager:GetSecretValue` on the secret and `kms:Decrypt` on its key. Which actions are also required?",
+      "explanation": "Cross-account access to a secret needs a resource policy on the secret and a KMS key the other account may use. The AWS managed key `aws/secretsmanager` can't be used across accounts, so the secret must move to a customer managed key.",
+      "options": [
+        {
+          "text": "Edit the key policy of the AWS managed `aws/secretsmanager` key in account A to allow the account B role to decrypt.",
+          "correct": false,
+          "why": "AWS managed keys' policies can't be edited, and Secrets Manager's documentation says this key can't be used for cross-account access."
+        },
+        {
+          "text": "Encrypt the secret with a customer managed key whose key policy lets the account B role decrypt.",
+          "correct": true,
+          "why": "Unlike the AWS managed key, a customer managed key's policy can grant another account's role permission to decrypt."
+        },
+        {
+          "text": "Replicate the secret to account B with Secrets Manager's built-in replication, and read the replica there.",
+          "correct": false,
+          "why": "Replication copies a secret to other Regions in the same account, not to another account."
+        },
+        {
+          "text": "Add a resource policy to the secret that allows the account B role `secretsmanager:GetSecretValue`.",
+          "correct": true,
+          "why": "Cross-account access needs permission on both sides: the role's identity policy and the secret's resource policy."
+        },
+        {
+          "text": "Create a VPC peering connection between the application's VPC in account B and a VPC in account A.",
+          "correct": false,
+          "why": "The network path isn't the problem: the request is denied by missing permissions, not blocked."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples_cross.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-016",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "KMS",
+        "S3"
+      ],
+      "lesson": "security/kms",
+      "type": "single",
+      "stem": "Objects in an S3 bucket in `us-east-1` are encrypted with SSE-KMS under a customer managed key. A data engineering role needs to read and write the objects, so it needs `kms:Decrypt` and `kms:GenerateDataKey`. The security team wants the role to be able to use the key only through S3, never by calling KMS directly from scripts. Which change to the key policy meets this requirement?",
+      "explanation": "The `kms:ViaService` condition key allows a KMS operation only when the request comes from a named AWS service on the principal's behalf, such as S3 in one Region.",
+      "options": [
+        {
+          "text": "Allow the two actions only when `kms:ViaService` is `s3.us-east-1.amazonaws.com`.",
+          "correct": true,
+          "why": "S3 can use the key for the role's object requests, while a direct KMS call from the role doesn't match the condition and is denied."
+        },
+        {
+          "text": "Allow the role the two actions only when `kms:CallerAccount` equals the bucket's account ID.",
+          "correct": false,
+          "why": "The role is in that account anyway, so direct calls to KMS would still be allowed."
+        },
+        {
+          "text": "Turn on an S3 Bucket Key for the bucket so that S3 requests data keys from KMS on the role's behalf.",
+          "correct": false,
+          "why": "A Bucket Key reduces the number of requests S3 makes to KMS; it doesn't restrict how the role can use the key."
+        },
+        {
+          "text": "Turn on automatic rotation for the key, with a rotation period of 90 days.",
+          "correct": false,
+          "why": "Rotation changes the key material over time, not who can use the key or through which service."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-017",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "S3"
+      ],
+      "lesson": "object-storage/versioning-lock",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A company keeps nightly database exports in an S3 bucket. Each export must be protected from deletion and overwrite for 30 days, against mistakes and against ransomware using ordinary administrator credentials. A small security team must still be able to delete an export early when legal counsel asks, without waiting for the 30 days to pass. Which actions together meet these requirements?",
+      "explanation": "Object Lock in governance mode protects object versions for the retention period, but principals with `s3:BypassGovernanceRetention` can override it. Compliance mode can't be overridden by anyone.",
+      "options": [
+        {
+          "text": "Turn on S3 Object Lock for the bucket with a default retention of 30 days in governance mode.",
+          "correct": true,
+          "why": "Every new export is locked for 30 days against deletion and overwrite by ordinary users and administrators."
+        },
+        {
+          "text": "Use S3 Object Lock in compliance mode with a 30-day default retention.",
+          "correct": false,
+          "why": "Compliance mode can't be bypassed by anyone, so the security team couldn't delete an export early."
+        },
+        {
+          "text": "Place a legal hold on every new export, and have the security team remove the hold when an export must go.",
+          "correct": false,
+          "why": "A legal hold has no end date, so exports wouldn't become deletable after 30 days unless someone removed each hold, and any principal allowed to change holds could remove them."
+        },
+        {
+          "text": "Grant `s3:BypassGovernanceRetention` only to the security team's role.",
+          "correct": true,
+          "why": "Only that role can remove a locked export before its retention date; everyone else is refused."
+        },
+        {
+          "text": "Add a lifecycle rule that expires exports 30 days after creation.",
+          "correct": false,
+          "why": "It deletes the exports after 30 days; it doesn't stop anyone from deleting or overwriting them before then."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-018",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "RDS",
+        "KMS"
+      ],
+      "lesson": "security/kms",
+      "type": "single",
+      "stem": "A company copies the daily snapshots of an encrypted RDS for PostgreSQL DB instance from `eu-west-1` to `eu-north-1` for disaster recovery. The instance is encrypted with a customer managed KMS key in `eu-west-1`. A script that copies the snapshots fails in `eu-north-1` because it passes the source key's ARN for the copy. What should a solutions architect do?",
+      "explanation": "KMS keys are Regional. A cross-Region copy of an encrypted snapshot must name a key that is valid in the destination Region: a key created there, or a replica of a multi-Region key.",
+      "options": [
+        {
+          "text": "Copy the snapshot without encryption, then encrypt the copy in `eu-north-1`.",
+          "correct": false,
+          "why": "A copy of an encrypted snapshot must be encrypted; RDS doesn't allow an unencrypted copy."
+        },
+        {
+          "text": "Specify a KMS key in `eu-north-1`, such as a customer managed key created there, for the copy.",
+          "correct": true,
+          "why": "RDS decrypts with the source key and encrypts the copy with the destination Region's key, so the copy succeeds and stays encrypted."
+        },
+        {
+          "text": "Add `eu-north-1` to the source key's key policy so that it can be used in both Regions.",
+          "correct": false,
+          "why": "A key policy says who can use a key, not where. A single-Region key can't be used in another Region."
+        },
+        {
+          "text": "Share the source KMS key with the `eu-north-1` Region through AWS Resource Access Manager.",
+          "correct": false,
+          "why": "KMS keys aren't shared through RAM, and a key in one Region can't be used in another."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CopySnapshot.html",
+        "https://docs.aws.amazon.com/kms/latest/developerguide/multi-region-keys-overview.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-019",
+      "domain": 1,
+      "task": "1.3",
+      "services": [
+        "ACM",
+        "ECS"
+      ],
+      "lesson": "security/edge-protection",
+      "type": "single",
+      "stem": "Fifty internal microservices on Amazon ECS call each other over private networks. A new rule requires mutual TLS between services, with certificates for internal names under `corp.internal`, a domain that isn't registered publicly. Certificates must be issued and renewed automatically, and the company doesn't want to run its own certificate authority servers. Which solution meets these requirements?",
+      "explanation": "Public certificate authorities only issue certificates for publicly validated domain names. AWS Private CA is a managed private certificate authority for internal names and client certificates.",
+      "options": [
+        {
+          "text": "Request public ACM certificates for the `corp.internal` names.",
+          "correct": false,
+          "why": "Public certificates need domain validation of a publicly registered domain, which `corp.internal` isn't."
+        },
+        {
+          "text": "Generate a self-signed certificate in each container when it starts.",
+          "correct": false,
+          "why": "Services have no common trust chain to verify each other, and nothing manages renewal."
+        },
+        {
+          "text": "Run a certificate authority on EC2 with its private key in an AWS CloudHSM cluster.",
+          "correct": false,
+          "why": "It protects the CA key, but the company would be running its own CA servers, which it wants to avoid."
+        },
+        {
+          "text": "Issue the services' certificates from AWS Private Certificate Authority.",
+          "correct": true,
+          "why": "It's a managed CA whose certificates the services trust, for any internal name, without CA servers to run."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/privateca/latest/userguide/PcaWelcome.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-020",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "EventBridge",
+        "Organizations",
+        "CloudFormation"
+      ],
+      "lesson": "decoupling/eventbridge",
+      "type": "single",
+      "stem": "A company has 50 accounts in AWS Organizations. The operations team wants every EC2 instance state change and every AWS Health event from all accounts delivered to one event bus in a central operations account, where its rules start incident workflows. Accounts created later must be included without any change in the central account. Which solution meets these requirements?",
+      "explanation": "An event bus's resource policy can let a whole organization put events on it, and a rule in each sender account can target that bus with an IAM role.",
+      "options": [
+        {
+          "text": "Create an SNS topic in each account for the events, subscribe the central event bus to every topic, and add a subscription for each new account.",
+          "correct": false,
+          "why": "An event bus can't be an SNS subscriber, and each new account would need a new subscription in the central account."
+        },
+        {
+          "text": "Send an organization CloudTrail trail to a central S3 bucket, and process each new log file with an S3 event notification that invokes a Lambda function to route events.",
+          "correct": false,
+          "why": "Log files arrive minutes later, AWS Health events aren't API calls in CloudTrail, and it means writing the parsing yourself."
+        },
+        {
+          "text": "Share the central account's event bus with the organization through AWS Resource Access Manager, so every account's rules can target it.",
+          "correct": false,
+          "why": "Event buses aren't shared through RAM; cross-account access to a bus is granted by its resource policy."
+        },
+        {
+          "text": "Allow the organization to put events on the central bus in its resource policy, and add a rule in each account (via a StackSet) that targets it with a role.",
+          "correct": true,
+          "why": "The policy covers every current and future account, and the StackSet adds the forwarding rule to new accounts automatically."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-account.html",
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-bus-perms.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-021",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "SNS",
+        "SQS"
+      ],
+      "lesson": "decoupling/sns",
+      "type": "single",
+      "stem": "A trading platform publishes a message for every price change of every instrument. The risk, ledger and notification services must each receive every price change, in the order it was published for each instrument, without duplicates, and each service must process at its own pace. Which solution meets these requirements?",
+      "explanation": "An SNS FIFO topic keeps order within a message group and removes duplicates, and fans out to SQS FIFO queues, one per consumer.",
+      "options": [
+        {
+          "text": "An SNS standard topic with an SQS FIFO queue for each service subscribed to it.",
+          "correct": false,
+          "why": "A standard topic doesn't keep order or remove duplicates, and SQS FIFO queues can subscribe only to FIFO topics."
+        },
+        {
+          "text": "An SNS FIFO topic grouped by instrument ID, with one SQS FIFO queue per service subscribed to it.",
+          "correct": true,
+          "why": "Each service gets every change for an instrument in order and without duplicates, and reads its own queue at its own pace."
+        },
+        {
+          "text": "One SQS FIFO queue with the instrument ID as the message group ID, read by all three services.",
+          "correct": false,
+          "why": "Each message is received and deleted by one consumer, so the other services would miss it."
+        },
+        {
+          "text": "An EventBridge custom event bus with one rule for each service that targets its Lambda function.",
+          "correct": false,
+          "why": "EventBridge rules don't guarantee delivery order, so price changes could be processed out of sequence."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/sns/latest/dg/sns-fifo-topics.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-022",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "Elastic Beanstalk",
+        "SQS"
+      ],
+      "lesson": "scaling/beanstalk-choosing",
+      "type": "single",
+      "stem": "A team runs a web application on AWS Elastic Beanstalk. Generating a PDF report takes 2 to 4 minutes, which ties up the web instances and causes timeouts for other users. The team wants reports produced in the background by instances that scale separately from the web tier, with as little new infrastructure to design as possible. Which solution meets these requirements?",
+      "explanation": "An Elastic Beanstalk worker environment is an Auto Scaling group that reads an SQS queue: a daemon on each instance takes messages and POSTs them to the application. It's the built-in way to move slow work out of a web environment.",
+      "options": [
+        {
+          "text": "Raise the load balancer's idle timeout to 5 minutes so report requests no longer time out.",
+          "correct": false,
+          "why": "Requests stop timing out, but web instances stay busy generating reports, so other users still wait."
+        },
+        {
+          "text": "Have the web tier invoke a Lambda function synchronously for each report.",
+          "correct": false,
+          "why": "The web request still waits for the whole report, so web capacity is tied up just the same."
+        },
+        {
+          "text": "An Elastic Beanstalk worker environment that takes report requests from its own SQS queue.",
+          "correct": true,
+          "why": "The web tier returns at once, and the workers process reports from the queue, scaling on their own."
+        },
+        {
+          "text": "Change the web environment to a larger instance type.",
+          "correct": false,
+          "why": "It postpones the problem; the slow work still runs on the web tier and scales with it."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features-managing-env-tiers.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-023",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "Step Functions",
+        "Glue",
+        "SNS",
+        "EventBridge"
+      ],
+      "lesson": "serverless/step-functions-cognito",
+      "type": "single",
+      "stem": "A data engineering team's nightly pipeline runs two AWS Glue ETL jobs that can run in parallel, then a third Glue job that joins their output, then notifies the analysts. Today a cron script on an EC2 instance starts each job and polls it, and it sometimes fails without telling anyone. The team wants retries with backoff, an alert when a run fails, a visual history of each run, and no servers. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "Step Functions can run a Glue job and wait for it to finish with the `.sync` integration, run branches in parallel, retry and catch errors, and keep a visual history of every execution.",
+      "options": [
+        {
+          "text": "Have each job write its output to S3, and use S3 event notifications that invoke Lambda functions to start the next job, with CloudWatch alarms on the functions' errors.",
+          "correct": false,
+          "why": "There's no central place for retries, failure alerts or run history, and waiting for both parallel jobs before the join is awkward to build."
+        },
+        {
+          "text": "A Step Functions Standard workflow, run nightly by EventBridge Scheduler, using the Glue `.sync` integration, a Parallel state, Retry, and Catch to an SNS topic.",
+          "correct": true,
+          "why": "The workflow waits for each job without polling code, retries failures, alerts through SNS, and shows every run in the console."
+        },
+        {
+          "text": "Launch an Amazon EMR cluster each night that runs the three jobs as steps in order and terminates when the last step finishes.",
+          "correct": false,
+          "why": "It means rewriting the Glue jobs and running a cluster, which is more to manage."
+        },
+        {
+          "text": "Create an AWS Data Pipeline with a schedule and one activity for each Glue job, with a precondition for the join.",
+          "correct": false,
+          "why": "Data Pipeline is closed to new customers, and its activities run on EC2 or EMR resources that it launches."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/step-functions/latest/dg/connect-glue.html",
+        "https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-024",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "API Gateway",
+        "Step Functions",
+        "Fargate",
+        "Lambda"
+      ],
+      "lesson": "serverless/api-gateway",
+      "type": "multi",
+      "pick": 2,
+      "stem": "Partners call a REST API in Amazon API Gateway to request a data export. Each export runs for 40 to 50 minutes. Today the API invokes a Lambda function synchronously, and every request fails. Partners are willing to poll for the result. Which actions together meet these requirements?",
+      "explanation": "Long work behind an API is started asynchronously and checked later: the API returns a job ID at once, a workflow runs the job on compute without Lambda's time limit, and a status method reports progress.",
+      "options": [
+        {
+          "text": "Raise the Lambda function's timeout to 50 minutes and the API's integration timeout to match.",
+          "correct": false,
+          "why": "Lambda's maximum timeout is 30 minutes (older material says 15), so a 50-minute export can't finish in one invocation."
+        },
+        {
+          "text": "Move the endpoint to an HTTP API, whose Lambda integration can wait longer for the function to finish.",
+          "correct": false,
+          "why": "HTTP APIs allow at most 30 seconds for an integration, nowhere near 40 minutes."
+        },
+        {
+          "text": "Have the API start a Step Functions workflow that runs the export as a Fargate task, and return the execution ID at once.",
+          "correct": true,
+          "why": "The request returns in milliseconds, and the export runs on Fargate, which has no 30-minute limit."
+        },
+        {
+          "text": "Configure provisioned concurrency on the function so that every export starts without a cold start.",
+          "correct": false,
+          "why": "Provisioned concurrency removes cold starts; it doesn't let an invocation run longer."
+        },
+        {
+          "text": "Add a status method that returns the job's state and, when it's done, the export's S3 location.",
+          "correct": true,
+          "why": "Partners poll this method until the export is ready, as they agreed to."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html",
+        "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html",
+        "https://docs.aws.amazon.com/step-functions/latest/dg/connect-ecs.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-025",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "EC2 Auto Scaling",
+        "SQS"
+      ],
+      "lesson": "scaling/auto-scaling-groups",
+      "type": "single",
+      "stem": "Worker instances in an Auto Scaling group take jobs from an SQS queue, and each job runs for up to 20 minutes. When the group scales in, instances are terminated in the middle of a job, and the job starts over on another instance. The team wants an instance that is being terminated to finish its current job first. Which solution meets this requirement?",
+      "explanation": "A termination lifecycle hook holds an instance in `Terminating:Wait` until the instance completes the lifecycle action or the heartbeat timeout passes, which gives a worker time to finish.",
+      "options": [
+        {
+          "text": "Raise the group's default cooldown to 20 minutes so that scale-in activities wait for running jobs.",
+          "correct": false,
+          "why": "A cooldown spaces out scaling activities; it doesn't stop a chosen instance from being terminated mid-job."
+        },
+        {
+          "text": "Raise the queue's visibility timeout to 20 minutes so that an interrupted job isn't picked up again too soon.",
+          "correct": false,
+          "why": "The interrupted job's message would still reappear and start over on another instance, only later."
+        },
+        {
+          "text": "A termination lifecycle hook with a heartbeat timeout over 20 minutes, completed by the worker when its job ends.",
+          "correct": true,
+          "why": "Scale-in waits for the job to finish before the instance is terminated, so no work is lost."
+        },
+        {
+          "text": "Set the deregistration delay of the group's target group to 20 minutes so that instances drain before they stop.",
+          "correct": false,
+          "why": "The workers aren't behind a load balancer, and the delay only drains load balancer connections."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-026",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "SQS"
+      ],
+      "lesson": "decoupling/sqs",
+      "type": "single",
+      "stem": "A food delivery service lets customers cancel an order within 10 minutes of placing it. Every order is sent to an SQS standard queue, and the kitchen workers must not receive an order until 10 minutes after it was sent, so that cancelled orders can be removed first. Which solution meets this requirement with the LEAST effort?",
+      "explanation": "A delay queue hides every new message for up to 15 minutes before it can be received for the first time.",
+      "options": [
+        {
+          "text": "Set the queue's visibility timeout to 10 minutes.",
+          "correct": false,
+          "why": "The visibility timeout starts after a message is received, so workers would still get each order at once."
+        },
+        {
+          "text": "Set the queue's delivery delay to 600 seconds.",
+          "correct": true,
+          "why": "Every order stays hidden for 10 minutes after it's sent, then becomes available to the workers."
+        },
+        {
+          "text": "Set the queue's message retention period to 10 minutes.",
+          "correct": false,
+          "why": "Retention deletes messages that aren't received in time; it doesn't hold them back."
+        },
+        {
+          "text": "Set the receive wait time to 10 minutes so that workers wait before getting orders.",
+          "correct": false,
+          "why": "Long polling waits at most 20 seconds, and it returns messages as soon as they're available."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-delay-queues.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-027",
+      "domain": 2,
+      "task": "2.1",
+      "services": [
+        "SQS",
+        "EC2"
+      ],
+      "lesson": "decoupling/sqs",
+      "type": "single",
+      "stem": "Workers process messages from an SQS queue whose visibility timeout is 60 seconds. Most messages take about 10 seconds, but a few take up to 15 minutes, and those are often processed twice. Raising the queue's visibility timeout to 15 minutes would delay the retry of every failed short message by 15 minutes, which the business doesn't accept. Which solution meets these requirements?",
+      "explanation": "A consumer can extend the visibility timeout of one message it is working on with `ChangeMessageVisibility`, so long messages stay hidden while short ones keep a short timeout.",
+      "options": [
+        {
+          "text": "Move the queue to SQS FIFO so that each message is processed exactly once.",
+          "correct": false,
+          "why": "FIFO deduplicates sends within 5 minutes; a message whose visibility timeout expires is still delivered again."
+        },
+        {
+          "text": "Add a dead-letter queue with a maximum receive count of 1.",
+          "correct": false,
+          "why": "Long messages would land in the dead-letter queue after their first timeout instead of being processed."
+        },
+        {
+          "text": "Turn on long polling with a receive wait time of 20 seconds.",
+          "correct": false,
+          "why": "Long polling reduces empty receives; it doesn't affect how long a received message stays hidden."
+        },
+        {
+          "text": "Have workers call `ChangeMessageVisibility` to extend a message's timeout while still processing it.",
+          "correct": true,
+          "why": "Long jobs stay hidden until they finish, and a failed short message still reappears after 60 seconds."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-028",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "Direct Connect"
+      ],
+      "lesson": "networks/hybrid",
+      "type": "single",
+      "stem": "A bank's core systems exchange data with AWS over a single 10 Gbps Direct Connect connection. A risk review requires connectivity that survives the complete loss of one Direct Connect location and, at the same time, the failure of a device at the remaining location, while still carrying 10 Gbps. Which design meets these requirements?",
+      "explanation": "AWS's maximum resiliency model uses separate connections on separate devices at each of two Direct Connect locations, so it survives a location failure plus a device failure.",
+      "options": [
+        {
+          "text": "One 10 Gbps connection at each of two Direct Connect locations.",
+          "correct": false,
+          "why": "That's the high resiliency model: it survives a location failure, but a device failure at the remaining location then cuts the link."
+        },
+        {
+          "text": "Two 10 Gbps connections on separate devices at one Direct Connect location.",
+          "correct": false,
+          "why": "If that location fails, both connections are lost."
+        },
+        {
+          "text": "Two 10 Gbps connections, on separate devices, at each of two Direct Connect locations.",
+          "correct": true,
+          "why": "After losing a location and a device at the other one, a 10 Gbps connection still remains."
+        },
+        {
+          "text": "Keep the current connection and add a Site-to-Site VPN as a backup.",
+          "correct": false,
+          "why": "Each VPN tunnel carries up to 1.25 Gbps over the internet, far below the required 10 Gbps."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/directconnect/latest/UserGuide/resiliency_toolkit.html",
+        "https://aws.amazon.com/directconnect/resiliency-recommendation/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-029",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "Route 53",
+        "DynamoDB",
+        "ELB"
+      ],
+      "lesson": "migration-dr/dr-strategies",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A ticketing company runs its booking application behind Application Load Balancers in `us-east-1` and `eu-west-1`. Both Regions must serve users at all times, each user should reach the Region with the lowest latency, and if one Region fails, every user must be served by the other within about a minute, with an RPO of a few seconds for bookings. Which actions together meet these requirements?",
+      "explanation": "Multi-site active-active needs routing that sends users to the nearest healthy Region and data that every Region can read and write. Latency-based records with health checks and DynamoDB global tables provide both.",
+      "options": [
+        {
+          "text": "Create Route 53 failover records with `us-east-1` as primary and `eu-west-1` as secondary.",
+          "correct": false,
+          "why": "Failover routing is active-passive: users would only reach `eu-west-1` after `us-east-1` fails."
+        },
+        {
+          "text": "Use an Aurora MySQL database in `us-east-1` with a cross-Region read replica in `eu-west-1`, promoted during a failure.",
+          "correct": false,
+          "why": "Writes happen in one Region only, so `eu-west-1` can't take bookings until the replica is promoted."
+        },
+        {
+          "text": "Replicate bookings between two S3 buckets with S3 Cross-Region Replication.",
+          "correct": false,
+          "why": "S3 isn't a booking database, and replication of objects can take minutes without Replication Time Control."
+        },
+        {
+          "text": "Create Route 53 latency-based alias records for the two load balancers, with evaluate target health turned on.",
+          "correct": true,
+          "why": "Users go to the Region with the lowest latency, and Route 53 stops answering with a Region whose load balancer is unhealthy."
+        },
+        {
+          "text": "Store bookings in a DynamoDB global table with replicas in both Regions.",
+          "correct": true,
+          "why": "Both Regions write locally, and changes typically replicate within a second, so a failure loses only seconds of data."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-latency.html",
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GlobalTables.html",
+        "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-030",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "Amazon MQ"
+      ],
+      "lesson": "decoupling/streams",
+      "type": "single",
+      "stem": "A company moved an order application that uses Apache ActiveMQ over JMS to a single-instance Amazon MQ broker. During the broker's maintenance window, the application couldn't send orders for several minutes. Messaging must keep working through broker maintenance and an Availability Zone failure, without changes to the application's messaging code. What should a solutions architect do?",
+      "explanation": "An ActiveMQ active/standby broker runs in two Availability Zones with shared storage. Clients that use the failover transport with both endpoints reconnect to the standby when the active broker goes down.",
+      "options": [
+        {
+          "text": "Run two single-instance brokers in different zones behind a Network Load Balancer that the clients connect to.",
+          "correct": false,
+          "why": "The brokers don't share storage, so messages on the failed broker are unavailable, and JMS clients don't fail over correctly through a load balancer."
+        },
+        {
+          "text": "Replace Amazon MQ with SQS queues.",
+          "correct": false,
+          "why": "SQS doesn't speak JMS over ActiveMQ's protocols, so the messaging code would have to change."
+        },
+        {
+          "text": "Move the broker to a larger instance type.",
+          "correct": false,
+          "why": "It's still one broker in one zone, so maintenance and zone failures still stop it."
+        },
+        {
+          "text": "An active/standby broker across two Availability Zones, with clients using the failover transport.",
+          "correct": true,
+          "why": "The standby takes over during maintenance or a zone failure, and only the connection settings change, not the code."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/active-standby-broker-deployment.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-031",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "Transit Gateway",
+        "Site-to-Site VPN",
+        "VPC"
+      ],
+      "lesson": "networks/private-paths",
+      "type": "single",
+      "stem": "A shared services VPC has subnets in `us-east-1a`, `us-east-1b` and `us-east-1c`. It is attached to a transit gateway, but the attachment uses subnets only in `us-east-1a` and `us-east-1b`. Instances in `us-east-1c` can't reach an on-premises network that's connected to the transit gateway through a VPN, although their route table sends that range to the transit gateway. Instances in the other two zones work. What should a solutions architect do?",
+      "explanation": "A transit gateway VPC attachment has one subnet per Availability Zone, and resources in a zone with no attachment subnet can't reach the transit gateway.",
+      "options": [
+        {
+          "text": "Add a route for the on-premises range to the transit gateway route table for `us-east-1c`.",
+          "correct": false,
+          "why": "Transit gateway route tables apply to attachments, not to Availability Zones; the route already exists."
+        },
+        {
+          "text": "Turn on route propagation from the virtual private gateway in the `us-east-1c` subnets' route table.",
+          "correct": false,
+          "why": "The traffic goes through the transit gateway, not a virtual private gateway, and the route is already there."
+        },
+        {
+          "text": "Turn on appliance mode for the VPC attachment.",
+          "correct": false,
+          "why": "Appliance mode keeps both directions of a flow in one zone for stateful appliances; it doesn't add a zone to the attachment."
+        },
+        {
+          "text": "Modify the transit gateway VPC attachment to add a subnet in `us-east-1c`.",
+          "correct": true,
+          "why": "The transit gateway then has an interface in that zone, so instances there can send traffic through it."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-032",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "Site-to-Site VPN"
+      ],
+      "lesson": "networks/hybrid",
+      "type": "single",
+      "stem": "A branch office connects to a VPC with a Site-to-Site VPN connection to a virtual private gateway. The office router was configured with only the first of the connection's two tunnels. Twice this year, the connection went down for about an hour while AWS performed maintenance on that tunnel's endpoint. Which change BEST keeps the office connected during such maintenance?",
+      "explanation": "Each Site-to-Site VPN connection has two tunnels to different AWS endpoints, so that one stays up while the other is under maintenance. Both must be configured on the customer gateway device, ideally with BGP for automatic failover.",
+      "options": [
+        {
+          "text": "Turn on acceleration for the existing VPN connection.",
+          "correct": false,
+          "why": "Accelerated VPN needs a transit gateway, and it improves the path over the internet, not the missing second tunnel."
+        },
+        {
+          "text": "Ask AWS Support to skip maintenance on the tunnel's endpoint.",
+          "correct": false,
+          "why": "AWS performs routine maintenance on tunnel endpoints; the design answer is to use both tunnels."
+        },
+        {
+          "text": "Recreate the VPN connection on a transit gateway instead of the virtual private gateway.",
+          "correct": false,
+          "why": "A VPN connection on a transit gateway also has two tunnels, and with only one configured, the outage would repeat."
+        },
+        {
+          "text": "Configure the second tunnel on the router too, preferably with BGP so that traffic fails over automatically.",
+          "correct": true,
+          "why": "AWS doesn't take both tunnels down at once, so traffic can use the second tunnel while the first is being serviced."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/vpn/latest/s2svpn/VPNTunnels.html",
+        "https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-redundant-connection.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-033",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "EC2 Auto Scaling",
+        "EC2"
+      ],
+      "lesson": "scaling/auto-scaling-groups",
+      "type": "single",
+      "stem": "A stateless video transcoding fleet runs in an Auto Scaling group of Spot Instances, over several instance types and three Availability Zones. When many instances are interrupted at once, capacity drops for several minutes while replacements launch, and jobs back up. Which change keeps capacity steadier with the LEAST effort?",
+      "explanation": "Capacity Rebalancing makes the group launch a replacement when a Spot Instance receives a rebalance recommendation, which usually comes before the two-minute interruption notice.",
+      "options": [
+        {
+          "text": "Change the Spot allocation strategy to lowest-price across the instance types.",
+          "correct": false,
+          "why": "Lowest-price concentrates instances in the cheapest pools, which tends to increase interruptions, not reduce them."
+        },
+        {
+          "text": "Lengthen the group's health check grace period.",
+          "correct": false,
+          "why": "The grace period delays health checks on new instances; it doesn't launch replacements any earlier."
+        },
+        {
+          "text": "Turn on Capacity Rebalancing for the Auto Scaling group.",
+          "correct": true,
+          "why": "Replacements start launching as soon as an instance is at elevated risk, so capacity is back sooner when interruptions arrive."
+        },
+        {
+          "text": "Request Spot blocks with a defined duration of 6 hours.",
+          "correct": false,
+          "why": "Spot blocks are no longer offered."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-capacity-rebalancing.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-034",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "Aurora"
+      ],
+      "lesson": "relational/aurora",
+      "type": "single",
+      "stem": "At 14:05, a faulty migration script corrupted rows in many tables of an Aurora MySQL cluster, which was created with Backtrack turned on and a 24-hour target window. It is now 14:25. The business wants the database back to its 14:04 state as fast as possible and accepts losing the writes made since then. The application can be paused for a few minutes. What should a solutions architect do?",
+      "explanation": "Backtrack rewinds the same Aurora MySQL cluster to an earlier time in minutes, without restoring from a backup. Point-in-time recovery creates a new cluster, which takes much longer.",
+      "options": [
+        {
+          "text": "Restore the cluster to 14:04 with point-in-time recovery into a new cluster, and point the application at it.",
+          "correct": false,
+          "why": "It reaches the same state, but restoring a new cluster can take hours and the application's endpoints change."
+        },
+        {
+          "text": "Pause the application and backtrack the cluster to 14:04.",
+          "correct": true,
+          "why": "The cluster rewinds in place within minutes, and the application keeps the same endpoints."
+        },
+        {
+          "text": "Fail over to one of the cluster's Aurora Replicas.",
+          "correct": false,
+          "why": "Aurora Replicas share the cluster's storage volume, so the corrupted rows are on the replica too."
+        },
+        {
+          "text": "Restore last night's automated snapshot into a new cluster.",
+          "correct": false,
+          "why": "It loses all of today's writes before 14:04 as well, and it's slower than backtracking."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Managing.Backtrack.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-035",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "AWS Backup",
+        "EC2"
+      ],
+      "lesson": "migration-dr/aws-backup",
+      "type": "single",
+      "stem": "During a migration, a company still runs 300 VMware virtual machines on premises and has moved other workloads to EC2. It wants one backup service with one set of backup plans and retention rules for both the on-premises VMs and the EC2 instances, with backups stored in AWS and restorable to the on-premises VMware environment. Which solution meets these requirements?",
+      "explanation": "AWS Backup protects on-premises VMware VMs through a Backup gateway, with the same backup plans, vaults and retention rules that it uses for EC2 and other AWS services.",
+      "options": [
+        {
+          "text": "Deploy a Volume Gateway in cached mode on VMware, move each VM's disks to its volumes, and schedule snapshots.",
+          "correct": false,
+          "why": "Volume Gateway is block storage for applications; it isn't a policy-based backup service for VMs, and the EC2 instances would still need their own tool."
+        },
+        {
+          "text": "Replicate the VMs and instances with AWS Elastic Disaster Recovery.",
+          "correct": false,
+          "why": "It continuously replicates servers for recovery into AWS; it isn't a backup service with plans and retention rules."
+        },
+        {
+          "text": "AWS Backup with a Backup gateway on VMware, and backup plans that cover the VMs and the EC2 instances.",
+          "correct": true,
+          "why": "One service and one set of policies protect both, and VM backups can be restored back to VMware."
+        },
+        {
+          "text": "Use Amazon Data Lifecycle Manager policies for the VMs and the EC2 instances.",
+          "correct": false,
+          "why": "Data Lifecycle Manager manages EBS snapshots and AMIs only; it can't back up VMs in a data centre."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/aws-backup/latest/devguide/vm-backups.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-036",
+      "domain": 2,
+      "task": "2.2",
+      "services": [
+        "EFS",
+        "EC2 Auto Scaling"
+      ],
+      "lesson": "block-file-storage/efs",
+      "type": "single",
+      "stem": "A web tier in an Auto Scaling group across `us-east-1a` and `us-east-1b` mounts an EFS Regional file system by its DNS name. A subnet in `us-east-1c` was added to the group, and instances launched there fail to mount the file system, while the others work. The security groups allow NFS from the web tier. What should a solutions architect do?",
+      "explanation": "Clients reach an EFS file system through a mount target in their own Availability Zone, and the file system's DNS name resolves to the mount target in the client's zone.",
+      "options": [
+        {
+          "text": "Create an EFS One Zone file system in `us-east-1c` for those instances.",
+          "correct": false,
+          "why": "It would be a separate file system with different files, not the shared one the web tier needs."
+        },
+        {
+          "text": "Switch the file system's throughput mode to Elastic.",
+          "correct": false,
+          "why": "Throughput mode affects performance, not whether a zone has a mount target."
+        },
+        {
+          "text": "Add a route to the file system in the `us-east-1c` subnets' route table.",
+          "correct": false,
+          "why": "Mount targets are addresses inside the VPC, already covered by the local route; the zone simply has none."
+        },
+        {
+          "text": "Create an EFS mount target in a subnet in `us-east-1c`.",
+          "correct": true,
+          "why": "Instances in that zone then resolve the file system's name to a local mount target and can mount it."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/efs/latest/ug/mounting-fs-mount-cmd-dns-name.html",
+        "https://docs.aws.amazon.com/efs/latest/ug/manage-fs-access.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-037",
+      "domain": 3,
+      "task": "3.1",
+      "services": [
+        "FSx"
+      ],
+      "lesson": "block-file-storage/fsx",
+      "type": "single",
+      "stem": "A company is moving a 120 TB NetApp file server to AWS. Linux servers read the data over NFS and Windows users over SMB, sometimes in the same folders. The storage team replicates volumes with SnapMirror today and wants to keep using it for the migration and for disaster recovery. Which storage service meets these requirements with the fewest changes?",
+      "explanation": "FSx for NetApp ONTAP runs ONTAP as a managed service: the same data over NFS, SMB and iSCSI, and SnapMirror replication from on-premises NetApp systems.",
+      "options": [
+        {
+          "text": "Amazon FSx for NetApp ONTAP",
+          "correct": true,
+          "why": "It serves NFS and SMB on the same volumes, and SnapMirror can replicate from the existing NetApp server for migration and DR."
+        },
+        {
+          "text": "Amazon EFS",
+          "correct": false,
+          "why": "EFS serves NFS only, so Windows users on SMB lose access, and it has no SnapMirror."
+        },
+        {
+          "text": "Amazon FSx for Windows File Server",
+          "correct": false,
+          "why": "It serves SMB for Windows, not NFS for the Linux servers, and it doesn't support SnapMirror."
+        },
+        {
+          "text": "Amazon FSx for Lustre",
+          "correct": false,
+          "why": "Lustre is a high-performance file system for Linux clients, not an NFS and SMB file server."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/what-is-fsx-ontap.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-038",
+      "domain": 3,
+      "task": "3.1",
+      "services": [
+        "EBS",
+        "EC2"
+      ],
+      "lesson": "block-file-storage/ebs-volumes",
+      "type": "single",
+      "stem": "A company is rehosting a clustered database whose nodes write to one shared block device through a cluster-aware file system. The three nodes will run on Nitro-based EC2 instances in one Availability Zone and need sub-millisecond latency and about 100,000 IOPS on the shared volume. Which storage meets these requirements?",
+      "explanation": "An io2 volume with Multi-Attach can be attached to up to 16 Nitro instances in one Availability Zone, for clustered software that manages shared block storage itself.",
+      "options": [
+        {
+          "text": "One gp3 volume with Multi-Attach enabled and provisioned for 80,000 IOPS, attached to all three instances.",
+          "correct": false,
+          "why": "gp3 volumes don't support Multi-Attach, and 80,000 IOPS is below the 100,000 the nodes need."
+        },
+        {
+          "text": "An EFS file system mounted on all three instances.",
+          "correct": false,
+          "why": "EFS is a shared file system over NFS, not a block device, and its latency is in milliseconds."
+        },
+        {
+          "text": "An instance store volume on each node, kept in sync by the operating system.",
+          "correct": false,
+          "why": "Instance store is local to one instance and lost when it stops; it isn't a shared device."
+        },
+        {
+          "text": "One io2 Block Express volume with Multi-Attach, attached to all three.",
+          "correct": true,
+          "why": "All three nodes read and write the same block device, with io2's sub-millisecond latency and well over 100,000 IOPS available."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-039",
+      "domain": 3,
+      "task": "3.1",
+      "services": [
+        "EBS",
+        "EC2"
+      ],
+      "lesson": "block-file-storage/snapshots-amis",
+      "type": "single",
+      "stem": "When an analytics application scales out, each new instance gets a 4 TiB EBS volume created from the same snapshot. Queries on a new instance are very slow for more than an hour, then performance becomes normal. The volumes must deliver their full provisioned performance as soon as they're created. What should a solutions architect do?",
+      "explanation": "A volume created from a snapshot loads each block from S3 the first time it's read. Fast snapshot restore creates volumes that are fully initialized at once, in the zones where it's enabled.",
+      "options": [
+        {
+          "text": "Create the volumes as io2 instead of gp3.",
+          "correct": false,
+          "why": "An io2 volume restored from a snapshot still loads blocks lazily from S3 on first read."
+        },
+        {
+          "text": "Move the snapshot to the EBS Snapshots Archive tier.",
+          "correct": false,
+          "why": "Archived snapshots are cheaper to keep, but they must be restored before use, which takes hours."
+        },
+        {
+          "text": "Launch the instances with a larger instance type.",
+          "correct": false,
+          "why": "The delay comes from blocks loading from S3, not from the instance's capacity."
+        },
+        {
+          "text": "Enable fast snapshot restore on the snapshot in the zones where the volumes are created.",
+          "correct": true,
+          "why": "New volumes from that snapshot start fully initialized, with no first-read delay."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-fast-snapshot-restore.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-040",
+      "domain": 3,
+      "task": "3.2",
+      "services": [
+        "Lambda",
+        "S3"
+      ],
+      "lesson": "serverless/lambda",
+      "type": "single",
+      "stem": "A Lambda function downloads video files of up to 6 GB from S3, extracts frames with a library that needs the whole file on local disk, and uploads the frames. It fails with \"No space left on device\" on large files. Each file takes about 8 minutes to process. Which change fixes this with the LEAST effort?",
+      "explanation": "Lambda's `/tmp` directory can be set from 512 MB to 10,240 MB, separately from the function's memory.",
+      "options": [
+        {
+          "text": "Raise the function's ephemeral storage (`/tmp`) to 10,240 MB.",
+          "correct": true,
+          "why": "A 6 GB file then fits on local disk, and the function's code doesn't change."
+        },
+        {
+          "text": "Raise the function's memory to 10,240 MB, the largest setting.",
+          "correct": false,
+          "why": "Memory and `/tmp` are separate settings, so the disk stays at its configured size."
+        },
+        {
+          "text": "Attach an EBS volume to the function and download the files to it.",
+          "correct": false,
+          "why": "Lambda functions can't attach EBS volumes."
+        },
+        {
+          "text": "Raise the function's timeout to 30 minutes.",
+          "correct": false,
+          "why": "The function fails for lack of disk space, not time; 8 minutes is already within its limit."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/lambda/latest/dg/configuration-ephemeral-storage.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-041",
+      "domain": 3,
+      "task": "3.2",
+      "services": [
+        "EC2 Auto Scaling",
+        "ELB"
+      ],
+      "lesson": "scaling/scaling-policies",
+      "type": "single",
+      "stem": "A web tier behind an Application Load Balancer is I/O bound: response times climb when an instance serves more than about 800 requests a minute, while its CPU stays below 30%. The Auto Scaling group uses target tracking on average CPU at 60%, so it never scales out. Traffic is unpredictable. Which change keeps response times low?",
+      "explanation": "When CPU doesn't reflect load, track a metric that does. `ALBRequestCountPerTarget` scales a web tier on the requests each instance receives.",
+      "options": [
+        {
+          "text": "Target tracking on `ALBRequestCountPerTarget`.",
+          "correct": true,
+          "why": "With a target of about 700 requests per instance, the group adds instances before each one reaches the rate where it slows down, whatever the CPU shows."
+        },
+        {
+          "text": "Lower the CPU target of the existing policy to 20%.",
+          "correct": false,
+          "why": "CPU doesn't track this tier's load, so the group would scale at the wrong times, too early or too late."
+        },
+        {
+          "text": "Add a scheduled action that doubles the group's capacity every weekday morning.",
+          "correct": false,
+          "why": "Traffic is unpredictable, so a schedule would miss peaks and pay for idle capacity."
+        },
+        {
+          "text": "Switch the instances to a compute optimized family with more vCPUs.",
+          "correct": false,
+          "why": "The tier is I/O bound, not CPU bound, so more vCPUs don't raise the request rate it can handle."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-042",
+      "domain": 3,
+      "task": "3.2",
+      "services": [
+        "EC2",
+        "S3"
+      ],
+      "lesson": "compute/placement-networking",
+      "type": "single",
+      "stem": "A company is moving a data replication service to EC2. Each server must move data to and from S3 at about 60 Gbps, using many parallel connections. Load tests on the current instance type stop at about 12 Gbps while CPU stays low. Which change gives the needed throughput?",
+      "explanation": "Network bandwidth belongs to the instance type. Network-optimized types with ENA enhanced networking reach 100 Gbps or more, while adding interfaces doesn't raise an instance's limit.",
+      "options": [
+        {
+          "text": "Attach four more elastic network interfaces to each instance to add network paths.",
+          "correct": false,
+          "why": "Extra interfaces don't add bandwidth; the limit applies to the instance as a whole."
+        },
+        {
+          "text": "Launch the instances in a cluster placement group.",
+          "correct": false,
+          "why": "A cluster placement group speeds traffic between instances in the group, not traffic to S3."
+        },
+        {
+          "text": "Raise the throughput of the instances' EBS volumes.",
+          "correct": false,
+          "why": "EBS throughput isn't on the path between the instances and S3."
+        },
+        {
+          "text": "A network-optimized instance type with 100 Gbps of ENA bandwidth.",
+          "correct": true,
+          "why": "The instance's bandwidth limit rises well above 60 Gbps, which the parallel connections can use."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/enhanced-networking.html",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-network-bandwidth.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-043",
+      "domain": 3,
+      "task": "3.3",
+      "services": [
+        "Redshift"
+      ],
+      "lesson": "analytics/warehouses-search",
+      "type": "single",
+      "stem": "A provisioned Amazon Redshift cluster serves BI dashboards. On the first two business days of each month, hundreds of users open dashboards at once and queries wait in queues for minutes. For the rest of the month the cluster is lightly loaded. The company wants steady query times during the peaks without paying for a larger cluster all month. What should a solutions architect do?",
+      "explanation": "Concurrency scaling adds transient cluster capacity when queries start to queue, and removes it when the burst ends.",
+      "options": [
+        {
+          "text": "Add nodes to the cluster with an elastic resize and keep them for the whole month.",
+          "correct": false,
+          "why": "The larger cluster costs more every day of the month, not just during the peaks."
+        },
+        {
+          "text": "Move the dashboard tables to S3 and query them with Redshift Spectrum.",
+          "correct": false,
+          "why": "Spectrum queries still run through the cluster's queues, so moving the tables to S3 doesn't add room for hundreds of concurrent queries."
+        },
+        {
+          "text": "Turn on concurrency scaling for the dashboards' WLM queues.",
+          "correct": true,
+          "why": "Extra capacity serves the queued queries during the monthly peaks, and you pay for it only while it runs."
+        },
+        {
+          "text": "Create read replicas of the cluster for the dashboards.",
+          "correct": false,
+          "why": "Redshift has no read replicas; extra read capacity for bursts is concurrency scaling."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/redshift/latest/dg/concurrency-scaling.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-044",
+      "domain": 3,
+      "task": "3.3",
+      "services": [
+        "ElastiCache",
+        "RDS"
+      ],
+      "lesson": "relational/elasticache",
+      "type": "single",
+      "stem": "An online game reads player profiles from RDS for PostgreSQL through ElastiCache, thousands of times a second, with lazy loading and a 1-hour TTL. Players complain that changes to their profiles take up to an hour to appear. Reads must keep coming from the cache, and a change must be visible immediately. Which solution meets these requirements?",
+      "explanation": "With write-through, the application writes the new value to the cache whenever it updates the database, so the cache never serves an old value for that key.",
+      "options": [
+        {
+          "text": "Lower the cache's TTL from 1 hour to 5 seconds, so that cached profiles expire almost at once.",
+          "correct": false,
+          "why": "Changes can still be up to 5 seconds late, and many more reads miss the cache and hit the database."
+        },
+        {
+          "text": "Put DynamoDB Accelerator (DAX) in front of the database.",
+          "correct": false,
+          "why": "DAX caches DynamoDB tables, not an RDS for PostgreSQL database."
+        },
+        {
+          "text": "Use a write-through caching strategy.",
+          "correct": true,
+          "why": "The cache holds the new profile as soon as it changes, and reads still come from the cache."
+        },
+        {
+          "text": "Switch the cache engine from Valkey to Memcached.",
+          "correct": false,
+          "why": "The engine doesn't change how stale lazy-loaded data gets; the caching strategy does."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-045",
+      "domain": 3,
+      "task": "3.3",
+      "services": [
+        "RDS",
+        "Aurora"
+      ],
+      "lesson": "migration-dr/dms",
+      "type": "single",
+      "stem": "A 3 TB RDS for MySQL 8.0 database serves a fast-growing application. During peaks its five read replicas fall up to a minute behind the primary, and readers see stale data. The company wants read replicas that stay much closer to the writer, and it can accept only a few minutes of downtime to change. Which solution meets these requirements?",
+      "explanation": "Aurora Replicas share the cluster's storage volume, so their lag is usually well under 100 ms. An Aurora read replica of an RDS for MySQL instance, promoted at cutover, moves the data with minutes of downtime.",
+      "options": [
+        {
+          "text": "Add more RDS read replicas, up to 15.",
+          "correct": false,
+          "why": "More replicas spread reads, but each still replays changes from the primary and lags just the same."
+        },
+        {
+          "text": "Export the database with `mysqldump` and load it into a new Aurora MySQL cluster during a maintenance window.",
+          "correct": false,
+          "why": "Dumping and loading 3 TB takes hours of downtime, not minutes."
+        },
+        {
+          "text": "Create an Aurora MySQL read replica of the instance, promote it at cutover, and add Aurora Replicas.",
+          "correct": true,
+          "why": "Data copies while the application runs, cutover takes minutes, and the Aurora Replicas read from shared storage instead of replaying the log."
+        },
+        {
+          "text": "Convert the instance to a Multi-AZ DB instance deployment.",
+          "correct": false,
+          "why": "A Multi-AZ DB instance's standby doesn't serve reads, so it does nothing for read lag."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Migrating.RDSMySQL.Replica.html",
+        "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Replication.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-046",
+      "domain": 3,
+      "task": "3.4",
+      "services": [
+        "Route 53",
+        "Resource Access Manager",
+        "Direct Connect"
+      ],
+      "lesson": "dns-edge/hybrid-dns",
+      "type": "multi",
+      "pick": 2,
+      "stem": "A company has VPCs in 30 accounts and a private hosted zone `aws.corp.example.com`, associated with every VPC, including the network team's shared services VPC. The data centre connects through Direct Connect to a transit gateway. Servers on premises must resolve names in the private hosted zone, and instances in every VPC must resolve `corp.example.com`, which only the on-premises DNS servers hold. The network team wants one managed setup in its shared services account. Which actions together meet these requirements?",
+      "explanation": "Resolver inbound endpoints answer queries from on premises for zones associated with their VPC; outbound endpoints with forwarding rules send VPC queries to on-premises servers, and the rules can be shared through RAM with other accounts' VPCs.",
+      "options": [
+        {
+          "text": "A Resolver inbound endpoint in the shared services VPC, with on-premises DNS forwarding `aws.corp.example.com` to it.",
+          "correct": true,
+          "why": "On-premises queries reach the VPC's Resolver, which answers from the private hosted zone associated with that VPC."
+        },
+        {
+          "text": "A Resolver outbound endpoint and a `corp.example.com` forwarding rule, shared through RAM and associated with every VPC.",
+          "correct": true,
+          "why": "Every VPC's Resolver forwards on-premises names through the one outbound endpoint, with no DNS servers to run in the 30 accounts."
+        },
+        {
+          "text": "Create a Resolver outbound endpoint and configure the on-premises DNS servers to forward `aws.corp.example.com` to its addresses.",
+          "correct": false,
+          "why": "Outbound endpoints send queries from the VPC to on premises; they don't accept queries from the data centre."
+        },
+        {
+          "text": "Associate the private hosted zone with the Direct Connect gateway.",
+          "correct": false,
+          "why": "Private hosted zones are associated with VPCs only; a Direct Connect gateway doesn't resolve DNS."
+        },
+        {
+          "text": "Run DNS forwarders on EC2 instances in each of the 30 VPCs.",
+          "correct": false,
+          "why": "It works, but it's 30 sets of servers to patch and keep available, which isn't one managed setup."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver.html",
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-rules-managing.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-047",
+      "domain": 3,
+      "task": "3.4",
+      "services": [
+        "Direct Connect",
+        "VPC"
+      ],
+      "lesson": "networks/hybrid",
+      "type": "single",
+      "stem": "A company has a 10 Gbps Direct Connect connection at a location near `us-east-1`, with a private virtual interface to a VPC in `us-east-1`. It now needs private connectivity from its data centre to new VPCs in `us-west-2` and `eu-west-1`, which belong to two other accounts, without ordering new connections. Which solution meets these requirements?",
+      "explanation": "A Direct Connect gateway is a global resource: one private virtual interface on it reaches the virtual private gateways of VPCs in any Region (except China), including VPCs in other accounts through association proposals.",
+      "options": [
+        {
+          "text": "Peer the `us-east-1` VPC with the two new VPCs, and route on-premises traffic through the peering connections.",
+          "correct": false,
+          "why": "VPC peering isn't transitive, so traffic from the data centre can't pass through one VPC to reach another."
+        },
+        {
+          "text": "A Direct Connect gateway, associated with all three VPCs.",
+          "correct": true,
+          "why": "With a private virtual interface on the gateway, the existing connection reaches the VPCs in all three Regions and accounts."
+        },
+        {
+          "text": "Create a public virtual interface and reach the new VPCs through it.",
+          "correct": false,
+          "why": "A public virtual interface reaches AWS public endpoints, not private addresses inside VPCs."
+        },
+        {
+          "text": "Order a hosted connection near each new Region from a Direct Connect Partner.",
+          "correct": false,
+          "why": "That means new connections, which the company wants to avoid."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/directconnect/latest/UserGuide/direct-connect-gateways-intro.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-048",
+      "domain": 3,
+      "task": "3.4",
+      "services": [
+        "Transit Gateway",
+        "VPC"
+      ],
+      "lesson": "networks/private-paths",
+      "type": "single",
+      "stem": "A company has a transit gateway in `us-east-1` and another in `ap-southeast-2`, each connecting a dozen VPCs in its Region. Applications in the two Regions must now talk to each other privately over the AWS network, and each VPC must keep its current attachment. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "Transit gateways in different Regions connect with a peering attachment. Traffic stays on the AWS network, and routes across the peering are added as static routes.",
+      "options": [
+        {
+          "text": "Create a VPC peering connection between every VPC in one Region and every VPC in the other.",
+          "correct": false,
+          "why": "That's about 144 peering connections, each with its own routes, far more to manage."
+        },
+        {
+          "text": "Connect the two transit gateways with a Site-to-Site VPN over the internet.",
+          "correct": false,
+          "why": "The traffic would cross the internet instead of the AWS network, with tunnels to manage."
+        },
+        {
+          "text": "Attach the `ap-southeast-2` VPCs directly to the transit gateway in `us-east-1`.",
+          "correct": false,
+          "why": "A transit gateway can attach only VPCs in its own Region."
+        },
+        {
+          "text": "A transit gateway peering attachment between the two, with static routes for each Region's CIDR ranges.",
+          "correct": true,
+          "why": "One attachment connects all the VPCs in both Regions, and the existing VPC attachments don't change."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-peering.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-049",
+      "domain": 3,
+      "task": "3.4",
+      "services": [
+        "Route 53",
+        "VPC"
+      ],
+      "lesson": "dns-edge/hybrid-dns",
+      "type": "single",
+      "stem": "A shared services account has a private hosted zone `svc.internal` associated with its own VPC. Application VPCs in four other accounts are peered with that VPC, but their instances can't resolve names in the zone. Which solution meets this requirement with the LEAST operational overhead?",
+      "explanation": "A private hosted zone answers only in the VPCs it's associated with. A VPC in another account can be associated after the zone's account authorizes the association.",
+      "options": [
+        {
+          "text": "Turn on DNS resolution support for the remote VPC on each peering connection.",
+          "correct": false,
+          "why": "That setting resolves the peer's public instance hostnames to private addresses; it doesn't share a private hosted zone."
+        },
+        {
+          "text": "Associate the private hosted zone with each application VPC, after authorizing it from the zone's account.",
+          "correct": true,
+          "why": "The application VPCs' resolvers then answer from the zone, and records stay in one place."
+        },
+        {
+          "text": "Copy the zone's records into a new private hosted zone in each application account.",
+          "correct": false,
+          "why": "It works, but five copies of every record must be kept in step by hand."
+        },
+        {
+          "text": "Set each application VPC's DHCP options to use the shared services VPC's resolver address (its base plus two).",
+          "correct": false,
+          "why": "A VPC's resolver answers only queries from inside its own VPC."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-private-associate-vpcs-different-accounts.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-050",
+      "domain": 3,
+      "task": "3.5",
+      "services": [
+        "DMS",
+        "S3",
+        "Athena"
+      ],
+      "lesson": "migration-dr/dms",
+      "type": "single",
+      "stem": "A retailer's on-premises Oracle order database must feed an S3 data lake: a full copy first, then every insert, update and delete within minutes, written as Parquet files that analysts query with Athena. The application can't change, and the database can't take the load of frequent full exports. Which solution meets these requirements with the LEAST operational overhead?",
+      "explanation": "AWS DMS reads ongoing changes from the source database's logs (CDC) after a full load, and an S3 target endpoint can write them as Parquet files.",
+      "options": [
+        {
+          "text": "A nightly full export of the database, copied to S3 with AWS DataSync.",
+          "correct": false,
+          "why": "Changes would be a day late, and full exports are the load the database can't take."
+        },
+        {
+          "text": "AWS DMS with full load and CDC, to an S3 target in Parquet.",
+          "correct": true,
+          "why": "After one full copy, DMS streams each change from the database's logs within minutes, without exports or application changes."
+        },
+        {
+          "text": "An Amazon AppFlow flow from the Oracle database to S3.",
+          "correct": false,
+          "why": "AppFlow moves data from SaaS applications such as Salesforce, not from an on-premises Oracle database's change log."
+        },
+        {
+          "text": "An Amazon Data Firehose stream that reads the database's redo logs and writes Parquet to S3.",
+          "correct": false,
+          "why": "Firehose receives records that producers send to it; it can't read a database's logs."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Target.S3.html",
+        "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Task.CDC.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-051",
+      "domain": 3,
+      "task": "3.5",
+      "services": [
+        "Kinesis Data Streams"
+      ],
+      "lesson": "decoupling/streams",
+      "type": "single",
+      "stem": "A sports app sends play-by-play events to a Kinesis data stream that three applications read. Traffic is near zero most days and grows 50-fold within minutes during big matches, which are announced only hours ahead. The stream uses provisioned mode, and writes are throttled whenever the team forgets to add shards. The team wants no capacity planning. What should a solutions architect do?",
+      "explanation": "In on-demand mode, Kinesis Data Streams scales its write and read capacity with traffic, so nobody has to add shards ahead of a peak.",
+      "options": [
+        {
+          "text": "Switch the stream to on-demand capacity mode.",
+          "correct": true,
+          "why": "The stream grows with the match-day traffic and shrinks afterwards, while the three applications keep reading it."
+        },
+        {
+          "text": "Replace the stream with an Amazon Data Firehose stream.",
+          "correct": false,
+          "why": "Firehose delivers to one destination, with no custom consumers or replay, so the three applications couldn't read it."
+        },
+        {
+          "text": "Register the three applications as enhanced fan-out consumers.",
+          "correct": false,
+          "why": "Enhanced fan-out adds read throughput per consumer; the throttling is on writes."
+        },
+        {
+          "text": "Raise the stream's retention period to 7 days.",
+          "correct": false,
+          "why": "Retention controls how long records are kept, not how many can be written per second."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/streams/latest/dev/how-do-i-size-a-stream.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-052",
+      "domain": 3,
+      "task": "3.5",
+      "services": [
+        "Data Exchange",
+        "S3"
+      ],
+      "lesson": "analytics/streams-sharing-bi",
+      "type": "single",
+      "stem": "Analysts at an investment firm need a third-party provider's daily market data files in the firm's S3 data lake. The firm wants to find, subscribe to and pay for the data through AWS, and each new daily revision should land in its bucket automatically. Which solution meets these requirements with the LEAST effort?",
+      "explanation": "AWS Data Exchange is a catalog of third-party data products: subscriptions and billing go through AWS, and new revisions of a data set can be exported to S3 automatically.",
+      "options": [
+        {
+          "text": "Subscribe to the product in AWS Data Exchange and turn on automatic export of new revisions to S3.",
+          "correct": true,
+          "why": "Subscription, entitlement and billing are handled in AWS, and each daily revision is delivered to the bucket."
+        },
+        {
+          "text": "Create an AWS Transfer Family SFTP server and ask the provider to upload the files every day.",
+          "correct": false,
+          "why": "The provider must build and run the upload, and the subscription and billing stay outside AWS."
+        },
+        {
+          "text": "Use AWS Lake Formation cross-account sharing to receive the provider's tables.",
+          "correct": false,
+          "why": "Lake Formation shares Data Catalog tables between accounts; it has no product catalog, subscription or billing."
+        },
+        {
+          "text": "Copy the files from the provider's storage with a scheduled AWS DataSync task.",
+          "correct": false,
+          "why": "It needs access to the provider's storage and a separate contract, and nothing handles the subscription."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/data-exchange/latest/userguide/what-is.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-053",
+      "domain": 4,
+      "task": "4.1",
+      "services": [
+        "S3 Glacier",
+        "S3"
+      ],
+      "lesson": "object-storage/storage-classes",
+      "type": "single",
+      "stem": "A broadcaster archives 2 PB of raw footage that is rarely used and kept for 10 years. When an editor requests a clip, the file must be available within 5 hours; requests are planned ahead, never urgent. Which storage class is MOST cost-effective for the footage?",
+      "explanation": "S3 Glacier Flexible Retrieval returns objects in 3 to 5 hours with a Standard retrieval. Glacier Deep Archive costs less to store, but its fastest retrieval takes up to 12 hours.",
+      "options": [
+        {
+          "text": "S3 Glacier Flexible Retrieval (Standard retrievals)",
+          "correct": true,
+          "why": "Standard retrievals complete in 3 to 5 hours, which meets the deadline at a low storage price."
+        },
+        {
+          "text": "S3 Glacier Deep Archive (Standard or Bulk retrievals)",
+          "correct": false,
+          "why": "Its cheapest storage comes with retrievals within 12 hours (Standard) or 48 hours (Bulk), too slow for a 5-hour deadline."
+        },
+        {
+          "text": "S3 Glacier Instant Retrieval (millisecond access)",
+          "correct": false,
+          "why": "It returns objects in milliseconds, which isn't needed, at a higher storage price than Flexible Retrieval."
+        },
+        {
+          "text": "S3 One Zone-Infrequent Access (millisecond access)",
+          "correct": false,
+          "why": "It costs several times more per GB than the Glacier classes for footage that's almost never read, and keeps the only copy in one zone."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/restoring-objects-retrieval-options.html",
+        "https://aws.amazon.com/s3/storage-classes/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-054",
+      "domain": 4,
+      "task": "4.1",
+      "services": [
+        "S3"
+      ],
+      "lesson": "object-storage/lifecycle-replication",
+      "type": "single",
+      "stem": "Designers overwrite files in a versioned S3 bucket dozens of times a day. The current versions total 3 TB, but the bucket is billed for 90 TB. Users sometimes recover a version from the last 30 days, never older. Which change reduces the storage cost the MOST while still allowing those recoveries?",
+      "explanation": "Old versions of overwritten objects are noncurrent versions, and they're billed like any object. A lifecycle rule can expire them a set number of days after they become noncurrent.",
+      "options": [
+        {
+          "text": "Suspend versioning on the bucket.",
+          "correct": false,
+          "why": "Existing versions stay and are still billed, and new overwrites can no longer be recovered."
+        },
+        {
+          "text": "A lifecycle rule that moves current versions to S3 Standard-IA 30 days after they're created.",
+          "correct": false,
+          "why": "Current versions are only 3 TB of the bill, and files changed daily rarely stay current for 30 days."
+        },
+        {
+          "text": "A lifecycle rule that expires noncurrent versions 30 days after they become noncurrent.",
+          "correct": true,
+          "why": "The 87 TB of old versions shrinks to the last 30 days of changes, and recent versions can still be recovered."
+        },
+        {
+          "text": "Move all objects to S3 Intelligent-Tiering.",
+          "correct": false,
+          "why": "Every old version is still kept, and billed for storage and monitoring, so most of the 90 TB remains."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-configuration-examples.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-055",
+      "domain": 4,
+      "task": "4.1",
+      "services": [
+        "FSx",
+        "Directory Service"
+      ],
+      "lesson": "block-file-storage/fsx",
+      "type": "single",
+      "stem": "A company is moving 60 TB of departmental Windows file shares and user home folders to AWS. Users open files now and then, a few milliseconds of latency is fine, and an analysis shows that about half the data is duplicate copies of the same files. The shares must keep using SMB with Active Directory permissions. Which solution is MOST cost-effective?",
+      "explanation": "FSx for Windows File Server offers HDD storage at a lower price for general file shares and home folders, and its data deduplication stores repeated data only once.",
+      "options": [
+        {
+          "text": "Amazon FSx for Windows File Server with SSD storage and no deduplication.",
+          "correct": false,
+          "why": "SSD costs more per GB for performance these shares don't need, and every duplicate is stored in full."
+        },
+        {
+          "text": "Amazon EFS with lifecycle management to Infrequent Access.",
+          "correct": false,
+          "why": "EFS serves NFS to Linux clients; it doesn't offer SMB shares with Active Directory permissions."
+        },
+        {
+          "text": "Amazon FSx for Lustre with data compression turned on.",
+          "correct": false,
+          "why": "Lustre is a Linux file system for high-performance workloads, not an SMB file server for Windows users."
+        },
+        {
+          "text": "FSx for Windows File Server, HDD storage, data deduplication on.",
+          "correct": true,
+          "why": "HDD suits occasional access at a lower price per GB, and deduplication cuts the duplicate half of the data."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/fsx/latest/WindowsGuide/using-data-dedup.html",
+        "https://docs.aws.amazon.com/fsx/latest/WindowsGuide/optimize-fsx-costs.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-056",
+      "domain": 4,
+      "task": "4.1",
+      "services": [
+        "EFS",
+        "EC2"
+      ],
+      "lesson": "block-file-storage/efs",
+      "type": "single",
+      "stem": "A QA team runs nightly test suites on EC2 instances in one Availability Zone. The instances share 8 TB of test fixtures on an EFS Regional file system, and every suite reads most of them each night. The fixtures can be regenerated from source control in a few hours, and a pause in testing during a zone outage is acceptable. Which change lowers the storage cost the MOST?",
+      "explanation": "EFS One Zone stores data in one Availability Zone at a lower price than Regional file systems, which suits data that can be recreated and doesn't need to survive a zone failure.",
+      "options": [
+        {
+          "text": "Turn on lifecycle management to move files to EFS Infrequent Access after 1 day.",
+          "correct": false,
+          "why": "The fixtures are read every night, so they would be charged for each read from Infrequent Access, and nightly reads add up."
+        },
+        {
+          "text": "Switch the file system to Elastic throughput.",
+          "correct": false,
+          "why": "Throughput mode changes how throughput is billed, not the storage price."
+        },
+        {
+          "text": "Move the fixtures to an EFS One Zone file system in the instances' zone.",
+          "correct": true,
+          "why": "Storage costs drop substantially, and losing the zone only means regenerating fixtures, which the team accepts."
+        },
+        {
+          "text": "Replace EFS with one gp3 volume attached to all the instances with Multi-Attach.",
+          "correct": false,
+          "why": "gp3 doesn't support Multi-Attach, and a shared block volume would need a cluster-aware file system."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/efs/latest/ug/availability-durability.html",
+        "https://aws.amazon.com/efs/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-057",
+      "domain": 4,
+      "task": "4.2",
+      "services": [
+        "Savings Plans",
+        "EC2"
+      ],
+      "lesson": "compute/purchasing",
+      "type": "single",
+      "stem": "A company runs 60 m7g instances in `eu-west-1` around the clock for a stable workload. It won't change instance family or Region for at least 3 years, but it may change instance sizes and operating systems within the family. It wants the largest discount for this usage. Which purchase option meets these requirements?",
+      "explanation": "An EC2 Instance Savings Plan commits to one instance family in one Region and gives a larger discount than a Compute Savings Plan, while still allowing any size, OS and tenancy within that family.",
+      "options": [
+        {
+          "text": "A 3-year Compute Savings Plan.",
+          "correct": false,
+          "why": "Its extra flexibility across families, Regions, Fargate and Lambda isn't needed here, and it comes with a smaller discount."
+        },
+        {
+          "text": "A 3-year EC2 Instance Savings Plan for the m7g family in `eu-west-1`.",
+          "correct": true,
+          "why": "It gives the largest Savings Plans discount for a fixed family and Region, and still covers size and OS changes within m7g."
+        },
+        {
+          "text": "Spot Instances with a capacity-optimized allocation strategy.",
+          "correct": false,
+          "why": "A stable around-the-clock workload would be interrupted when EC2 reclaims capacity."
+        },
+        {
+          "text": "On-Demand Capacity Reservations for 60 m7g instances.",
+          "correct": false,
+          "why": "Capacity Reservations guarantee capacity at On-Demand prices; on their own they give no discount."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/savingsplans/latest/userguide/plan-types.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-058",
+      "domain": 4,
+      "task": "4.2",
+      "services": [
+        "Savings Plans",
+        "Organizations",
+        "Cost Explorer"
+      ],
+      "lesson": "operations/cost-tools",
+      "type": "single",
+      "stem": "A company has 35 accounts in one organization. Years ago, the management account turned off Savings Plans and Reserved Instance discount sharing for every member account so that bills stayed separate. Now some account teams' Savings Plans are underused because they shut workloads down, while other accounts pay On-Demand prices for steady EC2 usage. Which change makes the existing commitments go further with the LEAST effort?",
+      "explanation": "With consolidated billing, Savings Plans and Reserved Instance discounts can apply across all accounts of the organization; sharing is on by default and can be turned off per account in the management account's billing preferences.",
+      "options": [
+        {
+          "text": "Turn discount sharing back on for the member accounts.",
+          "correct": true,
+          "why": "Unused Savings Plans commitment then covers eligible usage in other accounts of the organization."
+        },
+        {
+          "text": "Sell the underused Savings Plans on the Reserved Instance Marketplace.",
+          "correct": false,
+          "why": "Only EC2 Standard Reserved Instances can be sold on the Reserved Instance Marketplace; Savings Plans aren't listed there."
+        },
+        {
+          "text": "Exchange the underused Savings Plans for Convertible Reserved Instances in the other accounts.",
+          "correct": false,
+          "why": "There's no exchange from a Savings Plan to Reserved Instances; a plan can only be returned within 7 days of purchase, up to $100 an hour."
+        },
+        {
+          "text": "Move all workloads into the accounts that own the Savings Plans.",
+          "correct": false,
+          "why": "It could use the commitments, but moving workloads between accounts is a large migration, not the least effort."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/ri-turn-off.html",
+        "https://aws.amazon.com/savingsplans/faq/",
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ri-market-general.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-059",
+      "domain": 4,
+      "task": "4.2",
+      "services": [
+        "EC2",
+        "Cost Explorer"
+      ],
+      "lesson": "compute/instance-types",
+      "type": "single",
+      "stem": "An internal reporting service runs on 20 t3.xlarge instances in unlimited mode. Cost Explorer shows that the instances' CPU credit charges are now larger than their On-Demand hourly cost, and CloudWatch shows average CPU use of about 70% around the clock. Which change reduces the cost the MOST without slowing the service?",
+      "explanation": "A burstable instance that runs above its baseline all day pays for surplus CPU credits in unlimited mode. Steady high CPU costs less on a fixed-performance instance such as the M family.",
+      "options": [
+        {
+          "text": "Switch the instances to standard credit mode.",
+          "correct": false,
+          "why": "The surplus charges stop, but the instances are held to their baseline once credits run out, far below the 70% they need."
+        },
+        {
+          "text": "Move to t3a.xlarge instances, which cost less per hour.",
+          "correct": false,
+          "why": "They have the same 40% baseline per vCPU, so at 70% CPU they still pay for surplus credits, the larger part of the bill."
+        },
+        {
+          "text": "Move to a similarly sized M-family type, such as m7i.xlarge.",
+          "correct": true,
+          "why": "Fixed-performance instances have no CPU credits, so the surplus charges disappear at a similar hourly price."
+        },
+        {
+          "text": "Move to t3.2xlarge instances, which earn more CPU credits.",
+          "correct": false,
+          "why": "Their baseline is the same percentage per vCPU, so at this load they still pay for surplus credits, on a larger hourly price."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances-unlimited-mode-concepts.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-060",
+      "domain": 4,
+      "task": "4.3",
+      "services": [
+        "Redshift"
+      ],
+      "lesson": "analytics/warehouses-search",
+      "type": "single",
+      "stem": "A marketing team runs a four-node provisioned Amazon Redshift cluster around the clock, but analysts use it for only a few hours on some weekdays, at times nobody can predict. Queries must run whenever an analyst starts one, without someone resuming a cluster first. Which option is MOST cost-effective?",
+      "explanation": "Redshift Serverless scales capacity on its own and bills compute only while queries run, which suits spiky or unpredictable use.",
+      "options": [
+        {
+          "text": "Amazon Redshift Serverless",
+          "correct": true,
+          "why": "Compute is billed for the time queries run, so the idle hours cost only storage, and queries start whenever analysts run them."
+        },
+        {
+          "text": "Pause and resume the cluster on a fixed weekday schedule.",
+          "correct": false,
+          "why": "Usage times are unpredictable, so a schedule would either miss queries or leave the cluster running idle."
+        },
+        {
+          "text": "Buy reserved nodes for the cluster.",
+          "correct": false,
+          "why": "Reserved nodes discount a cluster that still runs, and is paid for, around the clock."
+        },
+        {
+          "text": "Turn on concurrency scaling for the cluster.",
+          "correct": false,
+          "why": "Concurrency scaling adds capacity for bursts of queries; it doesn't reduce the cost of the idle hours."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/redshift/latest/mgmt/serverless-billing.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-061",
+      "domain": 4,
+      "task": "4.3",
+      "services": [
+        "DynamoDB",
+        "S3",
+        "Athena"
+      ],
+      "lesson": "nosql/dynamodb-features",
+      "type": "single",
+      "stem": "Every night, an analytics job scans a 4 TB DynamoDB table in provisioned mode to copy it to S3 for Athena. To keep the application from being throttled, the team raises the table's read capacity each night, and these reads now cost more than the application's own traffic. Point-in-time recovery is turned on. Which solution is MOST cost-effective?",
+      "explanation": "DynamoDB export to S3 writes table data from point-in-time recovery backups, so it consumes no read capacity and doesn't affect the table's performance.",
+      "options": [
+        {
+          "text": "DynamoDB export to S3, queried with Athena.",
+          "correct": true,
+          "why": "The export reads from PITR, not from the table, so the nightly scan and the extra read capacity go away."
+        },
+        {
+          "text": "Put DynamoDB Accelerator (DAX) in front of the table for the scan.",
+          "correct": false,
+          "why": "A one-pass scan of the whole table doesn't benefit from a cache, and DAX nodes add cost."
+        },
+        {
+          "text": "Switch the table to on-demand capacity mode.",
+          "correct": false,
+          "why": "The scan would still pay for every read, now at on-demand request prices."
+        },
+        {
+          "text": "Create a global secondary index that projects all attributes, and scan the index instead.",
+          "correct": false,
+          "why": "The index doubles storage and write costs, and scanning it still consumes read capacity."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/S3DataExport.HowItWorks.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-062",
+      "domain": 4,
+      "task": "4.3",
+      "services": [
+        "RDS",
+        "EventBridge"
+      ],
+      "lesson": "relational/aurora-serverless-cost",
+      "type": "single",
+      "stem": "A company has 25 RDS for MySQL 8.0 development DB instances, none with read replicas, that run around the clock but are used only on weekdays from 08:00 to 19:00. The databases must stay RDS for MySQL for compatibility testing, and their data must be kept. Which solution reduces the cost the MOST?",
+      "explanation": "A stopped RDS instance isn't billed for instance hours (storage still is), and RDS starts it again after 7 days. Stopping in the evening and starting in the morning cuts most of a development database's compute bill.",
+      "options": [
+        {
+          "text": "Buy 1-year Reserved Instances for all 25 instances.",
+          "correct": false,
+          "why": "It discounts instances that still run all 168 hours, which saves less than not running them for two thirds of the week."
+        },
+        {
+          "text": "Migrate the databases to Aurora Serverless with a minimum of 0 ACUs.",
+          "correct": false,
+          "why": "The databases must stay RDS for MySQL, so changing the engine isn't allowed."
+        },
+        {
+          "text": "Stop the instances every weekday evening and start them each morning on a schedule.",
+          "correct": true,
+          "why": "The instances are billed for about 55 of the week's 168 hours, and the longest stop, over the weekend, stays under 7 days."
+        },
+        {
+          "text": "Reduce the automated backup retention period to 1 day.",
+          "correct": false,
+          "why": "Backup storage up to the size of the database is already free, so this saves little."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-063",
+      "domain": 4,
+      "task": "4.4",
+      "services": [
+        "PrivateLink",
+        "Route 53",
+        "Transit Gateway",
+        "VPC"
+      ],
+      "lesson": "networks/transfer-costs",
+      "type": "single",
+      "stem": "A company has 80 VPCs in many accounts, all attached to a transit gateway. Each VPC has its own interface endpoints for the same 8 AWS services in 2 Availability Zones. The endpoints' hourly charges have become large, while little traffic goes through them. Which change reduces the cost the MOST?",
+      "explanation": "Interface endpoints are billed per hour per Availability Zone. Centralizing them in a shared services VPC, reached through the transit gateway with private hosted zones for the service names, replaces 80 copies with one.",
+      "options": [
+        {
+          "text": "Replace the interface endpoints with gateway endpoints for the 8 services.",
+          "correct": false,
+          "why": "Gateway endpoints exist only for S3 and DynamoDB."
+        },
+        {
+          "text": "Centralize one set of interface endpoints in a shared services VPC, with private hosted zones associated with every VPC.",
+          "correct": true,
+          "why": "The hourly charges drop from 80 sets of endpoints to one, and the light traffic crosses the transit gateway."
+        },
+        {
+          "text": "Remove the endpoints and send the AWS API traffic through NAT gateways, one in each Availability Zone of every VPC.",
+          "correct": false,
+          "why": "It drops the endpoint charges but adds 160 NAT gateways, far more per hour than one central set of endpoints, plus a charge on every GB."
+        },
+        {
+          "text": "Keep the endpoints in every VPC, but in only one Availability Zone, and send the other zone's requests across to it.",
+          "correct": false,
+          "why": "It halves the charge but still pays for 80 sets, and an outage of that zone cuts every VPC off from the services."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/whitepapers/latest/building-scalable-secure-multi-vpc-network-infrastructure/centralized-access-to-vpc-private-endpoints.html",
+        "https://aws.amazon.com/privatelink/pricing/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-064",
+      "domain": 4,
+      "task": "4.4",
+      "services": [
+        "EC2",
+        "VPC"
+      ],
+      "lesson": "networks/transfer-costs",
+      "type": "single",
+      "stem": "Application servers send about 200 TB a month to a database cluster that runs on EC2 instances in the same VPC and the same Availability Zone. The application connects to the cluster's Elastic IP addresses, and the bill shows large data transfer charges for this traffic. Which change removes most of these charges?",
+      "explanation": "Traffic between instances in one Region over public or Elastic IP addresses is billed, even within one Availability Zone. The same traffic over private IP addresses within a zone is free.",
+      "options": [
+        {
+          "text": "Connect to the database instances' private IP addresses.",
+          "correct": true,
+          "why": "Traffic over private addresses within one Availability Zone has no data transfer charge."
+        },
+        {
+          "text": "Create a gateway VPC endpoint for the database cluster.",
+          "correct": false,
+          "why": "Gateway endpoints exist only for S3 and DynamoDB, not for databases on EC2."
+        },
+        {
+          "text": "Launch the database instances in a cluster placement group with the application servers.",
+          "correct": false,
+          "why": "Traffic to Elastic IP addresses is still billed, wherever the instances are placed."
+        },
+        {
+          "text": "Send the traffic through a NAT gateway in the same Availability Zone.",
+          "correct": false,
+          "why": "It adds a per-GB processing charge on top of the transfer charge."
+        }
+      ],
+      "refs": [
+        "https://aws.amazon.com/ec2/pricing/on-demand/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "q-p2-065",
+      "domain": 4,
+      "task": "4.4",
+      "services": [
+        "CloudFront"
+      ],
+      "lesson": "dns-edge/cloudfront",
+      "type": "single",
+      "stem": "A regional news website serves almost all of its readers in the United States, Canada and Europe through a CloudFront distribution with default settings. Readers elsewhere are rare and can accept slower page loads. Which change lowers the CloudFront bill?",
+      "explanation": "Price classes limit which edge locations serve a distribution. Price Class 100 uses the least expensive locations, mainly North America and Europe, and distant readers are still served from them.",
+      "options": [
+        {
+          "text": "Turn on CloudFront Origin Shield.",
+          "correct": false,
+          "why": "Origin Shield reduces load on the origin and adds its own charge; it doesn't make delivery to readers cheaper."
+        },
+        {
+          "text": "Set the distribution's price class to Price Class 100.",
+          "correct": true,
+          "why": "Requests are served from the cheaper North American and European locations, and distant readers still get the pages, just with more latency."
+        },
+        {
+          "text": "Use geographic restrictions to allow only the United States, Canada and Europe.",
+          "correct": false,
+          "why": "Readers elsewhere would be blocked, not just served more slowly."
+        },
+        {
+          "text": "Serve the website through S3 Transfer Acceleration instead of CloudFront.",
+          "correct": false,
+          "why": "Transfer Acceleration speeds uploads and downloads to S3 buckets; it isn't a cheaper way to deliver a website."
+        }
+      ],
+      "refs": [
+        "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/PriceClass.html"
+      ],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}
