@@ -45,6 +45,24 @@ VPC is part of the **EC2 API** (query protocol, XML): `CreateVpc`, `CreateSubnet
 | Delete with dependencies | `DependencyViolation`, as on AWS; deleting in reverse order works |
 | IDs | Predictable: `vpc-000000000000000a9`, `subnet-…b1` |
 
+### NAT gateway
+A **NAT gateway** sits in a public subnet with an **Elastic IP**. Private subnets send their internet traffic to it with a `0.0.0.0/0` route, so their instances reach out while nothing outside can reach in. On AWS it is billed by the hour and by the GB, even when idle. Measured on 2026-12-04 with Terraform (provider 5.x) and the AWS CLI v2:
+
+| Area | Result (measured) |
+|---|---|
+| Terraform | `aws_eip` (`domain = "vpc"`), `aws_nat_gateway` in the first public subnet, and a private route table with `0.0.0.0/0 → nat-…` apply, re-plan with **no changes**, and destroy. The gateway took 1 s to create and 10 s to destroy |
+| State | `available`, connectivity type `public` |
+| Elastic IP | A public address such as `54.0.0.2` |
+| Tagging API | Finds the NAT gateway and its Elastic IP |
+| **A deleted NAT gateway** | **EC2 keeps listing it for a while**, in state `deleting` or `deleted`, with its tags, and the tagging API keeps returning it (AWS also shows deleted NAT gateways for about an hour). **The console leaves those out** of Resources by tag, its diagram, design and cost |
+| Traffic | None flows, as for every VPC resource here: test reachability on AWS |
+
+**In the console:**
+- **Architecture designer:** the **NAT gateway** kind (`nat`), with one option, "One in each zone". Without it, one NAT gateway in the first zone's public subnet, and both private subnets go out through it; with it, one in each zone, and each private subnet goes out through its own zone's. Its Terraform: the Elastic IPs, the NAT gateways (after the internet gateway), a private route table per gateway with `0.0.0.0/0` to it, and the private subnets' associations. A design holds one NAT gateway component. A function in the VPC that uses services outside it (queues, tables, buckets…) gets a warning when the design has no NAT gateway: it works in the emulator, but on AWS it needs one (or a VPC endpoint).
+- **Resources by tag:** the NAT gateway and its Elastic IP come from the tagging API. The **diagram** places the gateway in its subnet.
+- **Open as a design:** every tagged NAT gateway becomes one component, named after the first without its `-a` or `-b`; two or more mean "one in each zone". Their Elastic IPs are folded in.
+- **Cost tab:** NAT gateway hours, plus data processed per GB (per use); each Elastic IP's public IPv4 hours.
+
 ## 4. Using it
 
 ```bash
@@ -63,4 +81,4 @@ Terraform, CDK and CloudFormation can create the same resources against the emul
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator)
 - [Amazon VPC user guide](https://docs.aws.amazon.com/vpc/latest/userguide/)
-- Our probe scripts (JS SDK v3 and AWS CLI v2, emulator 1.0.635), 2026-11-27 and 2026-11-30
+- Our probe scripts (JS SDK v3 and AWS CLI v2, emulator 1.0.635), 2026-11-27 and 2026-11-30; the NAT gateway with Terraform, 2026-12-04

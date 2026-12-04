@@ -1,6 +1,6 @@
 # Resource Groups Tagging API in AWS Emulator
 
-> Measured on 2026-12-02 with **AWS Emulator 1.0.635**, the tf-demo stack applied with `default_tags`.
+> Measured on 2026-12-02 with **AWS Emulator 1.0.635**, the tf-demo stack applied with `default_tags`; Auto Scaling, NAT gateways, SNS, CloudFront, Route 53, API Gateway, EFS, Kinesis and KMS on 2026-12-04, with a probe stack applied with `default_tags`.
 
 ## What it is
 A **tag** is a key and a value on a resource, such as `Project = tf-demo`. Each service tags its own resources (`TagResource`, `ListTagsForResource`, …). The **Resource Groups Tagging API** answers across services: "which resources have this tag?" The AWS console's Tag Editor is built on it, and so is the Emulator Console's **Resources by tag** page.
@@ -15,16 +15,18 @@ aws resourcegroupstaggingapi get-tag-values --key Project
 | | |
 |---|---|
 | `GetResources`, `GetTagKeys`, `GetTagValues` | Answer, with tag filters and pages |
-| Found | VPCs, subnets, security groups, route tables, internet gateways, EC2 instances and volumes, load balancers, listeners, listener rules, target groups, S3 buckets, SQS queues, DynamoDB tables, Lambda functions and event source mappings, EventBridge buses and rules, SSM parameters, Secrets Manager secrets |
+| Found | VPCs, subnets, security groups, route tables, internet gateways, NAT gateways, Elastic IPs, EC2 instances (an Auto Scaling group's too, with their `aws:autoscaling:groupName` tag), volumes and launch templates, load balancers, listeners, listener rules, target groups, S3 buckets, SQS queues, SNS topics, DynamoDB tables, Lambda functions and event source mappings, EventBridge buses and rules, SSM parameters, Secrets Manager secrets, KMS keys |
 | **Not found, though tagged** | **RDS instances, ElastiCache replication groups, IAM roles.** Their own services return the tags (`DescribeDBInstances`, `elasticache list-tags-for-resource`, `iam list-role-tags`). `--resource-type-filters rds:db` returns nothing too |
-| Not found | DB and cache subnet groups, rule targets, policies, permissions, attachments, schedules: either not taggable, or not indexed |
+| **Not found, though tagged** (2026-12-04) | **Auto Scaling groups, CloudFront distributions, Route 53 hosted zones, API Gateway HTTP APIs, EFS file systems, Kinesis streams.** Their own services return the tags: `cloudfront list-tags-for-resource`, `route53 list-tags-for-resource`, `efs list-tags-for-resource` and `kinesis list-tags-for-stream` (measured); a group's tags come with `DescribeAutoScalingGroups` and an API's with `GetApis` (measured too: stacks applied from designs with both read back whole through them) |
+| Deleted NAT gateways | Still returned, with their tags, while EC2 lists them as `deleting` or `deleted` (for a while; AWS shows them for about an hour too) |
+| Not found | DB and cache subnet groups, rule targets, policies, permissions, attachments, schedules, KMS aliases, EFS mount targets: either not taggable, or not indexed |
 | Untagged resources | Never returned, as on AWS |
 | A new DynamoDB table | Returned a few seconds after `CreateTable` (its tags are there at once: `ListTagsOfResource`) |
 
-Of tf-demo's 49 Terraform resources, the tagging API returns 32; with RDS, ElastiCache and IAM read from their own services, the console finds 36. The rest can't carry tags.
+Of tf-demo's 49 Terraform resources, the tagging API returns 32; with RDS, ElastiCache and IAM read from their own services, the console finds 36. The rest can't carry tags. Of the 2026-12-04 probe stack's 37 Terraform resources, the tagging API returned 18 (two of them the Auto Scaling group's instances, which aren't Terraform resources).
 
 ## In the console
-**Resources by tag** (`/resources?key=Project&value=tf-demo`): pick a tag key and a value (or all values), and see every resource with it, with its service, type, ID, VPC and other tags, and a link to its page. Both APIs (`GET /api/v1/tags`, `GET /api/v1/tags/resources?key=&value=`) read the tagging API, then add RDS instances and clusters, ElastiCache replication groups, standalone clusters and serverless caches, and IAM roles. Keys that start with `aws:` are set by AWS and left out of the picker.
+**Resources by tag** (`/resources?key=Project&value=tf-demo`): pick a tag key and a value (or all values), and see every resource with it, with its service, type, ID, VPC and other tags, and a link to its page. Both APIs (`GET /api/v1/tags`, `GET /api/v1/tags/resources?key=&value=`) read the tagging API, then add RDS instances and clusters, ElastiCache replication groups, standalone clusters and serverless caches, IAM roles, Auto Scaling groups (`DescribeAutoScalingGroups`; the ID is the group's name), CloudFront distributions (`ListDistributions`, `ListTagsForResource`; the distribution ID), Route 53 hosted zones (`ListHostedZones`, `ListTagsForResources` 10 zones at a time; the ID without `/hostedzone/`) and API Gateway HTTP APIs (`GetApis`; the API ID). NAT gateways that EC2 lists as `deleting` or `deleted` are dropped: they are gone, and cost nothing. EFS file systems and Kinesis streams aren't read, so they don't show. Keys that start with `aws:` are set by AWS and left out of the picker.
 
 ### The diagram
 The **Diagram** tab (`&view=diagram`) draws the same resources with their links, which both APIs read from each service (`GET /api/v1/tags/diagram?key=&value=`):
@@ -36,8 +38,14 @@ The **Diagram** tab (`&view=diagram`) draws the same resources with their links,
 | Queue → function (`triggers`) | `ListEventSourceMappings` |
 | One resource → another (`TCP 5432`) | A security group rule that lets the first one's group in to the second one's (`DescribeSecurityGroups`), with each resource's groups from `DescribeInstances`, `DescribeLoadBalancers`, `DescribeDBInstances`, `DescribeCacheClusters`, `ListFunctions` |
 | Public or private subnet | The subnet's route table (or its VPC's main table) has a route to an `igw-` |
+| Auto Scaling group → its instances (`launches`); its target groups → the group, so a load balancer draws a line to it | `DescribeAutoScalingGroups` (`Instances`, `TargetGroupARNs`, `VPCZoneIdentifier`); its security groups from its launch template (`DescribeLaunchTemplateVersions`) |
+| NAT gateway in its subnet | `DescribeNatGateways` |
+| Topic → queue or function (`subscribes`) | `ListSubscriptionsByTopic` |
+| Distribution → bucket or load balancer (`origin`, or `origin /path/*` for a cache behaviour) | `ListDistributions`: an origin's domain names a bucket (`<bucket>.s3[.<region>].amazonaws.com`) or a load balancer's DNS name |
+| Hosted zone → distribution or load balancer (`alias`, `alias, primary`, `alias, secondary`, `alias, weighted`) | `ListResourceRecordSets`: alias records, matched by DNS name |
+| HTTP API → function (`invokes`, or `invokes /path`) | `GetRoutes`, `GetIntegrations` (the integration's function ARN) |
 
-Measured on tf-demo: every one of these answers in the emulator, and the diagram shows all 8 of tf-demo's links. **Download .drawio** saves the same picture for draw.io (diagrams.net) with AWS's architecture icons, made to the rules of the `aws-architecture-diagram` skill (AWS's `deploy-on-aws` plugin in the Claude plugin marketplace); its validator passes on the file.
+Measured on tf-demo: every one of these answers in the emulator, and the diagram shows all 8 of tf-demo's links. The calls behind the lines added on 2026-12-04 answered on the probe stack, directly or through Terraform's refresh ([autoscaling.md](autoscaling.md), [sns.md](sns.md), [cloudfront.md](cloudfront.md), [route53.md](route53.md), [apigateway.md](apigateway.md)); that probe didn't open the console. **Download .drawio** saves the same picture for draw.io (diagrams.net) with AWS's architecture icons, made to the rules of the `aws-architecture-diagram` skill (AWS's `deploy-on-aws` plugin in the Claude plugin marketplace); its validator passes on the file.
 
 ### Open as a design
 With a key and one value chosen, **Open as a design** (`/designer/from-tag?key=&value=`) reads the tagged stack back as an Architecture designer design ([epic 17](../../pdm/epic17_architecture_designer/epic17_architecture_designer.md)). Both APIs answer `GET /api/v1/tags/design?key=&value=`: the diagram's nodes and links, each node with a `fact` (what the designer needs, or null):
@@ -53,14 +61,21 @@ With a key and one value chosen, **Open as a design** (`/designer/from-tag?key=&
 | Function | Runtime, memory, in a VPC, role | `ListFunctions` |
 | Rule, parameter, secret | Event pattern; path, type, value (not for a SecureString); name | `DescribeRule`, `GetParameters`, `ListSecrets` |
 | Role | The Allow statements of its inline policies | `ListRolePolicies`, `GetRolePolicy` |
+| Instance (more) | The Auto Scaling group that launched it (its `aws:autoscaling:groupName` tag), or none | `DescribeInstances` |
+| Auto Scaling group | Instance type, volume size and type, the role of its instance profile (from its launch template); minimum, maximum, desired; the target of an `ASGAverageCPUUtilization` target tracking policy, or none | `DescribeAutoScalingGroups`, `DescribeLaunchTemplateVersions`, `DescribePolicies`, `GetInstanceProfile` |
+| Topic | FIFO | `GetTopicAttributes` |
+| NAT gateway | Nothing: how many are tagged says one or one in each zone | – |
+| Distribution | Price class, domain name | `ListDistributions` |
+| Hosted zone | Domain; its alias `A` records (name, failover role, weight) | `GetHostedZone`, `ListResourceRecordSets` |
+| HTTP API | Endpoint; the throttling rate and burst of its `$default` stage (none without it) | `GetApi`, `GetStage` |
 
 The browser turns that into a design (`features/designer/model/from-tag.ts`):
 
-- **Folded in:** what a design's Terraform makes around its components: VPC, subnets, internet gateway, route tables, security groups, volumes, target groups, listeners and their rules (a fixed-response rule too, which a design doesn't make: tf-demo's `/status`), event source mappings, dead-letter queues, rules from a bus to a queue or function, the roles of instances and functions.
-- **Connections:** listener and target links (balancer → instance or function), triggers (queue → function), bus rules (bus → queue or function), security group rules (instance or function → database or cache), and each role's statements (instance or function → the queue it may send to, the table, bucket, bus, parameter or secret it may use). A parameter whose value is another component's address refers to it.
+- **Folded in:** what a design's Terraform makes around its components: VPC, subnets, internet gateway, route tables, security groups, volumes, target groups, listeners and their rules (a fixed-response rule too, which a design doesn't make: tf-demo's `/status`), event source mappings, dead-letter queues, rules from a bus to a queue or function, the roles of instances, groups and functions, launch templates, the instances of a tagged Auto Scaling group, and NAT gateways' Elastic IPs. All tagged NAT gateways make one component ("one in each zone" when there are two or more).
+- **Connections:** listener and target links (balancer → instance, Auto Scaling group or function), triggers (queue → function), bus rules (bus → queue or function), subscriptions (topic → queue or function), origins (distribution → bucket or balancer, the default first), aliases (zone → distribution or balancer, the primary first), integrations (API → function, the `$default` route first), security group rules (instance, group or function → database or cache), and each role's statements (instance, group or function → the queue it may send to, the topic it may publish to, the table, bucket, bus, parameter or secret it may use). A parameter whose value is another component's address (a topic's ARN, a distribution's domain name and an API's URL included) refers to it.
 - **Left out, with the reason:** what a design can't hold: other load balancer types, engines other than PostgreSQL and MySQL, parameters under `/aws` or `/ssm`, roles no instance or function uses, schedules and other kinds, terminated instances (EC2 lists them for a while), and anything past 30 components.
-- **Notes:** what had to change: an instance type, class or runtime the designer doesn't list, several listener ports, a rule pattern that matches on more than `source`, a SecureString whose value isn't read.
-- Components keep the resources' names; a parameter's comes from its `Name` tag, which a design's Terraform sets.
+- **Notes:** what had to change: an instance type, class or runtime the designer doesn't list, several listener ports, a rule pattern that matches on more than `source`, a SecureString whose value isn't read, a price class the designer doesn't list (it becomes `PriceClass_All`), a zone with alias records for several names (the first is kept), an API whose `$default` stage sets no throttling (100 a second, burst 50), more than two NAT gateways.
+- Components keep the resources' names; a parameter's, a distribution's, a zone's and an API's come from their `Name` tag, which a design's Terraform sets. A topic's loses `.fifo`, and a NAT gateway's its `-a` or `-b`.
 
 ### The cost
 The **Cost** tab (`&view=cost`) estimates what the tagged resources would cost a month on AWS (`GET /api/v1/tags/cost?key=&value=`). What each resource is comes from the emulator; its price comes from **AWS's own prices** (the Price List API with your credentials, or AWS's public price files saved in `prices/` without them), never from the emulator's sample (below).
@@ -73,10 +88,13 @@ The **Cost** tab (`&view=cost`) estimates what the tagged resources would cost a
 | DB instance | Hours (class, engine, Single-AZ or Multi-AZ), storage GB-months | `DescribeDBInstances` |
 | Cache | Node-hours (node type, engine, nodes) | `DescribeReplicationGroups`, `DescribeCacheClusters` |
 | Bucket, table | Storage stored (S3 Standard; DynamoDB). Provisioned tables: capacity unit-hours; on-demand: request units per use | `ListObjectsV2`, `DescribeTable` |
-| NAT gateway, Elastic IP, secret | Hours, IPv4 hours, the secret's month | The ARN |
+| NAT gateway, Elastic IP, secret | Hours (and data processed per GB, per use), IPv4 hours, the secret's month | The ARN |
 | Function, queue, event bus | Per use only: requests and GB-seconds, requests, custom events | `ListFunctions`, the ARN |
+| SNS topic (standard) | Per use only: publishes (the first million a month are free); deliveries to SQS and Lambda cost nothing more | The ARN |
+| Hosted zone | Per use only: DNS queries (alias queries to AWS resources are free). **The zone's monthly charge isn't added**: it is in AWS's global price file, not the regional ones | The ARN |
+| HTTP API | Per use only: requests (per 512 KB) | The ARN |
 
-- **Free:** VPCs, subnets, security groups, route tables, internet gateways, listeners, target groups, rules, event source mappings, IAM, standard parameters. **Not priced:** Aurora, serverless caches, dedicated hosts, advanced parameters, engines other than PostgreSQL, MySQL and MariaDB.
+- **Free:** VPCs, subnets, security groups, route tables, internet gateways, listeners, target groups, rules, event source mappings, IAM, standard parameters, launch templates, Auto Scaling groups (their instances and volumes are priced one by one). **Not priced:** Aurora, serverless caches, dedicated hosts, advanced parameters, engines other than PostgreSQL, MySQL and MariaDB, CloudFront distributions (paid per GB and per request at each edge location, which AWS's regional price files don't hold), FIFO SNS topics, and kinds the console doesn't know, such as KMS keys.
 - **Prices:** `GetProducts` with TERM_MATCH filters (region, `locationType = AWS Region`, then the service's own fields), then the product whose usage type, without its region prefix (`USE1-`), starts with the expected one (`BoxUsage:`, `InstanceUsage:`, `NodeUsage:`, `LoadBalancerUsage`). Each filter was checked against AWS's public price files for us-east-1 (2026-11-25): every one finds exactly one product. Tiers count (DynamoDB's first 25 GB cost $0). A month is 730 hours. Amounts are rounded to cents per line.
 - **Where the prices come from:**
   - **With AWS credentials** (the default chain of the process running the API: `AWS_PROFILE`, the `AWS_*` variables, SSO; `AWS_PROFILE=my-profile make be`): AWS's Price List API, live. Only the filters are sent. Prices are kept for a day, in memory. The credentials need `pricing:GetProducts`.

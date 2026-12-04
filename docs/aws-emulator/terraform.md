@@ -73,7 +73,16 @@ provider "aws" {
     elbv2    = var.emulator
     rds      = var.emulator
     elasticache = var.emulator
-    # add every service your configuration uses
+    # add every service your configuration uses, for example (measured 2026-12-04):
+    autoscaling  = var.emulator   # Auto Scaling groups and policies
+    sns          = var.emulator
+    cloudfront   = var.emulator
+    route53      = var.emulator
+    apigatewayv2 = var.emulator   # HTTP APIs
+    lambda       = var.emulator
+    efs          = var.emulator
+    kinesis      = var.emulator
+    kms          = var.emulator
   }
 }
 ```
@@ -93,6 +102,7 @@ Set `AWS_CA_BUNDLE=~/.aws/emulator/9297/ca.pem` so the provider trusts the emula
 | Finding resources by tag | The emulator answers the Resource Groups Tagging API, but `GetResources` leaves out RDS instances, ElastiCache replication groups and IAM roles, which have the tags: the console reads those from their own services. Subnet groups, policies, permissions, rule targets and schedules don't come back |
 | `target = "aws"` | `terraform validate` passes. Not applied: no AWS account was used |
 | `aws_elasticache_replication_group` | Needs `lifecycle { ignore_changes = [port] }`: without it, **every apply replaces the cache and its data is lost**. See [elasticache.md](elasticache.md) |
+| Auto Scaling, NAT gateway, SNS, CloudFront, Route 53, API Gateway, EFS, Kinesis, KMS (2026-12-04) | A probe stack of 37 resources applied in about 55 s, then **no changes** on a second plan, then destroyed. The slowest: the CloudFront distribution (30 s to create, 45 s to destroy), Route 53 zones and records (15 s each), the Kinesis stream (20 s). Provider 5.x names the stream `aws_kinesis_stream`; there is no `aws_kinesis_data_stream`. Destroying the bucket failed until it was emptied (`BucketNotEmpty`), as on AWS. Per service: [autoscaling.md](autoscaling.md), [vpc.md](vpc.md#nat-gateway), [sns.md](sns.md), [cloudfront.md](cloudfront.md), [route53.md](route53.md), [apigateway.md](apigateway.md), [efs.md](efs.md), [kinesis.md](kinesis.md), [kms.md](kms.md) |
 | **Provider 6.x** | **`aws_s3_bucket` hangs at "Still creating…"**: v6 reads bucket tags through the S3 Control API at `000000000000.s3-control.us-east-1.amazonaws.com`. Even with an `s3control` endpoint, v6 puts the account ID in the host (`000000000000.127.0.0.1`), which can't resolve. The emulator docs list S3 Control as unreachable for this reason. Use 5.x, or keep S3 buckets out of v6 configurations |
 
 ## A design's Terraform (architecture designer)
@@ -105,7 +115,7 @@ make tf-apply TF_DIR=design-shop TARGET=aws AWS_PROFILE=<you>   # your AWS accou
 make tf-destroy TF_DIR=design-shop
 ```
 
-`TARGET=aws` works for `terraform-example` and `design-*` folders only. Every resource is tagged `Project=<design name>`, so Resources by tag shows the stack with its diagram and cost.
+`TARGET=aws` works for `terraform-example` and `design-*` folders only. The provider block always lists the endpoints `ec2`, `s3`, `iam`, `sts`, `sqs`, `ssm`, `dynamodb`, `elbv2`, `rds`, `elasticache`, `events`, `lambda` and `secretsmanager`, plus `autoscaling`, `sns`, `cloudfront`, `route53` and `apigatewayv2` only when the design has an Auto Scaling group, a topic, a distribution, a hosted zone or an HTTP API, so older designs keep the same provider block. Every resource is tagged `Project=<design name>`, so Resources by tag shows the stack with its diagram and cost.
 
 Measured on 1.0.635 (2026-12-03) with three designs that use every option: 41, 72 and 17 resources applied with no error, then **no changes** on a second plan, then destroyed and applied again. On each, Resources by tag gave the same cost as the design. What the designs needed beyond the example:
 
