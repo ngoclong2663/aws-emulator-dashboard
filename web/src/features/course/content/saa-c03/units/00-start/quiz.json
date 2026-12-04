@@ -1,0 +1,94 @@
+[
+  {
+    "id": "q-00-01",
+    "domain": 4,
+    "task": "4.2",
+    "services": ["S3", "EC2"],
+    "lesson": "reading",
+    "type": "single",
+    "stem": "A team must publish a small marketing website made only of HTML, CSS and images. It has no server-side code, and traffic is low. Which option is the MOST cost-effective?",
+    "explanation": "\"No server-side code\" means nothing needs to run between requests, so the cheapest answer is the one with no compute at all.",
+    "options": [
+      { "text": "Host the files in an S3 bucket configured for static website hosting.", "correct": true, "why": "S3 serves the files directly. You pay only for storage and requests, with no server to run or patch." },
+      { "text": "Run a web server on a t3.micro EC2 instance.", "correct": false, "why": "It works, but the instance is billed every hour whether anyone visits or not, and it needs patching." },
+      { "text": "Run a web server container on an ECS service with Fargate.", "correct": false, "why": "It works, but a task runs and is billed all the time to serve files that need no compute." },
+      { "text": "Deploy the site to an Elastic Beanstalk environment.", "correct": false, "why": "Beanstalk runs EC2 instances underneath, so it costs at least as much as running the instance yourself." }
+    ],
+    "refs": ["https://docs.aws.amazon.com/AmazonS3/latest/userguide/WebsiteHosting.html"],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-00-02",
+    "domain": 3,
+    "task": "3.3",
+    "services": ["RDS", "EC2"],
+    "lesson": "reading",
+    "type": "single",
+    "stem": "A company is moving a PostgreSQL database to AWS. It needs automated backups and minor version patching, and the team doesn't want to manage database servers. Which solution meets these requirements with the LEAST operational overhead?",
+    "explanation": "\"Least operational overhead\" and \"don't want to manage servers\" both point to a managed database service rather than one you install yourself.",
+    "options": [
+      { "text": "Amazon RDS for PostgreSQL with automated backups turned on.", "correct": true, "why": "RDS takes the backups, applies patches in a maintenance window and replaces failed hosts. There's no server to manage." },
+      { "text": "PostgreSQL installed on an EC2 instance, with a cron job that copies backups to S3.", "correct": false, "why": "It works, but the team patches the operating system and PostgreSQL and keeps the backup script working." },
+      { "text": "PostgreSQL on two EC2 instances with replication configured by the team.", "correct": false, "why": "More resilient than one instance, but even more to run: two servers, replication and failover are the team's job." },
+      { "text": "Amazon DynamoDB with point-in-time recovery.", "correct": false, "why": "DynamoDB isn't PostgreSQL. Moving to it means rewriting the application's data access." }
+    ],
+    "refs": ["https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html", "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html"],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-00-03",
+    "domain": 2,
+    "task": "2.2",
+    "services": ["ELB", "EC2 Auto Scaling"],
+    "lesson": "reading",
+    "type": "multi",
+    "pick": 2,
+    "stem": "A web application runs on one EC2 instance. When the instance or its Availability Zone fails, the site goes down. The company wants the site to stay available through the failure of an instance or of an Availability Zone. Which TWO actions together meet this requirement?",
+    "explanation": "Surviving the loss of a whole Availability Zone needs instances in more than one zone, and something in front of them that sends traffic only to the healthy ones.",
+    "options": [
+      { "text": "Put an Application Load Balancer in front of the instances, with subnets in two Availability Zones.", "correct": true, "why": "The load balancer runs in both zones and stops sending traffic to instances that fail their health checks." },
+      { "text": "Run the instances in an Auto Scaling group that spans two Availability Zones.", "correct": true, "why": "The group keeps instances in both zones and replaces any that fail, so a zone failure leaves the others serving." },
+      { "text": "Move the application to a larger instance type.", "correct": false, "why": "A bigger instance is still one instance in one zone: it fails the same way." },
+      { "text": "Run two instances in the same Availability Zone.", "correct": false, "why": "It survives an instance failure, but not the failure of that zone." },
+      { "text": "Attach an Elastic IP address and move it with a script when the instance fails.", "correct": false, "why": "The site is down until the script notices and a replacement is ready, and the script is one more thing to keep working." }
+    ],
+    "refs": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html", "https://docs.aws.amazon.com/autoscaling/ec2/userguide/auto-scaling-benefits.html"],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-00-04",
+    "domain": 1,
+    "task": "1.1",
+    "services": ["IAM", "EC2", "S3"],
+    "lesson": "reading",
+    "type": "single",
+    "stem": "An application on an EC2 instance must read objects from one S3 bucket. What is the MOST secure way to give it access?",
+    "explanation": "\"Most secure\" favours temporary credentials that nobody handles, limited to exactly what the application needs.",
+    "options": [
+      { "text": "Attach an IAM role to the instance with a policy that allows s3:GetObject on that bucket only.", "correct": true, "why": "The instance gets temporary credentials that rotate on their own, nothing secret is stored, and the policy allows only what's needed." },
+      { "text": "Create an IAM user for the application and put its access keys in the application's configuration file.", "correct": false, "why": "Long-term keys in a file can leak and don't rotate on their own." },
+      { "text": "Store an IAM user's access keys in environment variables on the instance.", "correct": false, "why": "Still long-term keys on the instance; moving them to environment variables doesn't make them temporary." },
+      { "text": "Make the bucket public so that the application can read it without credentials.", "correct": false, "why": "Anyone on the internet could read the objects too." }
+    ],
+    "refs": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-ec2.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html"],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-00-05",
+    "domain": 4,
+    "task": "4.1",
+    "services": ["S3"],
+    "lesson": "reading",
+    "type": "single",
+    "stem": "A company must keep scanned contracts for 7 years. They are almost never read, and when one is needed, getting it within 48 hours is acceptable. Which storage class is the MOST cost-effective?",
+    "explanation": "Rarely read and \"within 48 hours is fine\" let you trade retrieval time for the lowest storage price.",
+    "options": [
+      { "text": "S3 Glacier Deep Archive", "correct": true, "why": "It has S3's lowest storage price, and its retrievals finish within 12 hours (standard) or 48 hours (bulk), which meets the requirement." },
+      { "text": "S3 Standard", "correct": false, "why": "It's priced for data that's read often: years of rarely read contracts cost far more here." },
+      { "text": "S3 Standard-Infrequent Access", "correct": false, "why": "Cheaper than Standard and readable at once, but the requirement doesn't need instant reads, and Deep Archive stores for much less." },
+      { "text": "S3 Glacier Instant Retrieval", "correct": false, "why": "It gives millisecond reads that aren't needed, at a higher storage price than Deep Archive." }
+    ],
+    "refs": ["https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html", "https://docs.aws.amazon.com/AmazonS3/latest/userguide/restoring-objects-retrieval-options.html"],
+    "checkedOn": "2026-12-04"
+  }
+]

@@ -1,0 +1,75 @@
+{
+  "id": "saa-c03",
+  "title": "Solutions Architect – Associate (SAA-C03)",
+  "exam": {
+    "code": "SAA-C03",
+    "name": "AWS Certified Solutions Architect – Associate",
+    "questions": 65,
+    "minutes": 130,
+    "guide": "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html"
+  },
+  "domains": [
+    {
+      "number": 1,
+      "name": "Design secure architectures",
+      "weight": 30,
+      "tasks": [
+        { "id": "1.1", "name": "Design secure access to AWS resources" },
+        { "id": "1.2", "name": "Design secure workloads and applications" },
+        { "id": "1.3", "name": "Determine appropriate data security controls" }
+      ]
+    },
+    {
+      "number": 2,
+      "name": "Design resilient architectures",
+      "weight": 26,
+      "tasks": [
+        { "id": "2.1", "name": "Design scalable and loosely coupled architectures" },
+        { "id": "2.2", "name": "Design highly available and/or fault-tolerant architectures" }
+      ]
+    },
+    {
+      "number": 3,
+      "name": "Design high-performing architectures",
+      "weight": 24,
+      "tasks": [
+        { "id": "3.1", "name": "Determine high-performing and/or scalable storage solutions" },
+        { "id": "3.2", "name": "Design high-performing and elastic compute solutions" },
+        { "id": "3.3", "name": "Determine high-performing database solutions" },
+        { "id": "3.4", "name": "Determine high-performing and/or scalable network architectures" },
+        { "id": "3.5", "name": "Determine high-performing data ingestion and transformation solutions" }
+      ]
+    },
+    {
+      "number": 4,
+      "name": "Design cost-optimized architectures",
+      "weight": 20,
+      "tasks": [
+        { "id": "4.1", "name": "Design cost-optimized storage solutions" },
+        { "id": "4.2", "name": "Design cost-optimized compute solutions" },
+        { "id": "4.3", "name": "Design cost-optimized database solutions" },
+        { "id": "4.4", "name": "Design cost-optimized network architectures" }
+      ]
+    }
+  ],
+  "outline": [
+    { "number": 0, "slug": "start", "title": "The exam and this course", "tasks": [] },
+    { "number": 1, "slug": "identity", "title": "Global infrastructure and identity", "tasks": ["1.1"] },
+    { "number": 2, "slug": "networks", "title": "Networks", "tasks": ["1.2", "3.4", "4.4"] },
+    { "number": 3, "slug": "compute", "title": "Compute", "tasks": ["3.2", "4.2"] },
+    { "number": 4, "slug": "block-file-storage", "title": "Block, file and hybrid storage", "tasks": ["3.1", "4.1"] },
+    { "number": 5, "slug": "scaling", "title": "Scaling and high availability", "tasks": ["2.2", "3.2"] },
+    { "number": 6, "slug": "relational", "title": "Relational databases and caching", "tasks": ["2.2", "3.3", "4.3"] },
+    { "number": 7, "slug": "nosql", "title": "NoSQL and choosing a database", "tasks": ["3.3", "4.3"] },
+    { "number": 8, "slug": "object-storage", "title": "Object storage", "tasks": ["1.3", "3.1", "4.1"] },
+    { "number": 9, "slug": "decoupling", "title": "Decoupling", "tasks": ["2.1", "3.5"] },
+    { "number": 10, "slug": "serverless", "title": "Serverless and containers", "tasks": ["2.1", "3.2"] },
+    { "number": 11, "slug": "dns-edge", "title": "DNS and the edge", "tasks": ["2.2", "3.4"] },
+    { "number": 12, "slug": "security", "title": "Security and encryption", "tasks": ["1.2", "1.3"] },
+    { "number": 13, "slug": "operations", "title": "Monitoring, governance and cost", "tasks": ["1.2", "2.2", "4.1", "4.2", "4.3", "4.4"] },
+    { "number": 14, "slug": "analytics", "title": "Data, analytics and ML", "tasks": ["3.5"] },
+    { "number": 15, "slug": "migration-dr", "title": "Migration and disaster recovery", "tasks": ["2.2"] },
+    { "number": 16, "slug": "review", "title": "Patterns and final review", "tasks": [] }
+  ],
+  "checkedOn": "2026-12-04"
+}

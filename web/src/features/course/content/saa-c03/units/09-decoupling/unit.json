@@ -1,0 +1,93 @@
+{
+  "number": 9,
+  "slug": "decoupling",
+  "title": "Decoupling",
+  "summary": "Queues, topics, event buses and streams: how to put something between components so that a spike, a slow consumer or a new receiver doesn't break the producer.",
+  "tasks": ["2.1", "3.5", "4.2"],
+  "lessons": [
+    {
+      "id": "why-decouple",
+      "title": "Why decouple",
+      "minutes": 3,
+      "tasks": ["2.1"],
+      "services": ["SQS", "SNS", "EventBridge", "Kinesis Data Streams"],
+      "refs": ["https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html"],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "sqs",
+      "title": "Amazon SQS",
+      "minutes": 10,
+      "tasks": ["2.1", "4.2"],
+      "services": ["SQS", "Lambda"],
+      "refs": [
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-exactly-once-processing.html",
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html",
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+        "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-server-side-encryption.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/08/amazon-sqs-max-payload-size-1mib",
+        "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "sns",
+      "title": "Amazon SNS and fan-out",
+      "minutes": 5,
+      "tasks": ["2.1"],
+      "services": ["SNS", "SQS", "S3"],
+      "refs": [
+        "https://docs.aws.amazon.com/sns/latest/dg/sns-event-destinations.html",
+        "https://docs.aws.amazon.com/sns/latest/dg/sns-dead-letter-queues.html",
+        "https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering-scope.html",
+        "https://docs.aws.amazon.com/sns/latest/dg/fifo-message-archiving-replay.html",
+        "https://aws.amazon.com/about-aws/whats-new/2023/09/amazon-sns-fifo-topics-message-delivery-sqs-standard-queues",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-filtering.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "eventbridge",
+      "title": "Amazon EventBridge",
+      "minutes": 8,
+      "tasks": ["2.1", "1.2"],
+      "services": ["EventBridge", "EventBridge Scheduler", "EventBridge Pipes"],
+      "refs": [
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html",
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html",
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-troubleshooting.html",
+        "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html",
+        "https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html",
+        "https://aws.amazon.com/about-aws/whats-new/2026/09/eventbridge-relaunches-custom-event-buses/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "streams",
+      "title": "Streams, brokers and AppFlow",
+      "minutes": 8,
+      "tasks": ["3.5", "2.1"],
+      "services": ["Kinesis Data Streams", "Amazon Data Firehose", "Amazon MSK", "Amazon MQ", "AppFlow"],
+      "refs": [
+        "https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html",
+        "https://docs.aws.amazon.com/streams/latest/dev/enhanced-consumers.html",
+        "https://aws.amazon.com/about-aws/whats-new/2025/10/amazon-kinesis-data-streams-10x-larger-record-sizes",
+        "https://docs.aws.amazon.com/firehose/latest/dev/create-destination.html",
+        "https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/amazon-mq-broker-architecture.html",
+        "https://aws.amazon.com/amazon-mq/faqs/",
+        "https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "choosing",
+      "title": "Choosing",
+      "minutes": 4,
+      "tasks": ["2.1", "3.5"],
+      "services": ["SQS", "SNS", "EventBridge", "Kinesis Data Streams", "Amazon Data Firehose", "Amazon MQ", "AppFlow", "Lambda"],
+      "refs": ["https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html"],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

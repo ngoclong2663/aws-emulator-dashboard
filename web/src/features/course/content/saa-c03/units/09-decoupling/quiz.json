@@ -1,0 +1,474 @@
+[
+  {
+    "id": "q-09-01",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "SQS"
+    ],
+    "lesson": "sqs",
+    "type": "single",
+    "stem": "An e-commerce site writes each order straight to a relational database. During flash sales, the database can't keep up and orders fail. Orders may be processed a few minutes late, but none may be lost. What should a solutions architect do?",
+    "explanation": "\"May be processed late, but none may be lost\" asks for a buffer between a bursty producer and a slower consumer: a queue. The queue keeps each order until a worker has written it and deleted the message.",
+    "options": [
+      {
+        "text": "Move the database to a larger instance class before each sale.",
+        "correct": false,
+        "why": "It costs more all the time and still fails on a spike larger than planned."
+      },
+      {
+        "text": "Send orders to an SQS queue and have workers write them to the database at a steady rate.",
+        "correct": true,
+        "why": "The queue absorbs the burst, and the workers write at the rate the database can take."
+      },
+      {
+        "text": "Publish orders to an SNS topic with the database as a subscriber.",
+        "correct": false,
+        "why": "A standard topic doesn't hold messages for a consumer to pull later, and a database can't be an SNS subscriber."
+      },
+      {
+        "text": "Send orders to Amazon Data Firehose with the database as the destination.",
+        "correct": false,
+        "why": "Firehose doesn't deliver to RDS. Its destinations include S3, Redshift, OpenSearch and HTTP endpoints."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html",
+      "https://docs.aws.amazon.com/firehose/latest/dev/create-destination.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-02",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "SQS"
+    ],
+    "lesson": "sqs",
+    "type": "single",
+    "stem": "A worker takes up to 4 minutes to process a message from a standard SQS queue that has default settings. The team sees many messages processed twice. What is the most likely cause and fix?",
+    "explanation": "A received message is hidden only for the visibility timeout, 30 seconds by default. If it isn't deleted by then, it becomes visible again and another worker takes it.",
+    "options": [
+      {
+        "text": "Short polling returns duplicates; turn on long polling.",
+        "correct": false,
+        "why": "Long polling reduces empty receives, not duplicates."
+      },
+      {
+        "text": "The visibility timeout (30 seconds) is shorter than the processing time; set it above 4 minutes.",
+        "correct": true,
+        "why": "Set the timeout above the longest processing time, or extend it per message with `ChangeMessageVisibility`."
+      },
+      {
+        "text": "Standard queues deliver every message twice; switch to a FIFO queue.",
+        "correct": false,
+        "why": "Duplicates on standard queues are occasional, and a FIFO message would also come back when its visibility timeout ends."
+      },
+      {
+        "text": "Messages arrive too fast; add a 4-minute delay to the queue.",
+        "correct": false,
+        "why": "A delay only hides a message before its first receive."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-03",
+    "domain": 4,
+    "task": "4.2",
+    "services": [
+      "SQS"
+    ],
+    "lesson": "sqs",
+    "type": "single",
+    "stem": "Consumers poll an SQS queue in a tight loop. The queue is empty most of the day, and the SQS bill is mostly empty receives. Which change lowers the cost with the least effort?",
+    "explanation": "Every receive call is billed, empty or not. Long polling makes a receive wait for a message instead of returning at once.",
+    "options": [
+      {
+        "text": "Poll more often, with a smaller batch size.",
+        "correct": false,
+        "why": "It makes more requests, so it costs more."
+      },
+      {
+        "text": "Set the receive wait time to 20 seconds (long polling).",
+        "correct": true,
+        "why": "A receive waits up to 20 seconds, so there are far fewer empty, billed requests. It's one queue setting."
+      },
+      {
+        "text": "Add a delivery delay of 15 minutes to the queue.",
+        "correct": false,
+        "why": "It delays real messages and doesn't reduce polling."
+      },
+      {
+        "text": "Increase the visibility timeout to 12 hours.",
+        "correct": false,
+        "why": "It changes what happens after a receive, not how often consumers poll."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-04",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "SQS"
+    ],
+    "lesson": "sqs",
+    "type": "single",
+    "stem": "Payment instructions must be processed in the order they were made for each customer account, with no duplicate processing. Thousands of accounts are active at once, and throughput matters. Which design meets these requirements?",
+    "explanation": "A FIFO queue keeps order within a message group, and groups are processed in parallel. So the group ID should be the thing whose order matters: here, the account.",
+    "options": [
+      {
+        "text": "A standard queue, with sequence numbers that the consumer uses to reorder messages.",
+        "correct": false,
+        "why": "It pushes ordering and deduplication into your own code, and standard queues can deliver a message twice."
+      },
+      {
+        "text": "A FIFO queue where every message uses the same message group ID.",
+        "correct": false,
+        "why": "It keeps the order but processes one message at a time for the whole queue, so throughput collapses."
+      },
+      {
+        "text": "A FIFO queue where the message group ID is the account ID.",
+        "correct": true,
+        "why": "Each account's payments stay in order, duplicates are dropped, and thousands of accounts run in parallel."
+      },
+      {
+        "text": "A standard SNS topic with one subscription per account.",
+        "correct": false,
+        "why": "It neither orders nor deduplicates, and one subscription per account doesn't scale."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-understanding-logic.html",
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-exactly-once-processing.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-05",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "SNS",
+      "EventBridge",
+      "SQS"
+    ],
+    "lesson": "sns",
+    "type": "multi",
+    "pick": 2,
+    "stem": "When an order is placed, the inventory, billing and analytics services must each process it independently and at their own pace. More services will be added later without changing the order service. Which two solutions meet these requirements?",
+    "explanation": "\"Each, independently, at their own pace\" means each service needs its own copy of every order, kept until it's ready. \"Add services without changing the producer\" means publish/subscribe.",
+    "options": [
+      {
+        "text": "Publish to an SNS topic, with one SQS queue per service subscribed to it.",
+        "correct": true,
+        "why": "This is fan-out: each queue holds its service's copy, and a new service is a new subscription."
+      },
+      {
+        "text": "Send each order to one SQS queue that all three services poll.",
+        "correct": false,
+        "why": "Each message goes to only one consumer, so each service would see only some of the orders."
+      },
+      {
+        "text": "Put events on an EventBridge bus, with one rule per service that targets that service's SQS queue.",
+        "correct": true,
+        "why": "Each rule copies the event to its service's queue, and a new service is a new rule."
+      },
+      {
+        "text": "Have the order service call each service's API in turn.",
+        "correct": false,
+        "why": "It couples the order service to every receiver, which is the problem being solved."
+      },
+      {
+        "text": "Send orders to one Amazon Data Firehose stream that delivers to the three services.",
+        "correct": false,
+        "why": "A Firehose stream has one destination."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rules.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-06",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "SQS"
+    ],
+    "lesson": "sqs",
+    "type": "single",
+    "stem": "A few malformed messages fail every time and are retried until the retention period ends, wasting consumer time. The team wants to stop retrying a message after 5 attempts and keep it for inspection. What should they do?",
+    "explanation": "\"Stop retrying after N attempts and keep the message\" is what a dead-letter queue is for.",
+    "options": [
+      {
+        "text": "Lower the queue's retention period to 5 minutes.",
+        "correct": false,
+        "why": "It deletes good messages too, and keeps nothing for inspection."
+      },
+      {
+        "text": "Add a dead-letter queue with a maximum receive count of 5.",
+        "correct": true,
+        "why": "After 5 receives without a delete, SQS moves the message to the dead-letter queue, where it can be inspected and redriven later."
+      },
+      {
+        "text": "Set the visibility timeout to 0 so that failed messages return faster.",
+        "correct": false,
+        "why": "It retries faster, which makes it worse."
+      },
+      {
+        "text": "Purge the queue when failures are seen.",
+        "correct": false,
+        "why": "It deletes every message, good ones included."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-07",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Kinesis Data Streams"
+    ],
+    "lesson": "streams",
+    "type": "single",
+    "stem": "Thousands of devices send clickstream events. Three applications must each read every event in real time, in order for each user session, and the team must be able to reprocess the last 3 days after fixing a bug. Which service meets these requirements?",
+    "explanation": "Several readers of the same data, order per key, and replay together point to a stream. Reading a stream doesn't remove records.",
+    "options": [
+      {
+        "text": "An SQS standard queue that the three applications poll.",
+        "correct": false,
+        "why": "Each message goes to one consumer, order isn't kept, and messages can't be replayed."
+      },
+      {
+        "text": "Kinesis Data Streams with the session ID as the partition key and retention raised to at least 3 days.",
+        "correct": true,
+        "why": "Records with the same key stay in order in one shard, each application reads at its own position, and raising retention (24 hours by default, up to 365 days) allows replay."
+      },
+      {
+        "text": "Amazon Data Firehose delivering to S3.",
+        "correct": false,
+        "why": "It's near real time and has no consumers to read from."
+      },
+      {
+        "text": "An SNS standard topic with the three applications subscribed.",
+        "correct": false,
+        "why": "A standard topic neither keeps order nor allows replay."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-08",
+    "domain": 3,
+    "task": "3.5",
+    "services": [
+      "Amazon Data Firehose"
+    ],
+    "lesson": "streams",
+    "type": "single",
+    "stem": "Application logs arrive as a stream of JSON records. They must be stored in S3 as Parquet for Athena, a few minutes of delay is acceptable, and the team wants the least operational overhead. What should a solutions architect recommend?",
+    "explanation": "\"A few minutes of delay is fine\" plus \"least operational overhead\" plus \"into S3\" is Firehose's job description.",
+    "options": [
+      {
+        "text": "Kinesis Data Streams, with a consumer application on EC2 that writes Parquet files to S3.",
+        "correct": false,
+        "why": "It works, but adds servers and code to run."
+      },
+      {
+        "text": "Amazon Data Firehose with record format conversion to Parquet and S3 as the destination.",
+        "correct": true,
+        "why": "Firehose buffers, converts JSON to Parquet with a schema from the Glue Data Catalog, and writes to S3, with no code to run."
+      },
+      {
+        "text": "An SQS queue and a Lambda function that writes one Parquet file per message.",
+        "correct": false,
+        "why": "One file per message makes very many small files, which is bad for Athena, and it's code to maintain."
+      },
+      {
+        "text": "An Amazon EMR cluster that reads the logs and writes Parquet every few minutes.",
+        "correct": false,
+        "why": "It works, but a cluster is much more to run than a managed delivery stream."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/firehose/latest/dev/record-format-conversion.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-09",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "EventBridge Scheduler"
+    ],
+    "lesson": "eventbridge",
+    "type": "single",
+    "stem": "A Lambda function must run every night at 02:00 UTC. Which solution has the least operational overhead?",
+    "explanation": "\"Run on a schedule\" with \"least operational overhead\" means a managed scheduler, with nothing to keep running.",
+    "options": [
+      {
+        "text": "An EC2 instance with a cron job that invokes the function.",
+        "correct": false,
+        "why": "It adds an instance to patch and pay for."
+      },
+      {
+        "text": "An EventBridge Scheduler schedule with a cron expression that targets the function.",
+        "correct": true,
+        "why": "A managed schedule, with no server or loop to run."
+      },
+      {
+        "text": "An SQS queue whose messages are delayed by 24 hours.",
+        "correct": false,
+        "why": "The maximum SQS delay is 15 minutes."
+      },
+      {
+        "text": "A Step Functions state machine that waits 24 hours in a loop.",
+        "correct": false,
+        "why": "It works, but an execution can run at most a year (and 25,000 history events), so the loop must be restarted, and it's more to maintain."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html",
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-10",
+    "domain": 1,
+    "task": "1.2",
+    "services": [
+      "EventBridge",
+      "SQS"
+    ],
+    "lesson": "eventbridge",
+    "type": "single",
+    "stem": "An EventBridge rule targets an SQS queue, with no role set on the target. The rule's metrics show matched events and a rising `FailedInvocations` count, and no messages reach the queue. What is the most likely fix?",
+    "explanation": "The rule matches, but delivery fails. With no role on the target, EventBridge may send to the queue only if the queue's resource-based policy allows it.",
+    "options": [
+      {
+        "text": "Attach an IAM role to the SQS queue.",
+        "correct": false,
+        "why": "A queue doesn't take a role. (A role set on the rule's *target* would be the other fix.)"
+      },
+      {
+        "text": "Add a statement to the queue's access policy that lets `events.amazonaws.com` call `sqs:SendMessage`, limited to the rule's ARN.",
+        "correct": true,
+        "why": "It allows the EventBridge service to send, and the `aws:SourceArn` condition limits that to this one rule."
+      },
+      {
+        "text": "Turn on long polling on the queue.",
+        "correct": false,
+        "why": "It affects receiving, not delivery."
+      },
+      {
+        "text": "Change the queue to a FIFO queue.",
+        "correct": false,
+        "why": "It changes nothing about permissions, and a FIFO target would also need a message group ID."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-troubleshooting.html"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-11",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "Amazon MQ"
+    ],
+    "lesson": "streams",
+    "type": "single",
+    "stem": "A company is moving an on-premises application to AWS. It uses Apache ActiveMQ through JMS, and the team can't change the messaging code. They want a managed service. What should they use?",
+    "explanation": "\"Existing broker, standard protocol, no code changes\" points to Amazon MQ.",
+    "options": [
+      {
+        "text": "Amazon SQS",
+        "correct": false,
+        "why": "SQS has its own API, not JMS, so the application's messaging code would have to be rewritten."
+      },
+      {
+        "text": "Amazon SNS",
+        "correct": false,
+        "why": "SNS has its own API and pushes to subscribers; the application's JMS code would have to be rewritten."
+      },
+      {
+        "text": "Amazon MQ",
+        "correct": true,
+        "why": "It runs managed ActiveMQ (and RabbitMQ) brokers that speak JMS, so the application doesn't change."
+      },
+      {
+        "text": "Kinesis Data Streams",
+        "correct": false,
+        "why": "A stream has its own API and isn't a message broker; the application's JMS code would have to be rewritten."
+      }
+    ],
+    "refs": [
+      "https://aws.amazon.com/amazon-mq/faqs/"
+    ],
+    "checkedOn": "2026-12-04"
+  },
+  {
+    "id": "q-09-12",
+    "domain": 2,
+    "task": "2.1",
+    "services": [
+      "Lambda",
+      "SQS"
+    ],
+    "lesson": "sqs",
+    "type": "single",
+    "stem": "A Lambda function processes an SQS queue in batches of 10. When one message in a batch fails, the whole batch returns to the queue, and the 9 messages that succeeded are processed again. How should this be fixed without reducing the batch size?",
+    "explanation": "By default a batch succeeds or fails as a whole. Partial batch responses let the function say which messages failed.",
+    "options": [
+      {
+        "text": "Increase the function's timeout.",
+        "correct": false,
+        "why": "It doesn't help a message that fails for a reason other than time."
+      },
+      {
+        "text": "Turn on partial batch responses (`ReportBatchItemFailures`) and return the IDs of the failed messages.",
+        "correct": true,
+        "why": "Only the failed messages become visible again; the others are deleted."
+      },
+      {
+        "text": "Lower the queue's visibility timeout so the batch returns faster.",
+        "correct": false,
+        "why": "It retries sooner but still retries the whole batch, and a visibility timeout shorter than the function's run causes more duplicates."
+      },
+      {
+        "text": "Make the queue a FIFO queue.",
+        "correct": false,
+        "why": "It keeps order, and a failure still returns the batch."
+      }
+    ],
+    "refs": [
+      "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html"
+    ],
+    "checkedOn": "2026-12-04"
+  }
+]

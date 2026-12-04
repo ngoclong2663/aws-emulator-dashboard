@@ -1,0 +1,39 @@
+{
+  "number": 0,
+  "slug": "start",
+  "title": "The exam and this course",
+  "summary": "What the exam asks and how it's scored, how to read a question and rule out wrong answers, and how this course uses the emulator.",
+  "tasks": [],
+  "lessons": [
+    {
+      "id": "format",
+      "title": "The exam",
+      "minutes": 5,
+      "tasks": [],
+      "services": [],
+      "refs": [
+        "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+        "https://aws.amazon.com/certification/certified-solutions-architect-associate/"
+      ],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "reading",
+      "title": "Reading a question",
+      "minutes": 8,
+      "tasks": [],
+      "services": [],
+      "refs": ["https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html"],
+      "checkedOn": "2026-12-04"
+    },
+    {
+      "id": "emulator",
+      "title": "This course and the emulator",
+      "minutes": 6,
+      "tasks": [],
+      "services": [],
+      "refs": ["https://github.com/aws/aws-emulator"],
+      "checkedOn": "2026-12-04"
+    }
+  ]
+}

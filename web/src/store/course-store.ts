@@ -1,0 +1,108 @@
+import { useEffect, useSyncExternalStore } from "react";
+import { z } from "zod";
+import { create } from "zustand";
+import { devtools, persist } from "zustand/middleware";
+
+import { attemptId } from "@/features/course/lib/links";
+
+export const COURSE_STORAGE_KEY = "emulator-console-course";
+
+/** Attempts kept, newest first: older ones are dropped. */
+const MAX_ATTEMPTS = 100;
+
+const attemptSchema = z.object({
+  id: z.string().min(1),
+  setId: z.string().min(1),
+  startedAt: z.string(),
+  updatedAt: z.string(),
+  /** Set when the learner finished it and went to the results. */
+  finishedAt: z.string().nullable(),
+  /** The question IDs in the order shown. */
+  order: z.array(z.string()),
+  /** The submitted picks by question ID: indexes into the question's options. */
+  answers: z.record(z.string(), z.array(z.number().int().min(0))),
+});
+
+export type TAttempt = z.infer<typeof attemptSchema>;
+
+type TCourseState = {
+  /** When each lesson was marked done, by `<unit>/<lesson>`. */
+  lessonsDone: Record<string, string>;
+  attempts: TAttempt[];
+  setLessonDone: (key: string, done: boolean) => void;
+  /** Starts an attempt on these questions, in this order; returns its ID. */
+  startAttempt: (setId: string, order: string[]) => string;
+  /** Submitting again replaces the earlier answer. */
+  answer: (attempt: string, question: string, picks: number[]) => void;
+  finish: (attempt: string) => void;
+  removeAttempt: (attempt: string) => void;
+};
+
+const now = () => new Date().toISOString();
+
+const randomPart = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
+
+function edit(attempts: TAttempt[], id: string, change: (a: TAttempt) => TAttempt): { attempts: TAttempt[] } | Record<string, never> {
+  if (!attempts.some((a) => a.id === id)) return {};
+  return { attempts: attempts.map((a) => (a.id === id ? { ...change(a), updatedAt: now() } : a)) };
+}
+
+/** What is stored may be from another version of the console, or edited by hand: what doesn't parse is dropped. */
+function storedState(value: unknown): Pick<TCourseState, "lessonsDone" | "attempts"> {
+  const v = (value ?? {}) as { lessonsDone?: unknown; attempts?: unknown };
+  const lessonsDone = z.record(z.string(), z.string()).safeParse(v.lessonsDone);
+  const attempts = Array.isArray(v.attempts) ? v.attempts.flatMap((a) => (attemptSchema.safeParse(a).success ? [a as TAttempt] : [])) : [];
+  return { lessonsDone: lessonsDone.success ? lessonsDone.data : {}, attempts: attempts.slice(0, MAX_ATTEMPTS) };
+}
+
+export const useCourseStore = create<TCourseState>()(
+  devtools(
+    persist(
+      (set) => ({
+        lessonsDone: {},
+        attempts: [],
+        setLessonDone: (key, done) =>
+          set(
+            ({ lessonsDone }) => {
+              const next = { ...lessonsDone };
+              if (done) next[key] = lessonsDone[key] ?? now();
+              else delete next[key];
+              return { lessonsDone: next };
+            },
+            false,
+            "course/setLessonDone",
+          ),
+        startAttempt: (setId, order) => {
+          const id = attemptId(setId, randomPart());
+          const at = now();
+          set(({ attempts }) => ({ attempts: [{ id, setId, startedAt: at, updatedAt: at, finishedAt: null, order, answers: {} }, ...attempts].slice(0, MAX_ATTEMPTS) }), false, "course/startAttempt");
+          return id;
+        },
+        answer: (attempt, question, picks) =>
+          set(({ attempts }) => edit(attempts, attempt, (a) => ({ ...a, answers: { ...a.answers, [question]: [...picks].sort((x, y) => x - y) } })), false, "course/answer"),
+        finish: (attempt) => set(({ attempts }) => edit(attempts, attempt, (a) => ({ ...a, finishedAt: a.finishedAt ?? now() })), false, "course/finish"),
+        removeAttempt: (attempt) => set(({ attempts }) => ({ attempts: attempts.filter((a) => a.id !== attempt) }), false, "course/removeAttempt"),
+      }),
+      {
+        name: COURSE_STORAGE_KEY,
+        // Read from localStorage after the first render, so the server's HTML and the browser's first render agree.
+        skipHydration: true,
+        partialize: ({ lessonsDone, attempts }) => ({ lessonsDone, attempts }),
+        merge: (stored, current) => ({ ...current, ...storedState(stored) }),
+      },
+    ),
+    { name: "course-store" },
+  ),
+);
+
+/** True once the saved progress is read: before that it's empty only because it isn't loaded yet. */
+export function useCourseLoaded(): boolean {
+  useEffect(() => {
+    if (!useCourseStore.persist.hasHydrated()) void useCourseStore.persist.rehydrate();
+  }, []);
+  return useSyncExternalStore(
+    (onChange) => useCourseStore.persist.onFinishHydration(onChange),
+    () => useCourseStore.persist.hasHydrated(),
+    () => false,
+  );
+}

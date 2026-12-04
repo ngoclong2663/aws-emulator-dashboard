@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
+      // Course lessons (features/course/content): `import.meta.glob("…/*.md", { query: "?raw" })` gives their text.
+      "*.md": { condition: { query: "?raw" }, type: "text" },
     },
   },
 };

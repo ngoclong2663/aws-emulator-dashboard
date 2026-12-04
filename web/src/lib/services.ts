@@ -3,6 +3,7 @@ import {
   CylinderIcon,
   DatabaseIcon,
   DraftingCompassIcon,
+  GraduationCapIcon,
   KeyRoundIcon,
   type LucideIcon,
   MemoryStickIcon,
@@ -16,7 +17,7 @@ import {
   WaypointsIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam", "resources", "designer"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam", "resources", "designer", "course"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Security and identity" | "Management";
@@ -258,6 +259,17 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/designer",
     sections: [{ links: [{ label: "Designs", href: "/designer" }] }],
     keywords: "design architecture diagram drawio solution architect terraform cost plan",
+  },
+  course: {
+    id: "course",
+    name: "Course",
+    title: "Architecture course",
+    description: "Prepare for the Solutions Architect – Associate exam",
+    category: "Management",
+    icon: GraduationCapIcon,
+    href: "/course",
+    sections: [{ links: [{ label: "Units", href: "/course" }] }],
+    keywords: "course learn study exam certification saa-c03 solutions architect associate quiz practice lesson",
   },
 };
 
