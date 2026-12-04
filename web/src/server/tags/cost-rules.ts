@@ -183,6 +183,8 @@ export const NOTES = {
   topic: "Deliveries to SQS queues and Lambda functions cost nothing more.",
   cdn: "CloudFront is paid per GB out and per request at each edge location, which AWS's regional price files don't hold: not priced.",
   zone: "The hosted zone's monthly charge is in AWS's global price file, not the region's: not added.",
+  rotation: "Rotation: the first and the second rotation (a year apart) each add $1 a month; later ones cost nothing. Not added.",
+  efsProvisioned: "Provisioned throughput is paid per MB/s-month, which isn't priced.",
 } as const;
 
 const hours = (n: number) => BigInt(n * HOURS_PER_MONTH) * MICRO;
@@ -362,6 +364,55 @@ export function planOf(resource: Pick<TTaggedResource, "service" | "type">, fact
       return plan([], [{ label: "DNS queries (alias queries to AWS resources are free)", unit: "queries", key: at("AmazonRoute53", [["productFamily", "DNS Query"]], "DNS-Queries") }], NOTES.zone);
     case "api":
       return plan([], [{ label: "Requests", unit: "requests (512 KB)", key: at("AmazonApiGateway", [["productFamily", "API Calls"], ["operation", "ApiGatewayHttpApi"]], "ApiGatewayHttpRequest") }]);
+    case "key":
+      // KMS usage types carry the whole region name ("us-east-1-KMS-Keys"): found by family alone.
+      return plan(
+        [{ label: "Customer managed key", quantity: MICRO, unit: "key-months", key: at("awskms", [["productFamily", "Encryption Key"]]) }],
+        [{ label: "Requests (by you and by the services that use the key)", unit: "requests", key: at("awskms", [["productFamily", "API Request"], ["group", "awskms-APIRequest-All"]]) }],
+        fact.rotation ? NOTES.rotation : null,
+      );
+    case "efs": {
+      const storage = (label: string, storageClass: string, usage: string): TPlannedRate => ({ label, unit: "GB-months", key: at("AmazonEFS", [["productFamily", "Storage"], ["storageClass", storageClass]], usage) });
+      const access = (label: string, operation: string): TPlannedRate => ({
+        label,
+        unit: "GB",
+        key: at("AmazonEFS", [["productFamily", "Storage"], ["storageClass", "EFS Storage"], ["operation", operation]], "ETDataAccess-Bytes"),
+      });
+      return plan(
+        [],
+        [
+          storage("Standard storage", "General Purpose", "TimedStorage-ByteHrs"),
+          ...(fact.infrequentAccess ? [storage("Infrequent Access storage", "Infrequent Access", "IATimedStorage-ByteHrs")] : []),
+          ...(fact.throughput === "elastic" ? [access("Elastic throughput: reads", "Read"), access("Elastic throughput: writes", "Write")] : []),
+        ],
+        fact.throughput === "provisioned" ? NOTES.efsProvisioned : null,
+      );
+    }
+    case "stream": {
+      const kinesis = (group: string, usage: string) => at("AmazonKinesis", [["productFamily", "Kinesis Streams"], ["group", group]], usage);
+      const extended = fact.retentionHours > 24;
+      const longTerm = fact.retentionHours > 168;
+      if (fact.mode === "on-demand")
+        return plan(
+          [{ label: "On-demand stream", quantity: hours(1), unit: "stream-hours", key: kinesis("OnDemand", "OnDemand-StreamHour") }],
+          [
+            { label: "Data written", unit: "GB", key: kinesis("OnDemand", "OnDemand-BilledIncomingBytes") },
+            ...(extended ? [{ label: "Retention past 24 hours, up to 7 days", unit: "GB-months", key: kinesis("OnDemand", "OnDemand-ExtendedRetention-ByteHrs") }] : []),
+            ...(longTerm ? [{ label: "Retention past 7 days", unit: "GB-months", key: kinesis("OnDemand", "OnDemand-LongTermRetention-ByteHrs") }] : []),
+          ],
+        );
+      const shards = `${fact.shards} shard${fact.shards === 1 ? "" : "s"}`;
+      return plan(
+        [
+          { label: shards, quantity: hours(fact.shards), unit: "shard-hours", key: kinesis("Provisioned shard hour", "Storage-ShardHour") },
+          ...(extended ? [{ label: `Retention past 24 hours, up to 7 days (${shards})`, quantity: hours(fact.shards), unit: "shard-hours", key: kinesis("Addon shard hour", "Extended-ShardHour") }] : []),
+        ],
+        [
+          { label: "PUT payload units", unit: "units (25 KB)", key: kinesis("Payload Units", "PutRequestPayloadUnits") },
+          ...(longTerm ? [{ label: "Retention past 7 days", unit: "GB-months", key: kinesis("Long-term Data Retention GB-month", "LongTermRetention-ByteHrs") }] : []),
+        ],
+      );
+    }
   }
 }
 

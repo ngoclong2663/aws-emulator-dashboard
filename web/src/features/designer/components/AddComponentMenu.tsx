@@ -7,8 +7,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 import { KIND_INFO, MAX_COMPONENTS, type TComponentKind } from "../model/design";
 
-/** From the edge in to the data, then messaging, the network and settings. */
-const MENU_ORDER: TComponentKind[] = ["dns", "cdn", "api", "balancer", "instance", "group", "function", "database", "cache", "table", "bucket", "queue", "topic", "bus", "nat", "parameter", "secret"];
+/** From the edge in to the data, then messaging, the network, settings and keys. */
+const MENU_ORDER: TComponentKind[] = ["dns", "cdn", "api", "balancer", "instance", "group", "function", "database", "cache", "table", "bucket", "efs", "queue", "topic", "stream", "bus", "nat", "parameter", "secret", "key"];
 
 type AddComponentMenuProps = { count: number; onAdd: (kind: TComponentKind) => void; variant?: "primary" | "normal" };
 

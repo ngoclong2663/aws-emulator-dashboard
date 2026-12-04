@@ -11,8 +11,11 @@ import {
   paginateDescribeSecurityGroups,
   paginateDescribeSubnets,
 } from "@aws-sdk/client-ec2";
+import { paginateDescribeFileSystems, paginateDescribeMountTargets } from "@aws-sdk/client-efs";
 import { paginateDescribeLoadBalancers, paginateDescribeTargetGroups } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { ListRolesCommand, ListRoleTagsCommand } from "@aws-sdk/client-iam";
+import { ListTagsForStreamCommand, paginateListStreams, type Tag as StreamTag } from "@aws-sdk/client-kinesis";
+import { DescribeKeyCommand } from "@aws-sdk/client-kms";
 import { paginateDescribeDBClusters, paginateDescribeDBInstances } from "@aws-sdk/client-rds";
 import { paginateGetResources } from "@aws-sdk/client-resource-groups-tagging-api";
 import { ListTagsForResourcesCommand, paginateListHostedZones } from "@aws-sdk/client-route-53";
@@ -108,9 +111,33 @@ async function fromApiGateway(): Promise<TFound[]> {
   return apis.map((a) => ({ arn: `arn:aws:apigateway:${config.region}::/apis/${a.ApiId}`, tags: a.Tags ?? {} }));
 }
 
+/** The emulator's tagging API leaves out EFS file systems and Kinesis streams, which have tags (measured): read from each service too. */
+async function fromEfs(): Promise<TFound[]> {
+  const { efs: client } = await getClients();
+  const all = await collect(paginateDescribeFileSystems({ client }, {}), (p) => p.FileSystems);
+  return all.map((f) => ({ arn: f.FileSystemArn ?? "", tags: toTags(f.Tags) }));
+}
+
+async function fromKinesis(): Promise<TFound[]> {
+  const { kinesis: client } = await getClients();
+  const streams = await collect(paginateListStreams({ client }, {}), (p) => p.StreamSummaries);
+  return Promise.all(
+    streams.map(async (s) => {
+      // Tags come 50 at a time, after the last key of the page before.
+      const tags: StreamTag[] = [];
+      for (let more = true; more; ) {
+        const out = await client.send(new ListTagsForStreamCommand({ StreamName: s.StreamName, ExclusiveStartTagKey: tags.at(-1)?.Key }));
+        tags.push(...(out.Tags ?? []));
+        more = Boolean(out.HasMoreTags) && (out.Tags ?? []).length > 0;
+      }
+      return { arn: s.StreamARN ?? "", tags: toTags(tags) };
+    }),
+  );
+}
+
 /** Every tagged resource, once each. */
 async function everything(): Promise<TFound[]> {
-  const lists = await Promise.all([fromTaggingApi(), fromRds(), fromElastiCache(), fromIam(), fromAutoScaling(), fromCloudFront(), fromRoute53(), fromApiGateway()]);
+  const lists = await Promise.all([fromTaggingApi(), fromRds(), fromElastiCache(), fromIam(), fromAutoScaling(), fromCloudFront(), fromRoute53(), fromApiGateway(), fromEfs(), fromKinesis()]);
   const byArn = new Map<string, TFound>();
   for (const found of lists.flat()) {
     if (!found.arn || Object.keys(found.tags).length === 0) continue;
@@ -124,6 +151,13 @@ async function everything(): Promise<TFound[]> {
     const gone = new Set(all.filter((g) => g.State === "deleted" || g.State === "deleting").map((g) => g.NatGatewayId));
     for (const arn of nats) if (gone.has(parseArn(arn).id)) byArn.delete(arn);
   }
+  // The tagging API lists a destroyed key, with its tags, for the days it waits to be deleted (measured): it is gone, and costs nothing.
+  const keys = [...byArn.keys()].filter((arn) => parseArn(arn).service === "kms" && parseArn(arn).type === "key");
+  if (keys.length) {
+    const { kms } = await getClients();
+    const states = await Promise.all(keys.map(async (arn) => [arn, (await kms.send(new DescribeKeyCommand({ KeyId: arn }))).KeyMetadata?.KeyState] as const));
+    for (const [arn, state] of states) if (state === "PendingDeletion" || state === "PendingReplicaDeletion") byArn.delete(arn);
+  }
   return [...byArn.values()];
 }
 
@@ -131,7 +165,7 @@ type TExtra = { vpcId?: string; name?: string };
 
 /** The VPC of the network resources, instances and load balancers among these, and security groups' names, read once per kind. */
 async function extrasOf(found: TFound[]): Promise<Map<string, TExtra>> {
-  const { ec2, elb } = await getClients();
+  const { ec2, elb, efs } = await getClients();
   const ids = new Set(found.map((f) => parseArn(f.arn).id));
   const types = new Set(found.map((f) => `${parseArn(f.arn).service}:${parseArn(f.arn).type}`));
   const extra = new Map<string, TExtra>();
@@ -148,6 +182,16 @@ async function extrasOf(found: TFound[]): Promise<Map<string, TExtra>> {
     work.push(collect(paginateDescribeInstances({ client: ec2 }, {}), (p) => p.Reservations).then((all) => all.flatMap((r) => r.Instances ?? []).forEach((i) => put(i.InstanceId, i.VpcId))));
   if (types.has("elasticloadbalancing:loadbalancer"))
     work.push(collect(paginateDescribeLoadBalancers({ client: elb }, {}), (p) => p.LoadBalancers).then((all) => all.forEach((l) => put(parseArn(l.LoadBalancerArn ?? "").id, l.VpcId))));
+  // A file system is in the VPC of its mount targets.
+  if (types.has("elasticfilesystem:file-system"))
+    work.push(
+      Promise.all(
+        found
+          .map((f) => parseArn(f.arn))
+          .filter((p) => p.service === "elasticfilesystem" && p.type === "file-system")
+          .map((p) => collect(paginateDescribeMountTargets({ client: efs }, { FileSystemId: p.id }), (o) => o.MountTargets).then((all) => put(p.id, all[0]?.VpcId))),
+      ).then(() => undefined),
+    );
   if (types.has("elasticloadbalancing:targetgroup"))
     work.push(collect(paginateDescribeTargetGroups({ client: elb }, {}), (p) => p.TargetGroups).then((all) => all.forEach((t) => put(parseArn(t.TargetGroupArn ?? "").id, t.VpcId))));
   await Promise.all(work);

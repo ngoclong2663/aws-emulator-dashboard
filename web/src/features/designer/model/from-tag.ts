@@ -11,6 +11,7 @@ import {
   connectionRule,
   DB_CLASSES,
   DESIGN_VERSION,
+  EFS_LIFECYCLES,
   INSTANCE_TYPES,
   MAX_COMPONENTS,
   MEMORY_SIZES,
@@ -47,7 +48,10 @@ const MADE_AROUND = new Set([
 /** What may connect to an instance: other instances and functions (not the balancer in front of it). */
 const CALLERS = new Set(["instance", "function"]);
 
-const KIND_ORDER: TComponentKind[] = ["dns", "cdn", "api", "balancer", "instance", "group", "database", "cache", "bucket", "table", "queue", "topic", "function", "bus", "nat", "parameter", "secret"];
+const KIND_ORDER: TComponentKind[] = ["dns", "cdn", "api", "balancer", "instance", "group", "database", "cache", "efs", "bucket", "table", "queue", "topic", "stream", "function", "bus", "nat", "parameter", "secret", "key"];
+
+/** What may be encrypted with a key. */
+const ENCRYPTED = new Set(["bucket", "queue", "table", "secret", "database", "efs", "stream"]);
 
 /** Labels that order a component's links as its Terraform would: the default origin, the primary record, the $default route first. */
 const FIRST_LABELS = new Set(["default", "primary", "$default"]);
@@ -279,6 +283,23 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
         if (f.throttleRate === null || f.throttleBurst === null) notes.push(`${n.name}: its $default stage sets no throttling; the design throttles at 100 requests a second.`);
         add(n, "api", n.name, { throttleRate: clamp(f.throttleRate ?? 100, 1, 10000), throttleBurst: clamp(f.throttleBurst ?? 50, 0, 5000) });
         break;
+      case "efs": {
+        if (f.throughput !== "elastic" && f.throughput !== "bursting") notes.push(`${n.name}: ${f.throughput} throughput becomes bursting.`);
+        // The closest of the designer's choices: 7, 30 or 90 days.
+        const days = f.lifecycleDays === null ? null : closest(f.lifecycleDays, [7, 30, 90]);
+        if (f.lifecycleDays !== null && days !== f.lifecycleDays) notes.push(`${n.name}: files move to Infrequent Access after ${f.lifecycleDays} days; the design says ${days}.`);
+        add(n, "efs", n.name, { throughput: f.throughput === "elastic" ? "elastic" : "bursting", lifecycle: days === null ? "none" : (String(days) as (typeof EFS_LIFECYCLES)[number]) });
+        break;
+      }
+      case "stream": {
+        const provisioned = f.mode === "provisioned";
+        if (provisioned && f.shards > 10) notes.push(`${n.name}: ${f.shards} shards; a design has at most 10.`);
+        add(n, "stream", n.id, { mode: provisioned ? "provisioned" : "on-demand", shards: provisioned ? clamp(f.shards, 1, 10) : 1, retentionHours: clamp(f.retentionHours, 24, 8760) });
+        break;
+      }
+      case "key":
+        add(n, "key", n.name, { rotation: f.rotation });
+        break;
       default:
         if (n.service === "events" && n.type === "event-bus") add(n, "bus", n.id, { source: name });
         else skip(n, n.service === "iam" && n.type === "role" ? "No instance or function of the stack uses this role." : "Designs don't make this kind of resource.");
@@ -309,7 +330,8 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
       const groups = [...new Set(out(node.arn, "listener"))].sort((a, b) => priority(a) - priority(b));
       for (const group of groups) for (const target of out(group, "target")) connect(node.arn, target);
     }
-    if (c.kind === "queue") for (const fn of out(node.arn, "trigger")) connect(node.arn, fn);
+    if (c.kind === "queue" || c.kind === "stream") for (const fn of out(node.arn, "trigger")) connect(node.arn, fn);
+    if (ENCRYPTED.has(c.kind)) for (const key of out(node.arn, "encryption")) connect(node.arn, key);
     if (c.kind === "topic") for (const t of out(node.arn, "subscription")) connect(node.arn, t);
     // In the order their labels give: the default origin, the primary record, the $default route first.
     const ordered = (kind: string) => stack.links.filter((l) => l.from === node.arn && l.kind === kind).sort(byLabel);
@@ -329,7 +351,7 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
       if (others.length) notes.push(`${c.name}: its rules match the sources ${[first, ...others].join(", ")}; the design keeps ${first}.`);
     }
     if (c.kind === "instance" || c.kind === "function" || c.kind === "group")
-      for (const to of out(node.arn, "network")) if (["database", "cache", "instance", "balancer"].includes(componentOf.get(idOf.get(to) ?? "")?.kind ?? "")) connect(node.arn, to);
+      for (const to of out(node.arn, "network")) if (["database", "cache", "instance", "balancer", "efs"].includes(componentOf.get(idOf.get(to) ?? "")?.kind ?? "")) connect(node.arn, to);
   }
 
   // Access: the statements of each instance's or function's role, matched to the components' ARNs.
@@ -346,13 +368,15 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
     // In the order of the statements, so the design's Terraform writes the same policy back.
     const uses: { arn: string; at: number }[] = [];
     for (const { component: t, node: target } of made) {
-      if (!["queue", "table", "bucket", "bus", "parameter", "secret", "topic"].includes(t.kind)) continue;
+      if (!["queue", "table", "bucket", "bus", "parameter", "secret", "topic", "stream"].includes(t.kind)) continue;
       const covers = (resource: string) => resource === target.arn || resource === `${target.arn}/*` || resource === `${target.arn}/index/*`;
       const at = statements.findIndex((s) => s.resources.some(covers));
       if (at === -1) continue;
       const actions = statements.filter((s) => s.resources.some(covers)).flatMap((s) => s.actions);
       // Only sending makes a connection to a queue: reading the queue that triggers it is the trigger.
       if (t.kind === "queue" && !actions.includes("sqs:SendMessage") && !actions.includes("sqs:*")) continue;
+      // Only putting makes a connection to a stream: reading the stream that triggers it is the trigger.
+      if (t.kind === "stream" && !actions.some((a) => a === "kinesis:PutRecord" || a === "kinesis:PutRecords" || a === "kinesis:*")) continue;
       uses.push({ arn: target.arn, at });
     }
     for (const u of uses.sort((a, b) => a.at - b.at)) connect(node.arn, u.arn);
@@ -372,13 +396,14 @@ export function tagToDesign(stack: TTagDesign, name: string): TFromTag {
         return f.url;
       case "secret":
       case "topic":
+      case "key":
         return m.node.arn;
       case "cdn":
         return f.domainName;
       case "api":
         return f.endpoint;
       default:
-        return ["bucket", "table", "bus", "function"].includes(m.component.kind) ? m.node.id : null;
+        return ["bucket", "table", "bus", "function", "efs", "stream"].includes(m.component.kind) ? m.node.id : null;
     }
   };
   for (const { component: c } of made) {

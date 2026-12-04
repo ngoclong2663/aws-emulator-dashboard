@@ -22,6 +22,10 @@ export const RUNTIMES = ["nodejs22.x", "python3.13"] as const;
 export const MEMORY_SIZES = [128, 256, 512, 1024, 2048] as const;
 export const PRICE_CLASSES = ["PriceClass_100", "PriceClass_200", "PriceClass_All"] as const;
 export const ROUTING_POLICIES = ["simple", "failover", "weighted"] as const;
+export const EFS_THROUGHPUTS = ["elastic", "bursting"] as const;
+/** Days without access before a file moves to Infrequent Access; "none" keeps every file in Standard. */
+export const EFS_LIFECYCLES = ["none", "7", "30", "90"] as const;
+export const STREAM_MODES = ["on-demand", "provisioned"] as const;
 
 /** A domain such as shop.example: two or more lowercase labels. */
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/u;
@@ -97,6 +101,12 @@ export const optionSchemas = {
   }),
   /** An HTTP API with one stage, $default, deployed on every change. */
   api: z.object({ throttleRate: whole(1, 10000), throttleBurst: whole(0, 5000) }),
+  /** An encrypted file system with a mount target in each private subnet. */
+  efs: z.object({ throughput: z.enum(EFS_THROUGHPUTS), lifecycle: z.enum(EFS_LIFECYCLES) }),
+  /** A Kinesis data stream: on-demand, or `shards` provisioned shards. It keeps records `retentionHours`. */
+  stream: z.object({ mode: z.enum(STREAM_MODES), shards: whole(1, 10), retentionHours: whole(24, 8760) }),
+  /** A customer managed KMS key, with an alias: what connects to it is encrypted with it. */
+  key: z.object({ rotation: z.boolean() }),
 } as const;
 
 export type TComponentKind = keyof typeof optionSchemas;
@@ -128,6 +138,9 @@ const componentSchema = z.discriminatedUnion("kind", [
   componentOf("cdn"),
   componentOf("dns"),
   componentOf("api"),
+  componentOf("efs"),
+  componentOf("stream"),
+  componentOf("key"),
 ]);
 
 /** A design file, as opened from disk: its shape here, what it means in checks.ts. */
@@ -158,6 +171,9 @@ export const KIND_INFO: Record<TComponentKind, { label: string; service: string;
   cdn: { label: "CloudFront distribution", service: "CloudFront", hint: "Caches a bucket or load balancer at the edge" },
   dns: { label: "Route 53 hosted zone", service: "Route 53", hint: "Your domain's records" },
   api: { label: "API Gateway HTTP API", service: "API Gateway", hint: "HTTPS routes to functions" },
+  efs: { label: "EFS file system", service: "EFS", hint: "Files shared by instances" },
+  stream: { label: "Kinesis data stream", service: "Kinesis", hint: "Records in order, read by functions" },
+  key: { label: "KMS key", service: "KMS", hint: "Your own key for the data stores" },
 };
 
 export function defaultOptions<K extends TComponentKind>(kind: K, designName: string): TOptions<K> {
@@ -179,6 +195,9 @@ export function defaultOptions<K extends TComponentKind>(kind: K, designName: st
     cdn: { priceClass: "PriceClass_100" },
     dns: { domain: `${designName}.example`, record: "www", routing: "simple" },
     api: { throttleRate: 100, throttleBurst: 50 },
+    efs: { throughput: "elastic", lifecycle: "30" },
+    stream: { mode: "on-demand", shards: 1, retentionHours: 24 },
+    key: { rotation: true },
   };
   return all[kind] as TOptions<K>;
 }
@@ -198,7 +217,10 @@ const USES = {
   instance: { label: "", makes: "A security group rule on its app port" },
   balancer: { label: "", makes: "A security group rule on its listener port" },
   topic: { label: "publishes", makes: "An IAM policy: publish messages" },
+  stream: { label: "puts records", makes: "An IAM policy: put records" },
 } as const;
+const MOUNTS = { label: "mounts", makes: "Mount targets in both private subnets; a security group rule on NFS (TCP 2049)" };
+const ENCRYPTS = { label: "encrypts with", makes: "Encryption at rest with this key; the roles that use it may use the key" };
 
 export const CONNECTIONS: Partial<Record<TComponentKind, Partial<Record<TComponentKind, TConnectionRule>>>> = {
   balancer: {
@@ -206,9 +228,9 @@ export const CONNECTIONS: Partial<Record<TComponentKind, Partial<Record<TCompone
     function: { label: "forwards", makes: "A listener, a target group and a Lambda permission" },
     group: { label: "forwards", makes: "A listener and a target group the group registers its instances in; a security group rule" },
   },
-  instance: USES,
+  instance: { ...USES, efs: MOUNTS },
   function: USES,
-  group: USES,
+  group: { ...USES, efs: MOUNTS },
   topic: {
     queue: { label: "subscribes", makes: "A subscription (raw messages) and a queue policy for the topic" },
     function: { label: "subscribes", makes: "A subscription and a Lambda permission for the topic" },
@@ -222,7 +244,13 @@ export const CONNECTIONS: Partial<Record<TComponentKind, Partial<Record<TCompone
     balancer: { label: "alias", makes: "An alias A record to the load balancer, with its health" },
   },
   api: { function: { label: "invokes", makes: "A Lambda integration, its routes and a Lambda permission" } },
-  queue: { function: { label: "triggers", makes: "An event source mapping; the function's role may receive messages" } },
+  queue: { function: { label: "triggers", makes: "An event source mapping; the function's role may receive messages" }, key: ENCRYPTS },
+  stream: { function: { label: "triggers", makes: "An event source mapping from the latest record; the function's role may read the stream" }, key: ENCRYPTS },
+  bucket: { key: ENCRYPTS },
+  table: { key: ENCRYPTS },
+  secret: { key: ENCRYPTS },
+  database: { key: ENCRYPTS },
+  efs: { key: ENCRYPTS },
   bus: {
     queue: { label: "rule", makes: "A rule matching the bus's source, its target and a queue policy" },
     function: { label: "rule", makes: "A rule matching the bus's source, its target and a Lambda permission" },
@@ -231,10 +259,11 @@ export const CONNECTIONS: Partial<Record<TComponentKind, Partial<Record<TCompone
 
 export const connectionRule = (from: TComponentKind, to: TComponentKind): TConnectionRule | null => CONNECTIONS[from]?.[to] ?? null;
 
-/** The port an instance or function that connects to it reaches it on: a database's or cache's engine, an instance's app port, a balancer's listener. Null for the rest. */
+/** The port an instance or function that connects to it reaches it on: a database's or cache's engine, an instance's app port, a balancer's listener, NFS for a file system. Null for the rest. */
 export function networkPort(c: TComponent): number | null {
   if (c.kind === "database") return c.options.engine === "mysql" ? 3306 : 5432;
   if (c.kind === "cache") return 6379;
+  if (c.kind === "efs") return 2049;
   if (c.kind === "instance") return c.options.appPort;
   if (c.kind === "balancer") return c.options.port;
   return null;
@@ -242,7 +271,7 @@ export function networkPort(c: TComponent): number | null {
 
 /** A name not used yet in the design: "shop-queue", then "shop-queue-2". */
 export function freeName(design: TDesign, kind: TComponentKind): string {
-  const short: Partial<Record<TComponentKind, string>> = { balancer: "lb", database: "db", instance: "web", group: "web-group" };
+  const short: Partial<Record<TComponentKind, string>> = { balancer: "lb", database: "db", instance: "web", group: "web-group", efs: "files" };
   const base = `${design.name}-${short[kind] ?? kind}`.slice(0, 44);
   const taken = new Set(design.components.map((c) => c.name));
   if (!taken.has(base)) return base;

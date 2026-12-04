@@ -14,6 +14,7 @@ const CATEGORY: Record<TCategory, { tint: string; stroke: string; icon: string; 
   networking: { tint: "#EDE7F6", stroke: "#8C4FFF", icon: "#8C4FFF", label: "Networking" },
   storage: { tint: "#E8F5E9", stroke: "#3F8624", icon: "#3F8624", label: "Storage" },
   integration: { tint: "#FCE4EC", stroke: "#E7157B", icon: "#E7157B", label: "App integration" },
+  analytics: { tint: "#EDE7F6", stroke: "#8C4FFF", icon: "#8C4FFF", label: "Analytics" },
   management: { tint: "#FCE4EC", stroke: "#E7157B", icon: "#E7157B", label: "Management" },
   security: { tint: "#FFEBEE", stroke: "#DD344C", icon: "#DD344C", label: "Security" },
   general: { tint: "#F5F5F5", stroke: "#666666", icon: "#232F3D", label: "General" },

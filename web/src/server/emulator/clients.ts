@@ -15,6 +15,8 @@ import { EFSClient } from "@aws-sdk/client-efs";
 import { ElastiCacheClient } from "@aws-sdk/client-elasticache";
 import { EventBridgeClient } from "@aws-sdk/client-eventbridge";
 import { IAMClient } from "@aws-sdk/client-iam";
+import { KinesisClient } from "@aws-sdk/client-kinesis";
+import { KMSClient } from "@aws-sdk/client-kms";
 import { LambdaClient } from "@aws-sdk/client-lambda";
 import { RDSClient } from "@aws-sdk/client-rds";
 import { Route53Client } from "@aws-sdk/client-route-53";
@@ -51,6 +53,8 @@ type TClients = {
   cloudfront: CloudFrontClient;
   route53: Route53Client;
   apigateway: ApiGatewayV2Client;
+  kinesis: KinesisClient;
+  kms: KMSClient;
   elasticache: ElastiCacheClient;
   eventbridge: EventBridgeClient;
   scheduler: SchedulerClient;
@@ -62,7 +66,7 @@ type TClients = {
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 10;
+const CLIENTS_VERSION = 11;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -129,7 +133,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.kinesis, cached?.kms]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -160,6 +164,8 @@ export async function getClients(): Promise<TClients> {
     cloudfront: new CloudFrontClient({ ...base, region: "us-east-1" }),
     route53: new Route53Client({ ...base, region: "us-east-1" }),
     apigateway: new ApiGatewayV2Client(base),
+    kinesis: new KinesisClient(base),
+    kms: new KMSClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

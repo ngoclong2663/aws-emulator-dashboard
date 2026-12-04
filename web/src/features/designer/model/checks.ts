@@ -5,7 +5,7 @@ import { hasSecurityGroup } from "./to-diagram";
 /** An error stops the Terraform; a warning only tells. `component` is the ID it belongs to. */
 export type TProblem = { level: "error" | "warning"; component: string | null; message: string };
 
-const OUTSIDE = new Set(["queue", "table", "bucket", "bus", "parameter", "secret", "topic"]);
+const OUTSIDE = new Set(["queue", "table", "bucket", "bus", "parameter", "secret", "topic", "stream"]);
 
 /** How many targets each routing policy takes. */
 const ROUTING_TARGETS = { simple: [1, 1], failover: [2, 2], weighted: [2, Infinity] } as const;
@@ -157,6 +157,10 @@ export function checkDesign(design: TDesign): TProblem[] {
       for (const t of targets) if (t.kind === "balancer" && t.options.scheme === "internal") problems.push({ level: "error", component: c.id, message: `${c.name} is a public zone: ${t.name} is internal, so no one outside the VPC could reach it.` });
     }
     if (c.kind === "api" && !out.some((t) => t.kind === "function")) problems.push({ level: "error", component: c.id, message: `${c.name} has no route: connect it to a function.` });
+    const keys = out.filter((t) => t.kind === "key");
+    if (keys.length > 1) problems.push({ level: "error", component: c.id, message: `${c.name} is encrypted with ${keys.length} keys (${keys.map((t) => t.name).join(", ")}): connect it to one.` });
+    if (c.kind === "key" && !design.connections.some((k) => k.to === c.id && byId.has(k.from)))
+      problems.push({ level: "warning", component: c.id, message: `${c.name} encrypts nothing yet, and a key costs $1 a month: connect a bucket, queue, table, secret, database, file system or stream to it.` });
     if (c.kind === "function" && !c.options.inVpc) {
       // An internet-facing balancer is reached from anywhere; the rest only from inside the VPC.
       const unreachable = out.filter((t) => t.kind === "database" || t.kind === "cache" || t.kind === "instance" || (t.kind === "balancer" && t.options.scheme === "internal")).map((t) => t.name);

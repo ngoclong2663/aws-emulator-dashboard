@@ -32,6 +32,9 @@ export const FACT_FIELDS: Record<TCostFact["kind"], TField[]> = {
   cdn: [["priceClass", "text"]],
   dns: [],
   api: [],
+  efs: [["throughput", "text"], ["infrequentAccess", "bool"]],
+  stream: [["mode", "text"], ["shards", "int", 100_000], ["retentionHours", "int", 8760]],
+  key: [["rotation", "bool"]],
 };
 
 const REGION = /^[a-z]{2}(-[a-z]+)+-[0-9]{1,2}$/u;

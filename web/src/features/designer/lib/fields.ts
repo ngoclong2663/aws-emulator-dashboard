@@ -1,6 +1,7 @@
 import {
   CACHE_NODE_TYPES,
   DB_CLASSES,
+  EFS_LIFECYCLES,
   INSTANCE_TYPES,
   MEMORY_SIZES,
   PRICE_CLASSES,
@@ -160,6 +161,38 @@ export const FIELDS: Record<TComponentKind, TFieldSpec[]> = {
     { key: "throttleRate", label: "Throttling rate", type: "number", unit: "requests/s", hint: "Past it, callers get 429 Too Many Requests." },
     { key: "throttleBurst", label: "Throttling burst", type: "number", unit: "requests" },
   ],
+  efs: [
+    {
+      key: "throughput",
+      label: "Throughput mode",
+      type: "select",
+      options: [
+        { value: "elastic", label: "Elastic: paid per GB read and written" },
+        { value: "bursting", label: "Bursting: grows with the files stored" },
+      ],
+    },
+    {
+      key: "lifecycle",
+      label: "Move to Infrequent Access",
+      type: "select",
+      options: EFS_LIFECYCLES.map((l) => ({ value: l, label: l === "none" ? "Never" : `After ${l} days without access` })),
+      hint: "Cheaper storage for files nobody reads; a file moves back on its first read.",
+    },
+  ],
+  stream: [
+    {
+      key: "mode",
+      label: "Capacity mode",
+      type: "select",
+      options: [
+        { value: "on-demand", label: "On-demand: scales itself" },
+        { value: "provisioned", label: "Provisioned: a number of shards" },
+      ],
+    },
+    { key: "shards", label: "Shards", type: "number", when: (o) => o.mode === "provisioned", hint: "Each takes 1 MB/s or 1,000 records a second in, and gives 2 MB/s out." },
+    { key: "retentionHours", label: "Retention", type: "number", unit: "hours", hint: "24 hours to 365 days (8,760); past 24 hours costs extra." },
+  ],
+  key: [{ key: "rotation", label: "Rotate the key material every year", type: "check" }],
 };
 
 /** What a parameter's value can be: the address of these. */
@@ -176,6 +209,9 @@ export const HAS_ADDRESS: Partial<Record<TComponentKind, string>> = {
   topic: "ARN",
   cdn: "domain name",
   api: "URL",
+  efs: "ID",
+  stream: "name",
+  key: "ARN",
 };
 
 /** Where the component sits: "Public subnet", "Private subnets, 2 zones", "Outside the VPC". */
@@ -192,6 +228,7 @@ export function placementOf(c: TComponent): string {
     case "function":
       return c.options.inVpc ? "Private subnets" : "Outside the VPC";
     case "group":
+    case "efs":
       return "Private subnets, 2 zones";
     case "nat":
       return c.options.perZone ? "Public subnets, 2 zones" : "Public subnet, first zone";
@@ -240,5 +277,11 @@ export function settingsOf(c: TComponent, nameOf: (id: string) => string): strin
       return `${c.options.record ? `${c.options.record}.` : ""}${c.options.domain}, ${c.options.routing} routing`;
     case "api":
       return `Throttled at ${c.options.throttleRate}/s, burst ${c.options.throttleBurst}`;
+    case "efs":
+      return [`${c.options.throughput === "elastic" ? "Elastic" : "Bursting"} throughput`, c.options.lifecycle === "none" ? "Standard only" : `Infrequent Access after ${c.options.lifecycle} days`].join(", ");
+    case "stream":
+      return [c.options.mode === "on-demand" ? "On-demand" : `${c.options.shards} shard${c.options.shards === 1 ? "" : "s"}`, `kept ${c.options.retentionHours} hours`].join(", ");
+    case "key":
+      return c.options.rotation ? "Rotated every year" : "Not rotated";
   }
 }

@@ -3,6 +3,7 @@ import "server-only";
 import { GetIntegrationsCommand, GetRoutesCommand } from "@aws-sdk/client-apigatewayv2";
 import { paginateDescribeAutoScalingGroups } from "@aws-sdk/client-auto-scaling";
 import { paginateListDistributions } from "@aws-sdk/client-cloudfront";
+import { DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import {
   DescribeLaunchTemplateVersionsCommand,
   paginateDescribeInstances,
@@ -12,11 +13,17 @@ import {
   paginateDescribeSubnets,
   type IpPermission,
 } from "@aws-sdk/client-ec2";
+import { DescribeMountTargetSecurityGroupsCommand, paginateDescribeFileSystems, paginateDescribeMountTargets } from "@aws-sdk/client-efs";
 import { DescribeTargetHealthCommand, paginateDescribeListeners, paginateDescribeLoadBalancers, paginateDescribeRules, type Action } from "@aws-sdk/client-elastic-load-balancing-v2";
+import { DescribeStreamSummaryCommand } from "@aws-sdk/client-kinesis";
+import { paginateListAliases } from "@aws-sdk/client-kms";
 import { paginateListEventSourceMappings, paginateListFunctions } from "@aws-sdk/client-lambda";
 import { paginateDescribeDBClusters, paginateDescribeDBInstances, paginateDescribeDBSubnetGroups } from "@aws-sdk/client-rds";
 import { ListResourceRecordSetsCommand, type ResourceRecordSet, type Route53Client } from "@aws-sdk/client-route-53";
+import { GetBucketEncryptionCommand } from "@aws-sdk/client-s3";
+import { paginateListSecrets } from "@aws-sdk/client-secrets-manager";
 import { paginateListSubscriptionsByTopic } from "@aws-sdk/client-sns";
+import { GetQueueAttributesCommand, GetQueueUrlCommand } from "@aws-sdk/client-sqs";
 
 import type { TDiagramLink, TDiagramLinkKind, TDiagramNode, TTagDiagram } from "@/features/tags/types";
 import { getClients } from "@/server/emulator/clients";
@@ -94,7 +101,7 @@ export async function tagDiagram(key: string, value: string | undefined): Promis
     if (from && to && from !== to) links.push({ from, to, kind, label });
   };
 
-  const { ec2, elb, rds, lambda, autoscaling, sns, cloudfront, route53, apigateway } = await getClients();
+  const { ec2, elb, rds, lambda, autoscaling, sns, cloudfront, route53, apigateway, efs, kinesis, kms, s3, sqs, dynamodb, secrets } = await getClients();
   const work: Promise<unknown>[] = [];
 
   if (has("ec2", "subnet"))
@@ -318,6 +325,68 @@ export async function tagDiagram(key: string, value: string | undefined): Promis
           }
         }),
       ),
+    );
+
+  // A file system sits in its mount targets' subnets, with their security groups.
+  if (has("elasticfilesystem", "file-system"))
+    work.push(
+      Promise.all(
+        ofType("elasticfilesystem", "file-system").map(async (fs) => {
+          const targets = await collect(paginateDescribeMountTargets({ client: efs }, { FileSystemId: fs.id }), (p) => p.MountTargets);
+          const groups = await Promise.all(targets.map(async (t) => (await efs.send(new DescribeMountTargetSecurityGroupsCommand({ MountTargetId: t.MountTargetId }))).SecurityGroups ?? []));
+          place(
+            fs.arn,
+            targets.map((t) => t.SubnetId),
+            groups.flat(),
+          );
+        }),
+      ),
+    );
+
+  // What a tagged key encrypts: each data store names its key by ARN, key ID or alias.
+  if (has("kms", "key"))
+    work.push(
+      (async () => {
+        const aliases = await collect(paginateListAliases({ client: kms }, {}), (p) => p.Aliases);
+        const keyOf = (value: string | undefined) => {
+          if (!value) return undefined;
+          const alias = aliases.find((a) => a.AliasName === value || a.AliasArn === value);
+          return nodeOf("kms", "key", alias ? alias.TargetKeyId : value.startsWith("arn:") ? parseArn(value).id : value);
+        };
+        const encrypted = (from: string, value: string | undefined) => link(from, keyOf(value), "encryption");
+        const reads: Promise<unknown>[] = [];
+        for (const b of ofType("s3", "bucket"))
+          reads.push(
+            s3
+              .send(new GetBucketEncryptionCommand({ Bucket: b.id }))
+              .then((o) => encrypted(b.arn, o.ServerSideEncryptionConfiguration?.Rules?.find((r) => r.ApplyServerSideEncryptionByDefault?.SSEAlgorithm?.startsWith("aws:kms"))?.ApplyServerSideEncryptionByDefault?.KMSMasterKeyID))
+              // No encryption configuration: none to link.
+              .catch(() => undefined),
+          );
+        for (const q of ofType("sqs", "queue"))
+          reads.push(
+            (async () => {
+              const { QueueUrl } = await sqs.send(new GetQueueUrlCommand({ QueueName: q.id }));
+              const { Attributes } = await sqs.send(new GetQueueAttributesCommand({ QueueUrl, AttributeNames: ["KmsMasterKeyId"] }));
+              encrypted(q.arn, Attributes?.KmsMasterKeyId);
+            })(),
+          );
+        for (const t of ofType("dynamodb", "table")) reads.push(dynamodb.send(new DescribeTableCommand({ TableName: t.id })).then((o) => encrypted(t.arn, o.Table?.SSEDescription?.KMSMasterKeyArn)));
+        if (has("secretsmanager", "secret"))
+          reads.push(collect(paginateListSecrets({ client: secrets }, {}), (p) => p.SecretList).then((all) => all.forEach((x) => encrypted(nodeOfArn(x.ARN) ?? "", x.KmsKeyId))));
+        if (has("rds", "db", "cluster"))
+          reads.push(
+            Promise.all([collect(paginateDescribeDBInstances({ client: rds }, {}), (p) => p.DBInstances), collect(paginateDescribeDBClusters({ client: rds }, {}), (p) => p.DBClusters)]).then(([instances, clusters]) => {
+              for (const i of instances) if (i.StorageEncrypted) encrypted(nodeOfArn(i.DBInstanceArn) ?? "", i.KmsKeyId);
+              for (const c of clusters) if (c.StorageEncrypted) encrypted(nodeOfArn(c.DBClusterArn) ?? "", c.KmsKeyId);
+            }),
+          );
+        if (has("elasticfilesystem", "file-system"))
+          reads.push(collect(paginateDescribeFileSystems({ client: efs }, {}), (p) => p.FileSystems).then((all) => all.forEach((f) => encrypted(nodeOfArn(f.FileSystemArn) ?? "", f.KmsKeyId))));
+        for (const k of ofType("kinesis", "stream"))
+          reads.push(kinesis.send(new DescribeStreamSummaryCommand({ StreamName: k.id })).then((o) => encrypted(k.arn, o.StreamDescriptionSummary?.EncryptionType === "KMS" ? o.StreamDescriptionSummary.KeyId : undefined)));
+        await Promise.all(reads);
+      })(),
     );
 
   await Promise.all(work);

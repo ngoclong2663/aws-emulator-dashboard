@@ -5,9 +5,12 @@ import { DescribePoliciesCommand, paginateDescribeAutoScalingGroups } from "@aws
 import { paginateListDistributions } from "@aws-sdk/client-cloudfront";
 import { DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import { DescribeLaunchTemplateVersionsCommand, paginateDescribeInstances, paginateDescribeVolumes } from "@aws-sdk/client-ec2";
+import { DescribeLifecycleConfigurationCommand, paginateDescribeFileSystems } from "@aws-sdk/client-efs";
 import { paginateDescribeListeners, paginateDescribeLoadBalancers, paginateDescribeRules, paginateDescribeTargetGroups } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { DescribeRuleCommand } from "@aws-sdk/client-eventbridge";
 import { GetInstanceProfileCommand, GetRolePolicyCommand, type IAMClient, ListRolePoliciesCommand } from "@aws-sdk/client-iam";
+import { DescribeStreamSummaryCommand } from "@aws-sdk/client-kinesis";
+import { GetKeyRotationStatusCommand } from "@aws-sdk/client-kms";
 import { paginateListFunctions } from "@aws-sdk/client-lambda";
 import { paginateDescribeDBInstances } from "@aws-sdk/client-rds";
 import { GetBucketVersioningCommand } from "@aws-sdk/client-s3";
@@ -29,6 +32,15 @@ import { allowStatements, order } from "./rules";
 
 const lastPart = (arn: string | undefined) => (arn ? (arn.split("/").pop() ?? null) : null);
 
+/** A stream's mode as designs write it: "on-demand" or "provisioned". */
+export const streamMode = (mode: string | undefined) => (mode === "ON_DEMAND" ? "on-demand" : "provisioned");
+
+/** The days of a move to Infrequent Access: AFTER_30_DAYS → 30, AFTER_1_DAY → 1; null for none. */
+export const lifecycleDays = (transition: string | undefined) => {
+  const days = /^AFTER_(\d+)_DAYS?$/u.exec(transition ?? "")?.[1];
+  return days === undefined ? null : Number(days);
+};
+
 /** What each tagged resource is for the designer, by ARN. Only the kinds present are read. */
 /** The role in an instance profile; null when the profile is gone (a terminated instance still names it after a destroy). */
 async function roleOfProfile(iam: IAMClient, name: string): Promise<string | null> {
@@ -45,7 +57,7 @@ async function roleOfProfile(iam: IAMClient, name: string): Promise<string | nul
 export async function designFacts(resources: TTaggedResource[]): Promise<Map<string, TDesignFact>> {
   const facts = new Map<string, TDesignFact>();
   const ofType = (service: string, type: string) => resources.filter((r) => r.service === service && r.type === type);
-  const { ec2, elb, rds, s3, dynamodb, lambda, ssm, sqs, iam, eventbridge, secrets, autoscaling, sns, cloudfront, route53, apigateway } = await getClients();
+  const { ec2, elb, rds, s3, dynamodb, lambda, ssm, sqs, iam, eventbridge, secrets, autoscaling, sns, cloudfront, route53, apigateway, efs, kinesis, kms } = await getClients();
   const work: Promise<unknown>[] = [];
 
   const instances = ofType("ec2", "instance");
@@ -332,6 +344,31 @@ export async function designFacts(resources: TTaggedResource[]): Promise<Map<str
         }),
       ),
     );
+
+  if (ofType("elasticfilesystem", "file-system").length)
+    work.push(
+      collect(paginateDescribeFileSystems({ client: efs }, {}), (p) => p.FileSystems).then((all) =>
+        Promise.all(
+          ofType("elasticfilesystem", "file-system").map(async (r) => {
+            const f = all.find((x) => x.FileSystemId === r.id);
+            if (!f) return;
+            const { LifecyclePolicies } = await efs.send(new DescribeLifecycleConfigurationCommand({ FileSystemId: r.id }));
+            const toIa = LifecyclePolicies?.find((l) => l.TransitionToIA)?.TransitionToIA;
+            facts.set(r.arn, { kind: "efs", throughput: f.ThroughputMode ?? "bursting", lifecycleDays: lifecycleDays(toIa) });
+          }),
+        ),
+      ),
+    );
+
+  for (const r of ofType("kinesis", "stream"))
+    work.push(
+      kinesis.send(new DescribeStreamSummaryCommand({ StreamName: r.id })).then(({ StreamDescriptionSummary: s }) =>
+        facts.set(r.arn, { kind: "stream", mode: streamMode(s?.StreamModeDetails?.StreamMode), shards: s?.OpenShardCount ?? 0, retentionHours: s?.RetentionPeriodHours ?? 24 }),
+      ),
+    );
+
+  for (const r of ofType("kms", "key"))
+    work.push(kms.send(new GetKeyRotationStatusCommand({ KeyId: r.id })).then((o) => facts.set(r.arn, { kind: "key", rotation: o.KeyRotationEnabled ?? false })));
 
   await Promise.all(work);
   return facts;

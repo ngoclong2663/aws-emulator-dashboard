@@ -8,9 +8,12 @@ const SERVICE_LABELS: Record<string, string> = {
   dynamodb: "DynamoDB",
   ec2: "EC2",
   elasticache: "ElastiCache",
+  elasticfilesystem: "EFS",
   elasticloadbalancing: "Load balancing",
   events: "EventBridge",
   iam: "IAM",
+  kinesis: "Kinesis",
+  kms: "KMS",
   lambda: "Lambda",
   rds: "RDS",
   route53: "Route 53",
@@ -43,6 +46,9 @@ const TYPE_LABELS: Record<string, string> = {
   "auto-scaling-group": "Auto Scaling group",
   hostedzone: "Hosted zone",
   api: "HTTP API",
+  "file-system": "File system",
+  stream: "Data stream",
+  key: "Key",
 };
 
 /** "security-group" → "Security group". */

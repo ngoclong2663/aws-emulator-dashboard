@@ -13,7 +13,7 @@
 import { hrefOf, serviceLabel, typeLabel } from "../lib/labels";
 import type { TDiagramLink, TDiagramLinkKind, TDiagramNode } from "../types";
 
-export type TCategory = "compute" | "database" | "networking" | "storage" | "integration" | "management" | "security" | "general";
+export type TCategory = "compute" | "database" | "networking" | "storage" | "integration" | "analytics" | "management" | "security" | "general";
 export type TIconKey =
   | "server"
   | "group"
@@ -34,6 +34,9 @@ export type TIconKey =
   | "cdn"
   | "dns"
   | "api"
+  | "files"
+  | "stream"
+  | "key"
   | "generic";
 
 /** How a resource is drawn: its category, its AWS icon in draw.io, its icon on the page. */
@@ -109,6 +112,9 @@ const LOOKS: Record<string, TLook> = {
   "cloudfront:distribution": { category: "networking", aws: "cloudfront", icon: "cdn" },
   "route53:hostedzone": { category: "networking", aws: "route_53", icon: "dns" },
   "apigateway:api": { category: "integration", aws: "api_gateway", icon: "api" },
+  "elasticfilesystem:file-system": { category: "storage", aws: "elastic_file_system", icon: "files" },
+  "kinesis:stream": { category: "analytics", aws: "kinesis_data_streams", icon: "stream" },
+  "kms:key": { category: "security", aws: "key_management_service", icon: "key" },
 };
 const GENERIC: TLook = { category: "general", aws: "general", icon: "generic" };
 
@@ -157,6 +163,7 @@ function linesOf(links: TLayoutLink[], drawn: Set<string>) {
     if (l.kind === "alias") add(l.from, l.to, l.label ? `alias, ${l.label}` : "alias");
     if (l.kind === "integration") add(l.from, l.to, l.label === "$default" ? "invokes" : `invokes ${l.label.replace(/^ANY /u, "").replace(/\/\{proxy\+\}$/u, "")}`);
     if (l.kind === "member") add(l.from, l.to, "launches");
+    if (l.kind === "encryption") add(l.from, l.to, "encrypts with");
   }
   // A security group rule (or a design's IAM use) draws a line only where nothing else does.
   for (const l of links.filter((l) => l.kind === "network" || l.kind === "uses")) add(l.from, l.to, l.label);

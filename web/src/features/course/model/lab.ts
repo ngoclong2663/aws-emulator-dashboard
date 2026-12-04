@@ -31,7 +31,7 @@ export const checkSchema = z.union([
   z.strictObject({ refersTo: pairSchema }),
   /** Every such component (at least one) has a number option of at least this value. */
   z.strictObject({ atLeast: selectorSchema.extend({ option: z.string().min(1), value: z.number() }) }),
-  /** Such components are spread over at least this many Availability Zones (an Auto Scaling group spans both). */
+  /** Such components are spread over at least this many Availability Zones (an Auto Scaling group and a file system span both). */
   z.strictObject({ zones: selectorSchema.extend({ min: z.number().int().min(1).max(2) }) }),
   /** The designer finds no error in the design. */
   z.strictObject({ noProblems: z.literal(true) }),
@@ -118,6 +118,9 @@ const KIND_WORDS: Record<TComponentKind, string> = {
   cdn: "distribution",
   dns: "hosted zone",
   api: "HTTP API",
+  efs: "file system",
+  stream: "stream",
+  key: "KMS key",
 };
 const plural = (n: number, s: TSelector) => `${n} ${KIND_WORDS[s.kind]}${n === 1 ? "" : "s"}`;
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -150,7 +153,7 @@ export function runCheck(check: TCheck, design: TDesign, cost: TCostState): TChe
   }
   if ("zones" in check) {
     const found = of(check.zones);
-    const zones = new Set(found.flatMap((c) => (c.kind === "instance" ? [c.options.zone] : c.kind === "group" || (c.kind === "nat" && c.options.perZone) ? ["a", "b"] : ["a"])));
+    const zones = new Set(found.flatMap((c) => (c.kind === "instance" ? [c.options.zone] : c.kind === "group" || c.kind === "efs" || (c.kind === "nat" && c.options.perZone) ? ["a", "b"] : ["a"])));
     return result(zones.size >= check.zones.min, `${plural(found.length, check.zones)} in ${zones.size} zone${zones.size === 1 ? "" : "s"}.`);
   }
   if ("connected" in check) {

@@ -3,7 +3,10 @@ import "server-only";
 import { paginateListDistributions } from "@aws-sdk/client-cloudfront";
 import { DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import { DescribeAddressesCommand, paginateDescribeInstances, paginateDescribeVolumes } from "@aws-sdk/client-ec2";
+import { DescribeLifecycleConfigurationCommand, paginateDescribeFileSystems } from "@aws-sdk/client-efs";
 import { paginateDescribeLoadBalancers } from "@aws-sdk/client-elastic-load-balancing-v2";
+import { DescribeStreamSummaryCommand } from "@aws-sdk/client-kinesis";
+import { GetKeyRotationStatusCommand } from "@aws-sdk/client-kms";
 import { paginateListFunctions } from "@aws-sdk/client-lambda";
 import { paginateDescribeDBInstances } from "@aws-sdk/client-rds";
 import { paginateListObjectsV2 } from "@aws-sdk/client-s3";
@@ -15,6 +18,7 @@ import { cacheClusters, replicationGroups } from "@/server/elasticache/shared";
 import { collect } from "@/server/vpc/shared";
 
 import type { TCostFact } from "./cost-rules";
+import { streamMode } from "./design";
 
 const TENANCY: Record<string, string> = { dedicated: "Dedicated", host: "Host" };
 
@@ -30,7 +34,7 @@ export async function costFacts(resources: TTaggedResource[]): Promise<Map<strin
       if (item) facts.set(r.arn, factOf(item));
     }
   };
-  const { ec2, elb, rds, s3, dynamodb, lambda, ssm, cloudfront } = await getClients();
+  const { ec2, elb, rds, s3, dynamodb, lambda, ssm, cloudfront, efs, kinesis, kms } = await getClients();
   const work: Promise<unknown>[] = [];
 
   if (ofType("ec2", "instance").length)
@@ -142,6 +146,26 @@ export async function costFacts(resources: TTaggedResource[]): Promise<Map<strin
         match("ssm", "parameter", all, (p) => p.Name, (p) => ({ kind: "parameter", advanced: p.Tier === "Advanced" })),
       ),
     );
+  if (ofType("elasticfilesystem", "file-system").length)
+    work.push(
+      collect(paginateDescribeFileSystems({ client: efs }, {}), (p) => p.FileSystems).then((all) =>
+        Promise.all(
+          ofType("elasticfilesystem", "file-system").map(async (r) => {
+            const f = all.find((x) => x.FileSystemId === r.id);
+            if (!f) return;
+            const { LifecyclePolicies } = await efs.send(new DescribeLifecycleConfigurationCommand({ FileSystemId: r.id }));
+            facts.set(r.arn, { kind: "efs", throughput: f.ThroughputMode ?? "bursting", infrequentAccess: (LifecyclePolicies ?? []).some((l) => l.TransitionToIA) });
+          }),
+        ),
+      ),
+    );
+  for (const r of ofType("kinesis", "stream"))
+    work.push(
+      kinesis.send(new DescribeStreamSummaryCommand({ StreamName: r.id })).then(({ StreamDescriptionSummary: s }) =>
+        facts.set(r.arn, { kind: "stream", mode: streamMode(s?.StreamModeDetails?.StreamMode), shards: s?.OpenShardCount ?? 0, retentionHours: s?.RetentionPeriodHours ?? 24 }),
+      ),
+    );
+  for (const r of ofType("kms", "key")) work.push(kms.send(new GetKeyRotationStatusCommand({ KeyId: r.id })).then((o) => facts.set(r.arn, { kind: "key", rotation: o.KeyRotationEnabled ?? false })));
   await Promise.all(work);
   return facts;
 }

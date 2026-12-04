@@ -23,6 +23,9 @@ import {
   EarthIcon,
   SignpostIcon,
   WebhookIcon,
+  FolderTreeIcon,
+  AudioWaveformIcon,
+  LockKeyholeIcon,
 } from "lucide-react";
 
 import { anchor, ICON, ICON_X, ICON_Y, type TBox, type TCategory, type TIconKey, type TLayout, type TLine, TILE, type TTile } from "../diagram/layout";
@@ -48,6 +51,9 @@ const ICONS: Record<TIconKey, LucideIcon> = {
   cdn: EarthIcon,
   dns: SignpostIcon,
   api: WebhookIcon,
+  files: FolderTreeIcon,
+  stream: AudioWaveformIcon,
+  key: LockKeyholeIcon,
   generic: BoxIcon,
 };
 
@@ -57,6 +63,7 @@ const COLOR: Record<TCategory, string> = {
   networking: "#8C4FFF",
   storage: "#3F8624",
   integration: "#E7157B",
+  analytics: "#8C4FFF",
   management: "#E7157B",
   security: "#DD344C",
   general: "#687078",
@@ -68,6 +75,7 @@ const CATEGORY_LABEL: Record<TCategory, string> = {
   networking: "Networking",
   storage: "Storage",
   integration: "App integration",
+  analytics: "Analytics",
   management: "Management",
   security: "Security",
   general: "General",

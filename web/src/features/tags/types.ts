@@ -29,8 +29,9 @@ export type TDiagramNode = Omit<TTaggedResource, "tags"> & {
  * trigger: queue or stream → function (event source mapping). rule: event bus → rule. network: a security group rule lets one reach the other ("TCP 5432").
  * subscription: topic → queue or function. origin: distribution → bucket or load balancer (the default behaviour's first).
  * alias: hosted zone → what its alias records point to. integration: HTTP API → function ($default's first). member: Auto Scaling group → its instances.
+ * encryption: a bucket, queue, table, secret, database, file system or stream → the tagged KMS key it is encrypted with.
  */
-export type TDiagramLinkKind = "listener" | "target" | "trigger" | "rule" | "network" | "subscription" | "origin" | "alias" | "integration" | "member";
+export type TDiagramLinkKind = "listener" | "target" | "trigger" | "rule" | "network" | "subscription" | "origin" | "alias" | "integration" | "member" | "encryption";
 export type TDiagramLink = { from: string; to: string; kind: TDiagramLinkKind; label: string };
 export type TTagDiagram = { nodes: TDiagramNode[]; links: TDiagramLink[] };
 
@@ -65,7 +66,12 @@ export type TDesignFact =
   /** Its alias A records, in Route 53's order: name without the final dot, failover role, weight. */
   | { kind: "dns"; domain: string; records: { name: string; failover: string | null; weight: number | null }[] }
   /** The $default stage's throttling. */
-  | { kind: "api"; endpoint: string; throttleRate: number | null; throttleBurst: number | null };
+  | { kind: "api"; endpoint: string; throttleRate: number | null; throttleBurst: number | null }
+  /** throughput: EFS's mode ("elastic", "bursting", "provisioned"). lifecycleDays: its move to Infrequent Access (AFTER_30_DAYS → 30); null without one. */
+  | { kind: "efs"; throughput: string; lifecycleDays: number | null }
+  /** mode: "on-demand" or "provisioned". shards: the open shards. */
+  | { kind: "stream"; mode: string; shards: number; retentionHours: number }
+  | { kind: "key"; rotation: boolean };
 
 /** The tagged stack as the designer reads it: the diagram, with what each resource is. `region`: the stack's. */
 export type TTagDesign = { region: string; nodes: (TDiagramNode & { fact: TDesignFact | null })[]; links: TDiagramLink[] };
@@ -151,7 +157,11 @@ export type TCostFact =
   | { kind: "topic"; fifo: boolean }
   | { kind: "cdn"; priceClass: string }
   | { kind: "dns" }
-  | { kind: "api" };
+  | { kind: "api" }
+  /** infrequentAccess: a lifecycle policy moves files to Infrequent Access. */
+  | { kind: "efs"; throughput: string; infrequentAccess: boolean }
+  | { kind: "stream"; mode: string; shards: number; retentionHours: number }
+  | { kind: "key"; rotation: boolean };
 
 /** The body of POST /cost/estimate. */
 export type TEstimateRequestItem = { id: string; name: string; service: string; type: string; fact: TCostFact | null };

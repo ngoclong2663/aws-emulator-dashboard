@@ -11,9 +11,16 @@ import { connectionRule, networkPort, type TComponent, type TDesign } from "./de
 
 const ACCOUNT = "000000000000";
 
-/** Instances, load balancers, databases, caches, and functions placed in it, need the VPC. */
+/** Instances, load balancers, databases, caches, file systems, and functions placed in it, need the VPC. */
 export const needsVpc = (c: TComponent) =>
-  c.kind === "instance" || c.kind === "group" || c.kind === "nat" || c.kind === "balancer" || c.kind === "database" || c.kind === "cache" || (c.kind === "function" && c.options.inVpc);
+  c.kind === "instance" ||
+  c.kind === "group" ||
+  c.kind === "nat" ||
+  c.kind === "balancer" ||
+  c.kind === "database" ||
+  c.kind === "cache" ||
+  c.kind === "efs" ||
+  (c.kind === "function" && c.options.inVpc);
 
 /** What has a security group of its own: what sits in the VPC, but a NAT gateway. */
 export const hasSecurityGroup = (c: TComponent) => needsVpc(c) && c.kind !== "nat";
@@ -38,6 +45,8 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
     return arn;
   };
   const arnOf = new Map<string, string>();
+  // A queue's dead-letter queue is encrypted with the queue's key too.
+  const deadLetterOf = new Map<string, string>();
   const node = (service: string, type: string, id: string, name: string, resource: string, more: Partial<TDiagramNode> = {}) => {
     const arn = service === "s3" ? `arn:aws:s3:::${resource}` : service === "iam" ? `arn:aws:iam::${ACCOUNT}:${resource}` : `arn:aws:${service}:${region}:${ACCOUNT}:${resource}`;
     nodes.push({ arn, service, type, id, name, vpcId: null, subnetIds: [], zone: null, public: null, ...more });
@@ -137,7 +146,7 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
         const queue = c.options.fifo ? `${n}.fifo` : n;
         arnOf.set(c.id, priced(node("sqs", "queue", queue, queue, queue), { kind: "queue", fifo: c.options.fifo }));
         const dlq = `${n}-dlq${c.options.fifo ? ".fifo" : ""}`;
-        if (c.options.deadLetter) priced(node("sqs", "queue", dlq, dlq, dlq), { kind: "queue", fifo: c.options.fifo });
+        if (c.options.deadLetter) deadLetterOf.set(c.id, priced(node("sqs", "queue", dlq, dlq, dlq), { kind: "queue", fifo: c.options.fifo }));
         break;
       }
       case "function":
@@ -196,9 +205,28 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
       case "api":
         arnOf.set(c.id, priced(node("apigateway", "api", n, n, `/apis/${n}`), { kind: "api" }));
         break;
+      case "efs":
+        // Its mount targets, one in each private subnet, have no tags: the file system sits in both.
+        arnOf.set(
+          c.id,
+          priced(node("elasticfilesystem", "file-system", `fs-${n}`, n, `file-system/fs-${n}`, inVpc(privateSubnets)), {
+            kind: "efs",
+            throughput: c.options.throughput,
+            infrequentAccess: c.options.lifecycle !== "none",
+          }),
+        );
+        securityGroup(c);
+        break;
+      case "stream":
+        arnOf.set(c.id, priced(node("kinesis", "stream", n, n, `stream/${n}`), { kind: "stream", mode: c.options.mode, shards: c.options.shards, retentionHours: c.options.retentionHours }));
+        break;
+      case "key":
+        // Its alias has no tags.
+        arnOf.set(c.id, priced(node("kms", "key", n, n, `key/${n}`), { kind: "key", rotation: c.options.rotation }));
+        break;
     }
-    // An instance or group that calls AWS services gets a role (its instance profile).
-    if ((c.kind === "instance" || c.kind === "group") && out(c).some((t) => connectionRule(c.kind, t.kind)?.label)) node("iam", "role", `${n}-role`, `${n}-role`, `role/${n}-role`);
+    // An instance or group that calls AWS services gets a role (its instance profile); mounting a file system is a security group rule.
+    if ((c.kind === "instance" || c.kind === "group") && out(c).some((t) => connectionRule(c.kind, t.kind)?.label && networkPort(t) === null)) node("iam", "role", `${n}-role`, `${n}-role`, `role/${n}-role`);
   }
 
   for (const c of design.components) {
@@ -232,7 +260,11 @@ export function designResources(design: TDesign): TLayoutInput & { facts: Map<st
       } else if (c.kind === "api") {
         const first = out(c).find((x) => x.kind === "function");
         for (const key of first?.id === t.id ? ["$default"] : [`ANY /${t.name}`, `ANY /${t.name}/{proxy+}`]) links.push({ from, to, kind: "integration", label: key });
-      } else if (c.kind === "queue") {
+      } else if (t.kind === "key") {
+        links.push({ from, to, kind: "encryption", label: "" });
+        const deadLetter = deadLetterOf.get(c.id);
+        if (deadLetter) links.push({ from: deadLetter, to, kind: "encryption", label: "" });
+      } else if (c.kind === "queue" || c.kind === "stream") {
         node("lambda", "event-source-mapping", `${c.name}-${t.name}`, `${c.name} → ${t.name}`, `event-source-mapping:${c.name}-${t.name}`);
         links.push({ from, to, kind: "trigger", label: "triggers" });
       } else if (c.kind === "bus") {

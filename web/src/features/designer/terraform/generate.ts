@@ -26,6 +26,9 @@ const MORE_SERVICES: [TComponent["kind"], string][] = [
   ["cdn", "cloudfront"],
   ["dns", "route53"],
   ["api", "apigatewayv2"],
+  ["efs", "efs"],
+  ["stream", "kinesis"],
+  ["key", "kms"],
 ];
 /** CloudFront's managed policies (the same IDs in every account). */
 const CACHING_OPTIMIZED = "658327ea-f89d-4fab-a63d-7e88639e58f6";
@@ -118,6 +121,9 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
     cdn: "aws_cloudfront_distribution",
     dns: "aws_route53_zone",
     api: "aws_apigatewayv2_api",
+    efs: "aws_efs_file_system",
+    stream: "aws_kinesis_stream",
+    key: "aws_kms_key",
   };
   const main = new Map(design.components.map((c) => [c.id, res(MAIN_TYPE[c.kind], c.name)]));
   const ref = (c: TComponent) => (main.get(c.id) as TRef).ref;
@@ -125,6 +131,8 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
   const hasGroup = hasSecurityGroup;
   const group = new Map(design.components.filter(hasGroup).map((c) => [c.id, res("aws_security_group", c.name)]));
   const groupOf = (c: TComponent) => `${(group.get(c.id) as TRef).ref}.id`;
+  /** The key a data store is encrypted with (checkDesign allows one), or none: AWS's own. */
+  const keyOf = (c: TComponent) => out(c).find((t) => t.kind === "key");
 
   /** What a compute component may do: one statement per component it uses (or the queue that triggers it). */
   const statementsOf = (c: TComponent): { actions: string[]; resources: string[] }[] => {
@@ -153,12 +161,30 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
           return [{ actions: ["secretsmanager:DescribeSecret", "secretsmanager:GetSecretValue"], resources: [arn] }];
         case "topic":
           return [{ actions: ["sns:Publish"], resources: [arn] }];
+        case "stream":
+          return [{ actions: ["kinesis:DescribeStreamSummary", "kinesis:ListShards", "kinesis:PutRecord", "kinesis:PutRecords"], resources: [arn] }];
         default:
           return [];
       }
     });
-    const triggers = c.kind === "function" ? into(c).filter((q) => q.kind === "queue") : [];
-    return [...uses, ...triggers.map((q) => ({ actions: ["sqs:ChangeMessageVisibility", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ReceiveMessage"], resources: [`${ref(q)}.arn`] }))];
+    const triggers = c.kind === "function" ? into(c).filter((q) => q.kind === "queue" || q.kind === "stream") : [];
+    // Data encrypted with a key is read and written through it; what triggers a function is only read. One statement per key, in the order they come.
+    const keys = new Map<string, Set<string>>();
+    const through = (t: TComponent, actions: string[]) => {
+      const key = keyOf(t);
+      if (key) keys.set(key.id, new Set([...(keys.get(key.id) ?? []), ...actions]));
+    };
+    for (const t of out(c)) if (["bucket", "queue", "table", "secret", "stream"].includes(t.kind)) through(t, ["kms:Decrypt", "kms:GenerateDataKey"]);
+    for (const q of triggers) through(q, ["kms:Decrypt"]);
+    return [
+      ...uses,
+      ...triggers.map((q) =>
+        q.kind === "queue"
+          ? { actions: ["sqs:ChangeMessageVisibility", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ReceiveMessage"], resources: [`${ref(q)}.arn`] }
+          : { actions: ["kinesis:DescribeStream", "kinesis:DescribeStreamSummary", "kinesis:GetRecords", "kinesis:GetShardIterator", "kinesis:ListShards", "kinesis:ListStreams"], resources: [`${ref(q)}.arn`] },
+      ),
+      ...[...keys].map(([id, actions]) => ({ actions: [...actions].sort(), resources: [`${ref(byId.get(id) as TComponent)}.arn`] })),
+    ];
   };
   const role = new Map(
     design.components.filter((c) => c.kind === "function" || ((c.kind === "instance" || c.kind === "group") && statementsOf(c).length > 0)).map((c) => [c.id, res("aws_iam_role", c.name)]),
@@ -339,6 +365,7 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
               attr("instance_class", str(c.options.instanceClass)),
               attr("allocated_storage", String(c.options.storageGb)),
               attr("storage_type", str("gp2")),
+              ...(keyOf(c) ? [attr("storage_encrypted", "true"), attr("kms_key_id", `${ref(keyOf(c) as TComponent)}.arn`)] : []),
               attr("multi_az", String(c.options.multiAz)),
               attr("db_name", str("app")),
               attr("username", str("app")),
@@ -376,6 +403,18 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
           items.push(resource(res("aws_s3_bucket_versioning", n), [attr("bucket", `${self.ref}.id`), block("versioning_configuration", [], [attr("status", str("Enabled"))])]));
         }
         {
+          const key = keyOf(c);
+          if (key) {
+            items.push(
+              comment(`New objects are encrypted with ${key.name}. A bucket key cuts the calls to KMS, and their cost.`),
+              resource(res("aws_s3_bucket_server_side_encryption_configuration", n), [
+                attr("bucket", `${self.ref}.id`),
+                block("rule", [], [block("apply_server_side_encryption_by_default", [], [attr("sse_algorithm", str("aws:kms")), attr("kms_master_key_id", `${ref(key)}.arn`)]), attr("bucket_key_enabled", "true")]),
+              ]),
+            );
+          }
+        }
+        {
           const cdns = into(c).filter((t) => t.kind === "cdn");
           if (cdns.length) {
             const doc = data("aws_iam_policy_document", `${n}-cdn`);
@@ -405,6 +444,7 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
             attr("hash_key", str(c.options.partitionKey)),
             ...(c.options.sortKey ? [attr("range_key", str(c.options.sortKey))] : []),
             ...keys.map((k) => block("attribute", [], [attr("name", str(k)), attr("type", str("S"))])),
+            ...(keyOf(c) ? [block("server_side_encryption", [], [attr("enabled", "true"), attr("kms_key_arn", `${ref(keyOf(c) as TComponent)}.arn`)])] : []),
           ]),
         );
         break;
@@ -413,12 +453,15 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
         const fifo = c.options.fifo;
         const suffix = fifo ? ".fifo" : "";
         const workers = out(c).filter((t) => t.kind === "function");
+        const key = keyOf(c);
+        // Its dead-letter queue too: the messages stay encrypted with the same key.
+        const encrypted = key ? [attr("kms_master_key_id", `${ref(key)}.arn`)] : [];
         let dlq: TRef | null = null;
         if (c.options.deadLetter) {
           dlq = res("aws_sqs_queue", `${n}-dlq`);
           items.push(
             comment("Messages that fail 5 times move here, and stay 14 days."),
-            resource(dlq, [attr("name", str(`${n}-dlq${suffix}`)), ...(fifo ? [attr("fifo_queue", "true")] : []), attr("message_retention_seconds", "1209600")]),
+            resource(dlq, [attr("name", str(`${n}-dlq${suffix}`)), ...(fifo ? [attr("fifo_queue", "true")] : []), attr("message_retention_seconds", "1209600"), ...encrypted]),
           );
         }
         items.push(
@@ -428,6 +471,7 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
             ...(fifo ? [attr("fifo_queue", "true"), attr("content_based_deduplication", "true")] : []),
             ...(workers.length ? [attr("visibility_timeout_seconds", "180")] : []),
             ...(dlq ? [attr("redrive_policy", `jsonencode(${object([["deadLetterTargetArn", `${dlq.ref}.arn`], ["maxReceiveCount", "5"]])})`)] : []),
+            ...encrypted,
           ]),
         );
         for (const t of workers) {
@@ -548,7 +592,7 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
       case "secret":
         items.push(
           comment(`Its value is set after apply, never here: aws secretsmanager put-secret-value --secret-id ${n} --secret-string '...'\nDeleted at once on destroy, so that the name can be used again.`),
-          resource(self, [attr("name", str(n)), attr("recovery_window_in_days", "0")]),
+          resource(self, [attr("name", str(n)), ...(keyOf(c) ? [attr("kms_key_id", `${ref(keyOf(c) as TComponent)}.arn`)] : []), attr("recovery_window_in_days", "0")]),
         );
         break;
       case "group": {
@@ -814,6 +858,128 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
         });
         break;
       }
+      case "efs": {
+        const o = c.options;
+        const mounters = into(c).filter(hasGroup).map(groupOf);
+        const key = keyOf(c);
+        items.push(
+          comment(mounters.length ? `Only what mounts ${n} reaches it, on NFS (TCP 2049).` : `Nothing mounts ${n} yet: nothing reaches it.`),
+          securityGroup(c, mounters.length ? [{ port: 2049, groups: mounters }] : [], true),
+          comment(
+            [
+              key ? `Encrypted with ${key.name}.` : "Encrypted with AWS's own key for EFS.",
+              ...(o.lifecycle === "none" ? [] : [`Files nobody reads for ${o.lifecycle} days move to Infrequent Access, and back on their first read.`]),
+            ].join("\n"),
+          ),
+          resource(self, [
+            attr("creation_token", str(n)),
+            attr("encrypted", "true"),
+            ...(key ? [attr("kms_key_id", `${ref(key)}.arn`)] : []),
+            attr("throughput_mode", str(o.throughput)),
+            ...(o.lifecycle === "none"
+              ? []
+              : [block("lifecycle_policy", [], [attr("transition_to_ia", str(`AFTER_${o.lifecycle}_DAYS`))]), block("lifecycle_policy", [], [attr("transition_to_primary_storage_class", str("AFTER_1_ACCESS"))])]),
+            attr("tags", object([["Name", str(n)]])),
+          ]),
+          comment(`One mount target in each private subnet. On an instance: sudo dnf install -y amazon-efs-utils, then\nsudo mkdir -p /mnt/${n} && sudo mount -t efs <the file system's ID>:/ /mnt/${n}`),
+          resource(res("aws_efs_mount_target", n), [
+            attr("count", "2"),
+            attr("file_system_id", `${self.ref}.id`),
+            attr("subnet_id", `${net.privateSubnet.ref}[count.index].id`),
+            attr("security_groups", list([groupOf(c)])),
+          ]),
+        );
+        break;
+      }
+      case "stream": {
+        const o = c.options;
+        const key = keyOf(c);
+        items.push(
+          comment(
+            [
+              o.mode === "on-demand" ? "On-demand: it adds shards as traffic grows." : `${o.shards} shard${o.shards === 1 ? "" : "s"}: each takes 1 MB/s or 1,000 records a second in.`,
+              `Records are kept ${o.retentionHours} hours.${key ? ` Encrypted with ${key.name}.` : ""}`,
+            ].join("\n"),
+          ),
+          resource(self, [
+            attr("name", str(n)),
+            ...(o.mode === "provisioned" ? [attr("shard_count", String(o.shards))] : []),
+            attr("retention_period", String(o.retentionHours)),
+            ...(key ? [attr("encryption_type", str("KMS")), attr("kms_key_id", `${ref(key)}.arn`)] : []),
+            block("stream_mode_details", [], [attr("stream_mode", str(o.mode === "on-demand" ? "ON_DEMAND" : "PROVISIONED"))]),
+          ]),
+        );
+        for (const t of out(c)) {
+          if (t.kind !== "function") continue;
+          items.push(
+            comment(`${t.name} gets batches of up to 100 records, from the newest when it starts.`),
+            resource(res("aws_lambda_event_source_mapping", `${n}-${t.name}`), [
+              attr("event_source_arn", `${self.ref}.arn`),
+              attr("function_name", `${ref(t)}.arn`),
+              attr("starting_position", str("LATEST")),
+              attr("batch_size", "100"),
+              attr("depends_on", list([(policy.get(t.id) as TRef).ref])),
+            ]),
+          );
+        }
+        break;
+      }
+      case "key": {
+        const users = into(c);
+        // The services that write to what it encrypts, for you: they need the key too.
+        const encryptedQueues = users.filter((t) => t.kind === "queue");
+        const topics = encryptedQueues.some((q) => into(q).some((t) => t.kind === "topic"));
+        const buses = encryptedQueues.some((q) => into(q).some((t) => t.kind === "bus"));
+        const cdns = [...new Set(users.filter((t) => t.kind === "bucket").flatMap((b) => into(b).filter((t) => t.kind === "cdn")))];
+        const service = (name: string, actions: string[], more: THclItem[] = []) =>
+          block("statement", [], [
+            attr("actions", list(actions.map(str))),
+            attr("resources", list([str("*")])),
+            block("principals", [], [attr("type", str("Service")), attr("identifiers", list([str(name)]))]),
+            ...more,
+          ]);
+        const doc = data("aws_iam_policy_document", n);
+        items.push(
+          comment(
+            [
+              "The account manages the key, and its IAM policies say who may use it.",
+              ...(topics ? ["SNS encrypts what topics send to its queues."] : []),
+              ...(buses ? ["EventBridge encrypts what rules send to its queues."] : []),
+              ...(cdns.length ? [`${cdns.map((t) => t.name).join(" and ")} may decrypt the objects of its buckets.`] : []),
+            ].join("\n"),
+          ),
+          resource(doc, [
+            block("statement", [], [
+              attr("actions", list([str("kms:*")])),
+              attr("resources", list([str("*")])),
+              block("principals", [], [attr("type", str("AWS")), attr("identifiers", list([`"arn:aws:iam::\${${me.ref}.account_id}:root"`]))]),
+            ]),
+            ...(topics ? [service("sns.amazonaws.com", ["kms:Decrypt", "kms:GenerateDataKey"])] : []),
+            ...(buses ? [service("events.amazonaws.com", ["kms:Decrypt", "kms:GenerateDataKey"])] : []),
+            ...(cdns.length
+              ? [service("cloudfront.amazonaws.com", ["kms:Decrypt"], [block("condition", [], [attr("test", str("StringEquals")), attr("variable", str("AWS:SourceArn")), attr("values", list(cdns.map((t) => `${ref(t)}.arn`).sort()))])])]
+              : []),
+          ]),
+          comment(
+            [
+              c.options.rotation ? "New key material every year: what it encrypted before still decrypts." : "",
+              "On destroy it is deleted after 7 days, the shortest wait: until then the deletion can be cancelled.",
+              "A key has no name: the console reads this one back.",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          ),
+          resource(self, [
+            attr("description", str(n)),
+            attr("enable_key_rotation", String(c.options.rotation)),
+            attr("deletion_window_in_days", "7"),
+            attr("policy", `${doc.ref}.json`),
+            attr("tags", object([["Name", str(n)]])),
+          ]),
+          resource(res("aws_kms_alias", n), [attr("name", str(`alias/${n}`)), attr("target_key_id", `${self.ref}.key_id`)]),
+        );
+        break;
+      }
     }
     sections.push(items);
   }
@@ -869,6 +1035,12 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
         return `${r}.name`;
       case "dns":
         return `${r}.zone_id`;
+      case "efs":
+        return `${r}.id`;
+      case "stream":
+        return `${r}.name`;
+      case "key":
+        return `${r}.arn`;
       default:
         return str("");
     }
@@ -876,7 +1048,7 @@ export function designToTerraform(design: TDesign): TTerraformFile[] {
 
   const head = header(design, { archive: functions.length > 0, services: [...SERVICES, ...MORE_SERVICES.filter(([kind]) => of(kind).length).map(([, s]) => s)] });
   const dataItems: THclItem[] = [];
-  if (of("bucket").length) dataItems.push(resource(me, []));
+  if (of("bucket").length || of("key").length) dataItems.push(resource(me, []));
   if (vpc) dataItems.push(resource(zones, []));
   if (machines.some((i) => !isArm(i.options.instanceType))) dataItems.push(resource(amiX86, [attr("name", str(`${AMI_PARAMETER}-x86_64`))]));
   if (machines.some((i) => isArm(i.options.instanceType))) dataItems.push(resource(amiArm, [attr("name", str(`${AMI_PARAMETER}-arm64`))]));
@@ -994,6 +1166,9 @@ function readme(design: TDesign): string {
     has("group") ? "- **Auto Scaling groups** launch their instances after apply; instances aren't Terraform resources, and the group replaces them when they fail." : "",
     has("cdn") ? "- **CloudFront** takes several minutes to deploy or delete on AWS. Its domain name is in the outputs; put an `index.html` in a bucket origin to see a page." : "",
     has("dns") ? "- **Route 53** zones are made but not delegated: on AWS, set the domain's name servers at its registrar to the zone's (in the outputs)." : "",
+    has("efs") ? "- **EFS file systems** have a mount target in each private subnet; mount one on an instance with `amazon-efs-utils` (see `main.tf`)." : "",
+    has("stream") ? "- **Kinesis streams** are billed by the hour on AWS (per shard, or per on-demand stream), even when idle." : "",
+    has("key") ? "- **KMS keys** cost $1 a month each on AWS. On destroy they are deleted after 7 days; what they encrypted can't be read after that." : "",
     has("bucket") ? "- **Buckets** get the account ID in their name on AWS, where names are global." : "",
   ].filter(Boolean);
   return `# ${d}
