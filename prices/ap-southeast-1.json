@@ -9,11 +9,14 @@
     "AWSLambda": "2026-11-25T20:57:55Z",
     "AWSQueueService": "2026-11-25T15:01:23Z",
     "AWSSecretsManager": "2026-11-25T15:01:45Z",
+    "AmazonApiGateway": "2026-11-23T17:45:59Z",
     "AmazonDynamoDB": "2026-11-25T15:02:09Z",
     "AmazonEC2": "2026-12-03T19:01:39Z",
     "AmazonElastiCache": "2026-11-25T15:02:26Z",
     "AmazonRDS": "2026-12-02T14:22:57Z",
+    "AmazonRoute53": "2026-11-18T19:15:48Z",
     "AmazonS3": "2026-11-29T21:33:00Z",
+    "AmazonSNS": "2026-11-25T15:02:42Z",
     "AmazonVPC": "2026-11-30T18:27:28Z"
   },
   "implied": {
@@ -46,6 +49,9 @@
     "AWSSecretsManager": [
       {"sku":"J5PMSXRJZ3HNHFEV","usage":"APS1-AWSSecretsManager-Secret","attrs":{"productFamily":"Secret"},"tiers":[{"begin":"0","end":null,"price":"0.4000000000"}]},
       {"sku":"KAUJ7G87ND7HD8N8","usage":"APS1-AWSSecretsManagerAPIRequest","attrs":{"productFamily":"API Request"},"tiers":[{"begin":"0","end":null,"price":"0.0000050000"}]}
+    ],
+    "AmazonApiGateway": [
+      {"sku":"HTX6VZU3YCMMNRM5","usage":"APS1-ApiGatewayHttpRequest","attrs":{"operation":"ApiGatewayHttpApi","productFamily":"API Calls"},"tiers":[{"begin":"0","end":"300000000","price":"0.0000012500"},{"begin":"300000000","end":null,"price":"0.0000011300"}]}
     ],
     "AmazonDynamoDB": [
       {"sku":"28F5UUC3ZUDFGPU8","usage":"APS1-ReadCapacityUnit-Hrs","attrs":{"group":"DDB-ReadUnits","productFamily":"Provisioned IOPS"},"tiers":[{"begin":"0","end":"18600","price":"0.0000000000"},{"begin":"18600","end":null,"price":"0.0001480000"}]},
@@ -4443,8 +4449,14 @@
       {"sku":"ZY5XVQEY9P3RDXPB","usage":"APS1-InstanceUsage:db.m5d.12xl","attrs":{"databaseEngine":"MariaDB","deploymentOption":"Single-AZ","instanceType":"db.m5d.12xlarge","productFamily":"Database Instance"},"tiers":[{"begin":"0","end":null,"price":"6.9650000000"}]},
       {"sku":"ZZWKJVCWM4JH938X","usage":"APS1-InstanceUsage:db.r7g.12xl","attrs":{"databaseEngine":"MariaDB","deploymentOption":"Single-AZ","instanceType":"db.r7g.12xlarge","productFamily":"Database Instance"},"tiers":[{"begin":"0","end":null,"price":"6.8850000000"}]}
     ],
+    "AmazonRoute53": [
+      {"sku":"PRC5Q8YXGR5ZSXK5","usage":"APS1-DNS-Queries","attrs":{"productFamily":"DNS Query"},"tiers":[{"begin":"0","end":"1000000000","price":"0.0000004000"},{"begin":"1000000000","end":null,"price":"0.0000002000"}]}
+    ],
     "AmazonS3": [
       {"sku":"M6MTARCQFUQBQ2V3","usage":"APS1-TimedStorage-ByteHrs","attrs":{"productFamily":"Storage","storageClass":"General Purpose","volumeType":"Standard"},"tiers":[{"begin":"0","end":"51200","price":"0.0250000000"},{"begin":"51200","end":"512000","price":"0.0240000000"},{"begin":"512000","end":null,"price":"0.0230000000"}]}
+    ],
+    "AmazonSNS": [
+      {"sku":"UNWF5P8PEVEH2AZ2","usage":"APS1-Requests-Tier1","attrs":{"group":"SNS-Requests-Tier1","productFamily":"API Request"},"tiers":[{"begin":"0","end":"1000000","price":"0.0000000000"},{"begin":"1000000","end":null,"price":"0.0000005000"}]}
     ],
     "AmazonVPC": [
       {"sku":"C8D8VMQRDHMB9KRU","usage":"APS1-PublicIPv4:InUseAddress","attrs":{"group":"VPCPublicIPv4Address"},"tiers":[{"begin":"0","end":null,"price":"0.0050000000"}]}

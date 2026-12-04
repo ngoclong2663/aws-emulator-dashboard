@@ -16,6 +16,7 @@ product: the first by SKU whose usage type starts with the expected one.
   python3 scripts/prices.py                      # all regions, all services (downloads)
   python3 scripts/prices.py --regions us-east-1  # one region
   python3 scripts/prices.py --from DIR           # read DIR/<service>.csv (one region) instead
+  python3 scripts/prices.py --services AmazonSNS --merge  # add services, keep the others' products
 """
 
 import argparse
@@ -135,6 +136,9 @@ KEEP = {
     "AWSQueueService": [{"group": any_of("SQS-APIRequest-Tier1")}],
     "AWSEvents": [{"eventType": any_of("Custom Event"), "operation": any_of("PutEvents")}],
     "AWSSecretsManager": [{"productFamily": any_of("Secret", "API Request")}],
+    "AmazonSNS": [{"productFamily": any_of("API Request"), "group": any_of("SNS-Requests-Tier1"), "usage": starts("Requests-Tier1")}],
+    "AmazonApiGateway": [{"productFamily": any_of("API Calls"), "operation": any_of("ApiGatewayHttpApi"), "usage": starts("ApiGatewayHttpRequest")}],
+    "AmazonRoute53": [{"productFamily": any_of("DNS Query"), "usage": starts("DNS-Queries")}],
 }
 
 # The fields each service's price keys filter on (besides the implied ones): only these are stored.
@@ -150,6 +154,9 @@ FIELDS = {
     "AWSQueueService": ["group", "queueType"],
     "AWSEvents": ["eventType", "operation"],
     "AWSSecretsManager": ["productFamily"],
+    "AmazonSNS": ["group", "productFamily"],
+    "AmazonApiGateway": ["operation", "productFamily"],
+    "AmazonRoute53": ["productFamily"],
 }
 
 # Implied by the file itself: not stored, but a key's filter on them must equal these.
@@ -255,6 +262,7 @@ def main():
     ap.add_argument("--services", nargs="*", default=sorted(KEEP))
     ap.add_argument("--from", dest="source", help="read DIR/<service>.csv instead of downloading (one region)")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "prices"))
+    ap.add_argument("--merge", action="store_true", help="keep the services not asked for from the existing file")
     args = ap.parse_args()
     if args.source and len(args.regions) != 1:
         sys.exit("--from reads one region's files: give --regions <region>")
@@ -272,6 +280,12 @@ def main():
                     services[service] = read_offer(iter(text), service, region)
             print(f"{region} {service}: {len(services[service][0])} products", flush=True)
         path = os.path.join(args.out, f"{region}.json")
+        if args.merge and os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                old = json.load(f)
+            for name, products in old.get("products", {}).items():
+                if name not in services:
+                    services[name] = (products, old.get("published", {}).get(name))
         write(path, region, services)
         print(f"wrote {os.path.relpath(path)} ({os.path.getsize(path) // 1024} KB)", flush=True)
 
