@@ -57,4 +57,4 @@ You pay for storage (per GB-month, by class), requests, retrievals from the IA a
 | Upload a file larger than 5 GB | Multipart upload |
 | Faster uploads from distant users | Transfer Acceleration |
 
-*The emulator doesn't measure request rates or bill anything: this lesson is theory only.* Next: the unit's quiz.
+*The emulator doesn't measure request rates or bill anything: this lesson is theory only.* Next: the unit's quiz, then this unit's lab, *Documents encrypted with a key you control*.

@@ -1,0 +1,145 @@
+{
+  "id": "steady-table",
+  "unit": 7,
+  "title": "A table with a steady load, priced both ways",
+  "tasks": [
+    "3.3",
+    "4.3"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A logistics company's tracking API stores parcel events in DynamoDB. Its traffic hardly changes through the day or the week: about 40 strongly consistent reads of 3 KB items and 10 writes of 1 KB items every second, all day, every day.\n\nThe table was created in on-demand mode because nobody knew the traffic at the time. Now that the load is known and steady, the team wants it to cost as little as possible while still serving every read and write. Requests arrive at an HTTP API that calls a function.",
+  "requirements": [
+    {
+      "text": "Requests arrive at an API Gateway HTTP API that calls a function.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "api"
+          },
+          "to": {
+            "kind": "function"
+          }
+        }
+      }
+    },
+    {
+      "text": "The function reads and writes a DynamoDB table.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "function"
+          },
+          "to": {
+            "kind": "table"
+          }
+        }
+      }
+    },
+    {
+      "text": "The table uses provisioned capacity, priced by the hour.",
+      "check": {
+        "option": {
+          "kind": "table",
+          "is": {
+            "billing": "provisioned"
+          }
+        }
+      },
+      "hint": "Set **Billing** to provisioned."
+    },
+    {
+      "text": "It has enough read capacity for 40 strongly consistent reads of 3 KB a second.",
+      "check": {
+        "atLeast": {
+          "kind": "table",
+          "option": "read",
+          "value": 40
+        }
+      },
+      "hint": "A read capacity unit is one strongly consistent read a second of up to 4 KB."
+    },
+    {
+      "text": "It has enough write capacity for 10 writes of 1 KB a second.",
+      "check": {
+        "atLeast": {
+          "kind": "table",
+          "option": "write",
+          "value": 10
+        }
+      },
+      "hint": "A write capacity unit is one write a second of up to 1 KB."
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $5 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 5
+      },
+      "hint": "Capacity you provision but don't use is paid for too."
+    }
+  ],
+  "solution": {
+    "notes": "An HTTP API calls a function that reads and writes a provisioned table with 40 read capacity units and 10 write capacity units.\n\n**The arithmetic.** A strongly consistent read of up to 4 KB takes one read capacity unit, so 40 reads a second of 3 KB need 40 RCUs. A write of up to 1 KB takes one write capacity unit, so 10 writes a second need 10 WCUs. Eventually consistent reads would need half as many RCUs, but the scenario asks for strongly consistent ones.\n\n**Both ways, from AWS's public prices (us-east-1, 2026-12-04).** Provisioned: $0.00013 per RCU-hour and $0.00065 per WCU-hour, but the price list's first 18,600 RCU-hours and WCU-hours a month are free (the free tier's 25 units of each, shared by all of an account's tables in the Region). The Cost tab gives this table all of it: about $1.38 a month, and $8.54 without the free tier. On-demand has no such allowance: about 105 million reads × $0.125 per million plus 26 million writes × $0.625 per million, about $29.57 a month. For a steady, known load, provisioned capacity costs far less; on-demand wins when traffic is spiky, unknown or often idle.\n\nOn AWS you would also turn on **auto scaling** for the provisioned table, so a slow change in traffic doesn't need a manual change. A table can switch from on-demand to provisioned (and back) in place, without moving the data.\n\nThe API and the function cost only per use; the table's storage is cents.",
+    "design": {
+      "version": 1,
+      "name": "lab-steady-table",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "api",
+          "kind": "api",
+          "name": "parcels-api",
+          "options": {
+            "throttleRate": 100,
+            "throttleBurst": 50
+          }
+        },
+        {
+          "id": "fn",
+          "kind": "function",
+          "name": "parcels-fn",
+          "options": {
+            "runtime": "nodejs22.x",
+            "memoryMb": 256,
+            "inVpc": false
+          }
+        },
+        {
+          "id": "events",
+          "kind": "table",
+          "name": "parcel-events",
+          "options": {
+            "partitionKey": "parcelId",
+            "sortKey": "at",
+            "billing": "provisioned",
+            "read": 40,
+            "write": 10
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "api",
+          "to": "fn"
+        },
+        {
+          "from": "fn",
+          "to": "events"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html",
+    "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html",
+    "https://aws.amazon.com/dynamodb/pricing/provisioned/",
+    "https://aws.amazon.com/dynamodb/pricing/on-demand/"
+  ],
+  "checkedOn": "2026-12-04"
+}

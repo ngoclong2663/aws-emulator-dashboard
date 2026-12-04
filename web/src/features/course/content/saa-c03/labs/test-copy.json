@@ -1,0 +1,169 @@
+{
+  "id": "test-copy",
+  "unit": 13,
+  "title": "A test copy at a fraction of the price",
+  "tasks": [
+    "4.2",
+    "4.3"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A clinic's booking system runs in production on a load balancer, two `t3.medium` servers in two zones, a Multi-AZ PostgreSQL database, a two-node Valkey cache and a NAT gateway in each zone. It costs a few hundred dollars a month.\n\nThe testers need their own copy to try new releases against. It must have the parts they test against (a load balancer, an application server and a PostgreSQL database), with the servers kept off the internet, but it can go down for a while, it doesn't need the cache, and nothing in it downloads from the internet. Finance has given it a budget of $50 a month.",
+  "requirements": [
+    {
+      "text": "Testers reach it through an internet-facing load balancer…",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer",
+            "where": {
+              "scheme": "internet-facing"
+            }
+          },
+          "to": {
+            "kind": "instance"
+          }
+        }
+      }
+    },
+    {
+      "text": "…in front of one application server.",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "max": 1
+        }
+      }
+    },
+    {
+      "text": "The server has no public IP address.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "public": false
+          }
+        }
+      }
+    },
+    {
+      "text": "The server uses a PostgreSQL database.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "database",
+            "where": {
+              "engine": "postgres"
+            }
+          }
+        }
+      }
+    },
+    {
+      "text": "The test database has no standby: a test copy can be down for a while.",
+      "check": {
+        "option": {
+          "kind": "database",
+          "is": {
+            "multiAz": false
+          }
+        }
+      }
+    },
+    {
+      "text": "No cache…",
+      "check": {
+        "count": {
+          "kind": "cache",
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "…and no NAT gateway: nothing in it downloads from the internet.",
+      "check": {
+        "count": {
+          "kind": "nat",
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $50 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 50
+      },
+      "hint": "The load balancer is the largest fixed cost; the smallest instance and database classes keep the rest low."
+    }
+  ],
+  "solution": {
+    "notes": "An internet-facing load balancer, one `t3.micro` server in a private subnet, and a Single-AZ PostgreSQL `db.t3.micro` database with 20 GB.\n\n**What the savings come from.** One server instead of two, the smallest sizes, no standby (Multi-AZ doubles the database's price), no cache, and no NAT gateways (about $33 a month each before data). The load balancer stays because the testers test through it.\n\n**Cheaper still on AWS.** Stop the server and the database outside working hours (Instance Scheduler on AWS, or a scheduled rule): a stopped instance pays only for its volume, and a stopped RDS instance only for storage, though RDS starts it again after seven days. A Savings Plan doesn't suit a copy that runs part-time.\n\n**Keeping an eye on it.** Designs tag everything with `Project` (the design's name) and `Environment`. Activate those as **cost allocation tags** in the Billing console, and Cost Explorer can show the test copy's own spend; an **AWS Budgets** alert at $50 tells Finance before the budget is passed.\n\nPriced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $47 a month in us-east-1, before any usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-test-copy",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "booking-test-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "app",
+          "kind": "instance",
+          "name": "booking-test-app",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "a"
+          }
+        },
+        {
+          "id": "db",
+          "kind": "database",
+          "name": "booking-test-db",
+          "options": {
+            "engine": "postgres",
+            "instanceClass": "db.t3.micro",
+            "storageGb": 20,
+            "multiAz": false
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "app"
+        },
+        {
+          "from": "app",
+          "to": "db"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html",
+    "https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html",
+    "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html",
+    "https://aws.amazon.com/rds/postgresql/pricing/"
+  ],
+  "checkedOn": "2026-12-04"
+}

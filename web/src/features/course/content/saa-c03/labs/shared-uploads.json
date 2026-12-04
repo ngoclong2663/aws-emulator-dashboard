@@ -1,0 +1,156 @@
+{
+  "id": "shared-uploads",
+  "unit": 4,
+  "title": "Uploads that every server can see",
+  "tasks": [
+    "3.1",
+    "2.2"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A photo-sharing site runs on an Auto Scaling group behind a load balancer. When a user uploads a picture, the server that took the request saves it on its own disk, so the other servers can't show it, and it is lost when the group replaces that server.\n\nThe application writes and reads uploads as ordinary files under one directory and can't be changed to call another API this quarter. The team wants every server to see the same files, in both Availability Zones, without managing storage capacity. Most pictures are hardly ever opened after their first month, and those should cost less to keep.",
+  "requirements": [
+    {
+      "text": "Visitors reach the site through an internet-facing load balancer that forwards to an Auto Scaling group.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer",
+            "where": {
+              "scheme": "internet-facing"
+            }
+          },
+          "to": {
+            "kind": "group"
+          }
+        }
+      }
+    },
+    {
+      "text": "At least two servers run at all times.",
+      "check": {
+        "atLeast": {
+          "kind": "group",
+          "option": "min",
+          "value": 2
+        }
+      }
+    },
+    {
+      "text": "No server is launched by hand.",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "The uploads live on a shared file system…",
+      "check": {
+        "has": {
+          "kind": "efs"
+        }
+      },
+      "hint": "Add an **EFS file system**."
+    },
+    {
+      "text": "…that every server in the group mounts.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "group"
+          },
+          "to": {
+            "kind": "efs"
+          }
+        }
+      }
+    },
+    {
+      "text": "Files not opened for a month move to a cheaper storage class.",
+      "check": {
+        "option": {
+          "kind": "efs",
+          "is": {
+            "lifecycle": "30"
+          }
+        }
+      },
+      "hint": "Set the file system's lifecycle to move files to Infrequent Access after 30 days."
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $45 a month before usage charges.",
+      "check": {
+        "costAtMost": 45
+      }
+    }
+  ],
+  "solution": {
+    "notes": "An internet-facing load balancer forwards to an Auto Scaling group of `t3.micro` instances (minimum 2) that all mount one EFS file system. The file system has a mount target in each zone's private subnet and its own security group, which lets in NFS (TCP 2049) only from the group's security group. A lifecycle policy moves files that haven't been read for 30 days to Infrequent Access.\n\n**Why EFS?** It is a shared POSIX file system: many instances in several zones mount the same directory and see each other's files at once, with no capacity to provision. The application keeps writing files where it always has.\n\n**Why not EBS?** A volume belongs to one Availability Zone and, apart from io1/io2 Multi-Attach within that zone, to one instance; it isn't a shared file system. **Why not S3?** It is the usual answer for uploads in a new application, and cheaper, but the application would have to call S3's API instead of writing files, which the scenario rules out for now.\n\n**What it costs (us-east-1, AWS's public prices, 2026-12-04).** Standard storage is $0.30 per GB-month and Infrequent Access $0.025, so old pictures cost over ten times less once they move. With Elastic throughput you also pay per GB read and written. All of it is per use: the Cost tab lists the rates, and the fixed total is the load balancer and the two instances.\n\nIn the emulator the file system and its mount targets really exist, but the instances don't boot, so nothing mounts it there.",
+    "design": {
+      "version": 1,
+      "name": "lab-shared-uploads",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "photos-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web",
+          "kind": "group",
+          "name": "photos-web",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "min": 2,
+            "desired": 2,
+            "max": 4,
+            "scaleOnCpu": true,
+            "cpuTarget": 50
+          }
+        },
+        {
+          "id": "files",
+          "kind": "efs",
+          "name": "photos-files",
+          "options": {
+            "throughput": "elastic",
+            "lifecycle": "30"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web"
+        },
+        {
+          "from": "web",
+          "to": "files"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html",
+    "https://docs.aws.amazon.com/efs/latest/ug/lifecycle-management-efs.html",
+    "https://docs.aws.amazon.com/efs/latest/ug/network-access.html",
+    "https://aws.amazon.com/efs/pricing/"
+  ],
+  "checkedOn": "2026-12-04"
+}

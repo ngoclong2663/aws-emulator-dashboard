@@ -1,0 +1,159 @@
+{
+  "id": "right-size-fleet",
+  "unit": 3,
+  "title": "Right-size a fleet that was sized by guesswork",
+  "tasks": [
+    "3.2",
+    "4.2"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A finance team's reporting site runs on two `m7i.large` instances (2 vCPUs, 8 GiB each) behind a load balancer, one in each Availability Zone. Three months of monitoring show average CPU at 4%, short peaks of 30% when reports are generated each morning, and at most 1.2 GiB of memory in use.\n\nThe site runs a vendor's reporting engine that is built for x86 processors only. The team wants the same layout, two servers in two zones, at the lowest price that still leaves the application some memory to spare.",
+  "requirements": [
+    {
+      "text": "Readers reach the site through an internet-facing load balancer.",
+      "check": {
+        "has": {
+          "kind": "balancer",
+          "where": {
+            "scheme": "internet-facing"
+          }
+        }
+      }
+    },
+    {
+      "text": "Two servers run it…",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "min": 2,
+          "max": 2
+        }
+      }
+    },
+    {
+      "text": "…in two Availability Zones.",
+      "check": {
+        "zones": {
+          "kind": "instance",
+          "min": 2
+        }
+      },
+      "hint": "Set **Availability Zone** to the second zone (b) on one of the instances."
+    },
+    {
+      "text": "The load balancer forwards to both.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer"
+          },
+          "to": {
+            "kind": "instance",
+            "where": {
+              "zone": "b"
+            }
+          }
+        }
+      }
+    },
+    {
+      "text": "No server has a public IP address.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "public": false
+          }
+        }
+      }
+    },
+    {
+      "text": "Each server is the cheapest x86 type with at least 2 GiB of memory.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "instanceType": "t3.small"
+          }
+        }
+      },
+      "hint": "`t3.micro` has 1 GiB, `t3.small` 2 GiB, `t3.medium` 4 GiB. The `t4g` and `m7g` types are Graviton (Arm) processors."
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $60 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 60
+      }
+    }
+  ],
+  "solution": {
+    "notes": "Two `t3.small` instances (2 vCPUs, 2 GiB), one in each zone's private subnet, behind an internet-facing load balancer.\n\n**Why burstable?** A `t3` instance earns CPU credits while it runs below its baseline and spends them on the morning peaks. An average of 4% with short peaks is the load burstable instances are made for. The two `m7i.large` instances cost about $147 a month for compute alone; two `t3.small` cost about $30.\n\n**Why not Graviton?** `t4g.small` costs less again, but it is an Arm processor and the vendor's engine runs on x86 only. Where the software allows it, Graviton is often the cheaper choice for the same work.\n\n**Why not `t3.micro`?** 1 GiB is less than the 1.2 GiB the application uses. Right-sizing means the smallest size that fits the measured need with some room, not the smallest size there is. AWS Compute Optimizer makes the same kind of recommendation from CloudWatch metrics.\n\nThe servers run all the time, so on AWS a Savings Plan (1 or 3 years) would lower the price further. Spot doesn't fit: the site must stay up.\n\nPriced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $55 a month in us-east-1, before any usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-right-size-fleet",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "finrep-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web-a",
+          "kind": "instance",
+          "name": "finrep-web-a",
+          "options": {
+            "instanceType": "t3.small",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "a"
+          }
+        },
+        {
+          "id": "web-b",
+          "kind": "instance",
+          "name": "finrep-web-b",
+          "options": {
+            "instanceType": "t3.small",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "b"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web-a"
+        },
+        {
+          "from": "lb",
+          "to": "web-b"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances.html",
+    "https://aws.amazon.com/ec2/instance-types/t3/",
+    "https://docs.aws.amazon.com/compute-optimizer/latest/ug/what-is-compute-optimizer.html",
+    "https://aws.amazon.com/savingsplans/compute-pricing/"
+  ],
+  "checkedOn": "2026-12-04"
+}

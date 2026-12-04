@@ -16,4 +16,4 @@ The whole unit in one table. Read the requirement, find the row.
 | Move an app that uses JMS or AMQP without code changes | Amazon MQ |
 | SaaS data into S3 or Redshift, no code | Amazon AppFlow |
 
-Next: the unit's quiz. Each question is a requirement from this table in disguise. Then the labs: a queue worker, and an SNS fan-out to three teams.
+Next: the unit's quiz. Each question is a requirement from this table in disguise. Then the labs: a queue worker, an SNS fan-out to three teams, and a Kinesis clickstream.

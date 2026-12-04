@@ -53,3 +53,5 @@ S3, EBS, RDS and DynamoDB all do this for you. Your own code does it with the **
 ## Keys are regional
 
 A KMS key lives in one Region. Copying an encrypted snapshot or replicating encrypted objects to another Region means naming a key **in the destination Region**. **Multi-Region keys** are related keys in several Regions that share the same key ID and key material, so data encrypted in one Region can be decrypted in another without a call across Regions. Each replica still has its own key policy. You can't convert an existing single-Region key into a multi-Region key. Use them only when you need this, such as client-side encryption of data that moves between Regions or a DynamoDB global table encrypted by your own code.
+
+*In the emulator a customer managed key really encrypts: disable it and S3, SQS, DynamoDB and Secrets Manager refuse to read or write what it protects. The designer places keys too; unit 8's lab encrypts a bucket and a table with one.*

@@ -56,4 +56,4 @@ What to know about it:
 | Lowest latency for devices on a mobile carrier's network | Wavelength |
 | Recommended instance sizes from real usage | Compute Optimizer (with the CloudWatch agent for memory) |
 
-Next: the unit's quiz.
+Next: the unit's quiz, then this unit's lab, *Right-size a fleet that was sized by guesswork*.

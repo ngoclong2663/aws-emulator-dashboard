@@ -1,0 +1,167 @@
+{
+  "id": "clickstream",
+  "unit": 9,
+  "title": "A clickstream several teams can replay",
+  "tasks": [
+    "3.5",
+    "2.1"
+  ],
+  "minutes": 30,
+  "region": "us-east-1",
+  "scenario": "A news site's web tier records every click: about 800 events a second of 1 KB each, which can double without warning when a big story breaks. A function keeps a live list of trending stories from them, and the data team wants to read the same events with its own tools and to replay the last seven days after fixing a bug in its code.\n\nEach reader's clicks must be processed in the order they happened. The team doesn't want to plan or resize capacity for the stream.",
+  "requirements": [
+    {
+      "text": "Readers reach the site through an internet-facing load balancer that forwards to an Auto Scaling group.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer",
+            "where": {
+              "scheme": "internet-facing"
+            }
+          },
+          "to": {
+            "kind": "group"
+          }
+        }
+      }
+    },
+    {
+      "text": "The web tier puts every click into a Kinesis data stream.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "group"
+          },
+          "to": {
+            "kind": "stream"
+          }
+        }
+      },
+      "hint": "Add a **Kinesis data stream** and connect the group to it."
+    },
+    {
+      "text": "The stream scales by itself, with no shards to plan.",
+      "check": {
+        "option": {
+          "kind": "stream",
+          "is": {
+            "mode": "on-demand"
+          }
+        }
+      }
+    },
+    {
+      "text": "It keeps the clicks for at least seven days, so they can be replayed.",
+      "check": {
+        "atLeast": {
+          "kind": "stream",
+          "option": "retentionHours",
+          "value": 168
+        }
+      },
+      "hint": "Seven days is 168 hours."
+    },
+    {
+      "text": "The stream triggers the trending function.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "stream"
+          },
+          "to": {
+            "kind": "function"
+          }
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $75 a month before usage charges.",
+      "check": {
+        "costAtMost": 75
+      }
+    }
+  ],
+  "solution": {
+    "notes": "An internet-facing load balancer in front of an Auto Scaling group that puts each click into an on-demand Kinesis data stream with 168 hours (seven days) of retention; the stream triggers the trending function.\n\n**Why Kinesis and not SQS?** A queue gives each message to one consumer and deletes it once processed. A stream keeps records for its retention period, and every consumer reads at its own position: the function, the data team's tools, and a replay from seven days back all read the same records. Records with the same **partition key** (here, the reader's ID) go to the same shard in order, which keeps each reader's clicks in sequence.\n\n**Why on-demand?** 800 records of 1 KB a second is close to a provisioned shard's limit of 1 MB or 1,000 records a second in, and it can double without warning. On-demand mode adds capacity by itself; provisioned would need enough shards for the peak, or resharding.\n\n**What it costs (us-east-1, AWS's public prices, 2026-12-04).** An on-demand stream is $0.04 an hour, about $29 a month, plus $0.08 per GB written and $0.10 per GB-month for retention up to seven days. The group puts records with `kinesis:PutRecord(s)` on this stream only; the function reads it through an event source mapping.\n\nIn the emulator the stream really takes and returns records, but its trigger doesn't deliver them to the function yet (the same as an SQS trigger there).\n\nPriced from AWS's public prices, this solution costs about $69 a month in us-east-1, before usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-clickstream",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "news-clicks-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web",
+          "kind": "group",
+          "name": "news-clicks-web",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "min": 2,
+            "desired": 2,
+            "max": 4,
+            "scaleOnCpu": true,
+            "cpuTarget": 50
+          }
+        },
+        {
+          "id": "clicks",
+          "kind": "stream",
+          "name": "news-clicks",
+          "options": {
+            "mode": "on-demand",
+            "shards": 1,
+            "retentionHours": 168
+          }
+        },
+        {
+          "id": "trend",
+          "kind": "function",
+          "name": "news-trending",
+          "options": {
+            "runtime": "nodejs22.x",
+            "memoryMb": 256,
+            "inVpc": false
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web"
+        },
+        {
+          "from": "web",
+          "to": "clicks"
+        },
+        {
+          "from": "clicks",
+          "to": "trend"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/streams/latest/dev/key-concepts.html",
+    "https://docs.aws.amazon.com/streams/latest/dev/how-do-i-size-a-stream.html",
+    "https://docs.aws.amazon.com/streams/latest/dev/kinesis-extended-retention.html",
+    "https://aws.amazon.com/kinesis/data-streams/pricing/"
+  ],
+  "checkedOn": "2026-12-04"
+}

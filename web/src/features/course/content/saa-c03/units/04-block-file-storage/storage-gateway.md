@@ -43,4 +43,4 @@
 | On-premises iSCSI backed by AWS | Volume Gateway (cached or stored) |
 | Replace backup tapes | Tape Gateway |
 
-*Storage Gateway doesn't run in the emulator: this lesson is theory only.* Next: the unit's quiz.
+*Storage Gateway doesn't run in the emulator: this lesson is theory only.* Next: the unit's quiz, then this unit's lab, *Uploads that every server can see*.

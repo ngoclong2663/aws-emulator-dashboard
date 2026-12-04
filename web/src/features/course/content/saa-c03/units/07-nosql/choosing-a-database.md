@@ -40,3 +40,5 @@ Task 3.3 asks you to pick the database for an access pattern. The fastest route 
 
 1. Can every query in the question be answered with a key or an index? If yes, DynamoDB fits; if not, look at relational or a specialised engine.
 2. Does the question name an existing engine? Then the answer is usually its managed twin.
+
+Next: the unit's quiz, then this unit's lab, *A table with a steady load, priced both ways*.

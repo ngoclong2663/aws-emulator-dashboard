@@ -45,3 +45,5 @@ AWS also offers automated reviews; the framework names the Tool for manual revie
 1. Find the qualifier: MOST secure, MOST resilient, LEAST operational overhead, MOST cost-effective. It names the pillar to optimize.
 2. Remove options that break a stated requirement of another pillar.
 3. Among the rest, prefer managed and serverless services: they usually score well on operational excellence, reliability and cost at once.
+
+Next: the unit's quiz, then this unit's lab, *A test copy at a fraction of the price*.
