@@ -235,6 +235,15 @@ Each function's placeholder handler (`index.mjs` or `main.py`) is written inline
 - **Cost:** group free (its instances are priced); topic, Route 53 queries and API requests per use; a FIFO topic and CloudFront unpriced (CloudFront isn't in the regional price files); the hosted zone's $0.50 a month not added.
 - **Checked:** see epic 18's Built (M4).
 
+## Built (for epic 18 M5): EFS, Kinesis, KMS
+- **Kinds:** `efs` (throughput elastic or bursting; files move to Infrequent Access after 7, 30 or 90 days, or never), `stream` (Kinesis: on-demand, or 1 to 10 provisioned shards; 24 hours to 365 days of retention) and `key` (a customer managed KMS key, rotated yearly or not, with an alias and a Name tag).
+- **Connections:** instance or group → efs (mounts: mount targets in both private subnets, and the file system's own security group lets in NFS, TCP 2049, from theirs); instance, function or group → stream (puts records); stream → function (triggers, from the latest record); bucket, queue, table, secret, database, efs or stream → key (encrypts with; a queue's dead-letter queue too). The roles that use encrypted data get `kms:Decrypt` and `kms:GenerateDataKey` on the key; its policy lets SNS, EventBridge or CloudFront use it only when a topic, a bus or a distribution needs to.
+- **Checks:** at most one key per component, and the rest of the new kinds' rules.
+- **Terraform:** the new endpoints and blocks appear only when a design uses them; older designs give the same files.
+- **Readback:** file systems and streams are read from their services (the tagging API misses them); keys pending deletion are dropped; new link kind `encryption`, read from each service's encryption settings; Kinesis triggers and puts as other triggers and access; EFS mounts as `network` links on TCP 2049. Details in [tagging.md](../../docs/aws-emulator/tagging.md).
+- **Cost:** a key $1 a month plus requests (a note says the first two rotations add $1 a month each); a file system per GB stored and, with Elastic throughput, per GB read and written; a provisioned stream per shard-hour (and per extended shard-hour past 24 hours) plus PUT payload units; an on-demand stream per stream-hour plus per GB written and retained.
+- **Checked:** see epic 18's Built (M5).
+
 ## Build plan
 1. **Refactor first, no behaviour change:** move the cost rules to `server/cost/` and a Rust `cost` module (before M2). Epic 16's parity steps and browser tests must still pass unchanged. The diagram didn't need moving (see M1).
 2. **M1:** the design schema (Zod) and its checks, the store, `/designer` with the Design and Diagram tabs, design → nodes and links. Browser test, design checks.
