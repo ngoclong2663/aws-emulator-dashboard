@@ -48,3 +48,6 @@ infra/terraform-example/.build/
 
 # Designs' Terraform, downloaded from the architecture designer and unzipped here to apply
 infra/design-*/
+
+# Course materials kept locally (third-party, not for this public repo)
+data/
