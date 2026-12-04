@@ -58,4 +58,4 @@ Choose it to share reusable serverless components across teams or accounts, such
 | Test on real mobile devices | Device Farm |
 | Share and deploy packaged serverless apps across accounts | Serverless Application Repository |
 
-Next: the unit's quiz.
+Next: the unit's quiz, then this unit's lab, *An API that costs nothing when idle*.

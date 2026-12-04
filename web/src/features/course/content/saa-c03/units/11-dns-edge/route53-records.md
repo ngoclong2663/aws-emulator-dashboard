@@ -1,6 +1,6 @@
 **Amazon Route 53** is AWS's DNS service. It registers domain names, answers DNS queries for them, and checks the health of the endpoints behind them. Its name comes from DNS's port, 53.
 
-*The console has no Route 53 page and the emulator isn't used in this unit: it's theory only.*
+*The console has no Route 53 or CloudFront page, but the designer places both: this unit's lab serves a static site through them.*
 
 ## Hosted zones
 

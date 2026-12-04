@@ -57,4 +57,4 @@ Beanstalk is the "LEAST operational overhead" answer for a developer team that w
 | One scaling plan for all the resources of an application | AWS Auto Scaling |
 | Deploy a web app with the least infrastructure work | Elastic Beanstalk |
 
-Next: the unit's quiz, then this unit's lab, *A web tier that survives the loss of a zone*.
+Next: the unit's quiz, then this unit's labs: *A web tier that survives the loss of a zone*, and *A web tier that heals and grows by itself* with an Auto Scaling group.

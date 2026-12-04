@@ -1,0 +1,183 @@
+{
+  "id": "self-healing-web",
+  "unit": 5,
+  "title": "A web tier that heals and grows by itself",
+  "tasks": [
+    "2.2",
+    "3.2"
+  ],
+  "minutes": 30,
+  "region": "us-east-1",
+  "scenario": "A news site runs on three servers that the team launched by hand behind a load balancer. One of them crashed overnight and nobody noticed until the morning; during a breaking story last week the other two ran at 100% CPU and pages timed out.\n\nThe editor wants the site to replace a failed server without anyone stepping in, to add servers when a big story breaks and remove them afterwards, and never to run on fewer than two servers. Readers stay logged in, so a reader's session can't be lost when the server that served them goes away.",
+  "requirements": [
+    {
+      "text": "Readers reach the site through one internet-facing load balancer.",
+      "check": {
+        "has": {
+          "kind": "balancer",
+          "where": {
+            "scheme": "internet-facing"
+          }
+        }
+      }
+    },
+    {
+      "text": "The load balancer forwards to an Auto Scaling group.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "balancer"
+          },
+          "to": {
+            "kind": "group"
+          }
+        }
+      },
+      "hint": "Add an **Auto Scaling group** and connect the load balancer to it."
+    },
+    {
+      "text": "No web server is launched by hand: the group launches them.",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "max": 0
+        }
+      },
+      "hint": "Remove the separate EC2 instances; the group's instances replace them."
+    },
+    {
+      "text": "At least two servers run at all times.",
+      "check": {
+        "atLeast": {
+          "kind": "group",
+          "option": "min",
+          "value": 2
+        }
+      },
+      "hint": "Set **Minimum instances** to 2."
+    },
+    {
+      "text": "The site can grow to at least six servers when a big story breaks.",
+      "check": {
+        "atLeast": {
+          "kind": "group",
+          "option": "max",
+          "value": 6
+        }
+      },
+      "hint": "Set **Maximum instances** to 6 or more."
+    },
+    {
+      "text": "Servers are added and removed with the load, without a schedule.",
+      "check": {
+        "option": {
+          "kind": "group",
+          "is": {
+            "scaleOnCpu": true
+          }
+        }
+      },
+      "hint": "Turn on **Scale on CPU: target tracking**."
+    },
+    {
+      "text": "Sessions are kept outside the servers, in a table every server reads.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "group"
+          },
+          "to": {
+            "kind": "table"
+          }
+        }
+      }
+    },
+    {
+      "text": "The session table charges per request, since traffic comes in spikes.",
+      "check": {
+        "option": {
+          "kind": "table",
+          "is": {
+            "billing": "on-demand"
+          }
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $45 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 45
+      },
+      "hint": "Two small instances run all the time; the extra ones run only during a spike, so they don't count here."
+    }
+  ],
+  "solution": {
+    "notes": "An internet-facing load balancer forwards to an Auto Scaling group of `t3.micro` instances in both private subnets: minimum 2, desired 2, maximum 6, with a target tracking policy that keeps average CPU near 50%. Sessions live in an on-demand DynamoDB table, so any instance can serve any reader and an instance can be removed at any time.\n\n**Self-healing.** The group uses the load balancer's health check (`health_check_type = \"ELB\"` in the Terraform), so an instance that stops answering is terminated and replaced, not only one that fails EC2's status checks. The group also keeps the two zones balanced.\n\n**Why target tracking?** Breaking news can't be scheduled, so scheduled scaling doesn't fit; target tracking adds instances when average CPU passes the target and removes them as it falls, with no alarms or step sizes to set up. Predictive scaling helps with daily patterns, not surprises.\n\n**Why not sticky sessions?** Stickiness keeps a reader on one instance, so its sessions are lost when that instance is replaced or scaled in. Keeping them in DynamoDB (or ElastiCache) makes the web tier stateless.\n\nThe group itself is free; you pay for the instances it runs. Priced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $40 a month in us-east-1 with two instances, before any usage charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-self-healing-web",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "lb",
+          "kind": "balancer",
+          "name": "news-lb",
+          "options": {
+            "scheme": "internet-facing",
+            "port": 80,
+            "targetPort": 8080
+          }
+        },
+        {
+          "id": "web",
+          "kind": "group",
+          "name": "news-web",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "min": 2,
+            "desired": 2,
+            "max": 6,
+            "scaleOnCpu": true,
+            "cpuTarget": 50
+          }
+        },
+        {
+          "id": "sessions",
+          "kind": "table",
+          "name": "news-sessions",
+          "options": {
+            "partitionKey": "sessionId",
+            "sortKey": "",
+            "billing": "on-demand",
+            "read": 5,
+            "write": 5
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "lb",
+          "to": "web"
+        },
+        {
+          "from": "web",
+          "to": "sessions"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-health-checks.html",
+    "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html",
+    "https://docs.aws.amazon.com/autoscaling/ec2/userguide/attach-load-balancer-asg.html"
+  ],
+  "checkedOn": "2026-12-04"
+}

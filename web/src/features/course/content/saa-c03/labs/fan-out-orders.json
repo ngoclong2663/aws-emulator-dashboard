@@ -1,0 +1,195 @@
+{
+  "id": "fan-out-orders",
+  "unit": 9,
+  "title": "One order event, three teams",
+  "tasks": [
+    "2.1",
+    "3.5"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "When a customer places an order, a function in the shop's backend calls the billing, shipping and analytics services one after another. When the analytics service is slow, checkout is slow; when it is down, orders fail.\n\nThe architects want the order function to announce each order once and return. Billing, shipping and analytics must each get every order and process it at their own pace, a team must be able to add a new consumer without a change to the order function, and an order that a consumer keeps failing to process must be kept for someone to look at.",
+  "requirements": [
+    {
+      "text": "The order function publishes each order to a topic.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "function"
+          },
+          "to": {
+            "kind": "topic"
+          }
+        }
+      },
+      "hint": "Add an **SNS topic** and connect the function to it."
+    },
+    {
+      "text": "Each team has its own queue: at least three.",
+      "check": {
+        "count": {
+          "kind": "queue",
+          "min": 3
+        }
+      }
+    },
+    {
+      "text": "Every queue is subscribed to the topic, so each gets its own copy of every order.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "topic"
+          },
+          "to": {
+            "kind": "queue"
+          },
+          "each": true
+        }
+      }
+    },
+    {
+      "text": "Every queue keeps a message that keeps failing, instead of losing it.",
+      "check": {
+        "option": {
+          "kind": "queue",
+          "is": {
+            "deadLetter": true
+          }
+        }
+      },
+      "hint": "Turn on **Dead-letter queue** on each queue."
+    },
+    {
+      "text": "Nothing in the scenario needs strict order, so the topic is a standard one.",
+      "check": {
+        "option": {
+          "kind": "topic",
+          "is": {
+            "fifo": false
+          }
+        }
+      }
+    },
+    {
+      "text": "The shipping queue is processed by a function.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "queue"
+          },
+          "to": {
+            "kind": "function"
+          }
+        }
+      }
+    },
+    {
+      "text": "No server runs all the time.",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    }
+  ],
+  "solution": {
+    "notes": "The order function publishes one message to a standard SNS topic and returns. Three standard SQS queues, one per team, are subscribed to the topic, each with a dead-letter queue; a second function is triggered by the shipping queue. Billing and analytics would read their own queues the same way.\n\n**Why SNS and SQS together?** A topic alone pushes to subscribers and doesn't wait for a slow one; a queue per consumer keeps each team's copy until it is processed, so one slow or failed consumer doesn't affect the others or checkout. A new consumer is one more subscription.\n\n**Why not one shared queue?** Consumers of one queue compete for its messages: each order would reach only one team. **Why not EventBridge?** It would also work, with rules instead of subscriptions; SNS with SQS is the classic fan-out the exam expects when every consumer gets every message.\n\nStandard topics and queues deliver each message at least once, so consumers should handle the odd duplicate. A FIFO topic would keep order and drop duplicates, but only SQS queues can subscribe to it, and nothing here needs it.\n\nNothing runs all the time: the topic, the queues and the functions cost only per use (the Cost tab shows the rates).",
+    "design": {
+      "version": 1,
+      "name": "lab-fan-out-orders",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "orders",
+          "kind": "function",
+          "name": "order-api",
+          "options": {
+            "runtime": "nodejs22.x",
+            "memoryMb": 256,
+            "inVpc": false
+          }
+        },
+        {
+          "id": "topic",
+          "kind": "topic",
+          "name": "order-placed",
+          "options": {
+            "fifo": false
+          }
+        },
+        {
+          "id": "billing",
+          "kind": "queue",
+          "name": "billing-orders",
+          "options": {
+            "fifo": false,
+            "deadLetter": true
+          }
+        },
+        {
+          "id": "shipping",
+          "kind": "queue",
+          "name": "shipping-orders",
+          "options": {
+            "fifo": false,
+            "deadLetter": true
+          }
+        },
+        {
+          "id": "analytics",
+          "kind": "queue",
+          "name": "analytics-orders",
+          "options": {
+            "fifo": false,
+            "deadLetter": true
+          }
+        },
+        {
+          "id": "ship",
+          "kind": "function",
+          "name": "ship-order",
+          "options": {
+            "runtime": "nodejs22.x",
+            "memoryMb": 256,
+            "inVpc": false
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "orders",
+          "to": "topic"
+        },
+        {
+          "from": "topic",
+          "to": "billing"
+        },
+        {
+          "from": "topic",
+          "to": "shipping"
+        },
+        {
+          "from": "topic",
+          "to": "analytics"
+        },
+        {
+          "from": "shipping",
+          "to": "ship"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html",
+    "https://docs.aws.amazon.com/sns/latest/dg/fifo-message-delivery.html",
+    "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html"
+  ],
+  "checkedOn": "2026-12-04"
+}

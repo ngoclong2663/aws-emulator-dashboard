@@ -61,4 +61,4 @@ Archive needs a Regional file system with Elastic throughput.
 
 A web fleet behind a load balancer that must serve the same uploaded files from every instance is the classic EFS answer.
 
-*EFS doesn't run in the emulator: this lesson is theory only.*
+*The emulator creates EFS file systems and mount targets, but the console has no EFS page and the designer doesn't place them yet: this lesson is theory only.*

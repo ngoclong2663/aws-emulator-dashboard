@@ -1,0 +1,172 @@
+{
+  "id": "private-egress",
+  "unit": 2,
+  "title": "Private servers that still reach the internet",
+  "tasks": [
+    "1.2",
+    "2.2"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A payroll company runs report servers in private subnets, one in each Availability Zone. They read payroll files from S3, and every night they download security patches and upload reports to a tax authority's website over the internet.\n\nThe servers must never be reachable from the internet and must not have public IP addresses. The nightly upload is a legal deadline: if one Availability Zone fails, the server in the other zone must still be able to reach the internet.",
+  "requirements": [
+    {
+      "text": "At least two report servers run.",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "min": 2
+        }
+      }
+    },
+    {
+      "text": "They are in two Availability Zones.",
+      "check": {
+        "zones": {
+          "kind": "instance",
+          "min": 2
+        }
+      },
+      "hint": "Set **Availability Zone** to the second zone (b) on one of the instances."
+    },
+    {
+      "text": "No server has a public IP address.",
+      "check": {
+        "option": {
+          "kind": "instance",
+          "is": {
+            "public": false
+          }
+        }
+      }
+    },
+    {
+      "text": "Every server can read the payroll files in a bucket.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "instance"
+          },
+          "to": {
+            "kind": "bucket"
+          },
+          "each": true
+        }
+      }
+    },
+    {
+      "text": "The private subnets reach the internet through a NAT gateway.",
+      "check": {
+        "has": {
+          "kind": "nat"
+        }
+      },
+      "hint": "Add a **NAT gateway**."
+    },
+    {
+      "text": "Losing one zone doesn't cut the other zone's internet access.",
+      "check": {
+        "option": {
+          "kind": "nat",
+          "is": {
+            "perZone": true
+          }
+        }
+      },
+      "hint": "Turn on **One in each zone** on the NAT gateway."
+    },
+    {
+      "text": "Nothing on the internet can reach the servers: no internet-facing load balancer.",
+      "check": {
+        "count": {
+          "kind": "balancer",
+          "where": {
+            "scheme": "internet-facing"
+          },
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $95 a month at AWS's public prices.",
+      "check": {
+        "costAtMost": 95
+      }
+    }
+  ],
+  "solution": {
+    "notes": "Two `t3.micro` servers, one in each zone's private subnet, with no public IP; both read from a bucket. A NAT gateway in each zone's public subnet, each with an Elastic IP, and each zone's private route table sends `0.0.0.0/0` to its own zone's gateway.\n\n**Why one per zone?** A NAT gateway is zonal: if all private subnets used the gateway in zone a and zone a failed, the server in zone b would lose internet access too. With one per zone, each zone depends only on itself, and no traffic crosses zones (which would add data transfer charges). It doubles the NAT cost, which here is the price of meeting the deadline.\n\n**Nothing can connect in.** A NAT gateway only lets connections start from inside; the servers have no public IP and nothing internet-facing forwards to them.\n\n**Cost trap.** NAT gateways charge per GB they process too. On AWS, add a **gateway VPC endpoint for S3** (free) so the payroll files don't go through the NAT gateways at all; only the patches and the upload would.\n\nAWS added a regional NAT gateway mode in November 2025 that spans zones by itself; the exam guide predates it, and \"one NAT gateway per Availability Zone\" is still the answer it expects. Priced from AWS's public prices (on-demand, 2026-12-04), this solution costs about $89 a month in us-east-1, before data processing charges.",
+    "design": {
+      "version": 1,
+      "name": "lab-private-egress",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "rep-a",
+          "kind": "instance",
+          "name": "payroll-report-a",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "a"
+          }
+        },
+        {
+          "id": "rep-b",
+          "kind": "instance",
+          "name": "payroll-report-b",
+          "options": {
+            "instanceType": "t3.micro",
+            "volumeGb": 8,
+            "volumeType": "gp3",
+            "public": false,
+            "appPort": 8080,
+            "zone": "b"
+          }
+        },
+        {
+          "id": "files",
+          "kind": "bucket",
+          "name": "payroll-files",
+          "options": {
+            "versioning": false
+          }
+        },
+        {
+          "id": "nat",
+          "kind": "nat",
+          "name": "payroll-nat",
+          "options": {
+            "perZone": true
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "rep-a",
+          "to": "files"
+        },
+        {
+          "from": "rep-b",
+          "to": "files"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html",
+    "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-scenarios.html",
+    "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html",
+    "https://aws.amazon.com/vpc/pricing/"
+  ],
+  "checkedOn": "2026-12-04"
+}

@@ -33,4 +33,4 @@ Managed Apache ActiveMQ or RabbitMQ brokers. It's the answer when an existing ap
 
 Moves data between SaaS applications (such as Salesforce, Zendesk, Slack, ServiceNow) and AWS (S3, Redshift), on a schedule, on an event or on demand, with mapping and filtering, and no code. The exam's clue: "SaaS data into S3 or Redshift".
 
-*None of these four run in the emulator: this lesson is theory only.*
+*The emulator creates Kinesis data streams, but the console has no page for any of these four: this lesson is theory only.*

@@ -1,0 +1,162 @@
+{
+  "id": "static-site-edge",
+  "unit": 11,
+  "title": "A static site served from the edge",
+  "tasks": [
+    "1.2",
+    "3.4"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A travel company's marketing site is plain HTML, CSS and images. It runs on two web servers behind a load balancer that the team has to patch, and visitors in Europe complain that pages load slowly.\n\nThe company wants the site served close to its visitors, who are almost all in North America and Europe, at the lowest cost, under `www.travel.example`, with no servers to run. The files must not be readable straight from storage: only through the site's address. An editor who overwrites a page by mistake must be able to get the old one back.",
+  "requirements": [
+    {
+      "text": "The site's files are in an S3 bucket.",
+      "check": {
+        "has": {
+          "kind": "bucket"
+        }
+      }
+    },
+    {
+      "text": "An earlier version of any page can be restored.",
+      "check": {
+        "option": {
+          "kind": "bucket",
+          "is": {
+            "versioning": true
+          }
+        }
+      },
+      "hint": "Turn on **Versioning** on the bucket."
+    },
+    {
+      "text": "A CloudFront distribution serves the files from the bucket.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "cdn"
+          },
+          "to": {
+            "kind": "bucket"
+          }
+        }
+      },
+      "hint": "Add a **CloudFront distribution** and connect it to the bucket: that makes the bucket its origin."
+    },
+    {
+      "text": "Only edge locations in North America and Europe are used, the cheapest price class.",
+      "check": {
+        "option": {
+          "kind": "cdn",
+          "is": {
+            "priceClass": "PriceClass_100"
+          }
+        }
+      }
+    },
+    {
+      "text": "Visitors use `www.travel.example`.",
+      "check": {
+        "has": {
+          "kind": "dns",
+          "where": {
+            "domain": "travel.example",
+            "record": "www"
+          }
+        }
+      },
+      "hint": "Add a **Route 53 hosted zone** with the domain `travel.example` and the record name `www`."
+    },
+    {
+      "text": "The name points to the distribution with an alias record.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "dns"
+          },
+          "to": {
+            "kind": "cdn"
+          }
+        }
+      }
+    },
+    {
+      "text": "There are no servers or load balancers to run.",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "…and no load balancer.",
+      "check": {
+        "count": {
+          "kind": "balancer",
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    }
+  ],
+  "solution": {
+    "notes": "A versioned S3 bucket holds the files; a CloudFront distribution with price class 100 (North America and Europe) uses it as its origin; a Route 53 hosted zone for `travel.example` has an alias record `www` that points to the distribution.\n\n**The bucket stays private.** The designer gives the origin an **origin access control** and writes a bucket policy that lets only `cloudfront.amazonaws.com`, for this distribution's ARN, read objects. Nothing makes the bucket public, and S3 Block Public Access can stay on. An S3 website endpoint would need a public bucket, which the scenario rules out.\n\n**Why an alias?** An alias record follows the distribution's addresses as they change, works at the zone apex too (`travel.example` itself), and Route 53 doesn't charge for alias queries to CloudFront. A CNAME would work for `www` only, and its queries are charged.\n\n**On AWS** you would also request an ACM certificate for `www.travel.example` in `us-east-1` and add the name to the distribution; designs keep CloudFront's default certificate, which already serves HTTPS on the distribution's own domain. Versioning keeps every overwritten page; a lifecycle rule can expire old versions after a while.\n\nCloudFront and Route 53 queries cost only per use. The hosted zone itself costs $0.50 a month (the Cost tab doesn't add it), and the bucket's storage is cents.",
+    "design": {
+      "version": 1,
+      "name": "lab-static-site-edge",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "site",
+          "kind": "bucket",
+          "name": "travel-site",
+          "options": {
+            "versioning": true
+          }
+        },
+        {
+          "id": "cdn",
+          "kind": "cdn",
+          "name": "travel-cdn",
+          "options": {
+            "priceClass": "PriceClass_100"
+          }
+        },
+        {
+          "id": "dns",
+          "kind": "dns",
+          "name": "travel-dns",
+          "options": {
+            "domain": "travel.example",
+            "record": "www",
+            "routing": "simple"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "cdn",
+          "to": "site"
+        },
+        {
+          "from": "dns",
+          "to": "cdn"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html",
+    "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/PriceClass.html",
+    "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html",
+    "https://aws.amazon.com/route53/pricing/"
+  ],
+  "checkedOn": "2026-12-04"
+}

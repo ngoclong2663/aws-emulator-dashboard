@@ -1,0 +1,172 @@
+{
+  "id": "serverless-api",
+  "unit": 10,
+  "title": "An API that costs nothing when idle",
+  "tasks": [
+    "3.2",
+    "4.2"
+  ],
+  "minutes": 25,
+  "region": "us-east-1",
+  "scenario": "A start-up's mobile app saves users' workout logs through an API that runs on an always-on EC2 instance. Most of the day nobody uses it; in the evening thousands of users sync at once, and last month one buggy app version flooded it with requests and took it down.\n\nThe founders want an API with no servers to manage that costs nothing when nobody uses it, scales with the evening peak, and limits callers to 50 requests a second with bursts up to 100. The logs go in a database that needs no capacity planning.",
+  "requirements": [
+    {
+      "text": "Requests arrive at an API Gateway HTTP API.",
+      "check": {
+        "has": {
+          "kind": "api"
+        }
+      },
+      "hint": "Add an **API Gateway HTTP API**."
+    },
+    {
+      "text": "The API calls a function that handles each request.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "api"
+          },
+          "to": {
+            "kind": "function"
+          }
+        }
+      }
+    },
+    {
+      "text": "Callers are limited to 50 requests a second…",
+      "check": {
+        "option": {
+          "kind": "api",
+          "is": {
+            "throttleRate": 50
+          }
+        }
+      },
+      "hint": "Set **Throttling rate** to 50."
+    },
+    {
+      "text": "…with bursts of up to 100.",
+      "check": {
+        "option": {
+          "kind": "api",
+          "is": {
+            "throttleBurst": 100
+          }
+        }
+      },
+      "hint": "Set **Throttling burst** to 100."
+    },
+    {
+      "text": "The function saves the logs in a table.",
+      "check": {
+        "connected": {
+          "from": {
+            "kind": "function"
+          },
+          "to": {
+            "kind": "table"
+          }
+        }
+      }
+    },
+    {
+      "text": "The table needs no capacity planning and charges per request.",
+      "check": {
+        "option": {
+          "kind": "table",
+          "is": {
+            "billing": "on-demand"
+          }
+        }
+      }
+    },
+    {
+      "text": "No server runs all the time.",
+      "check": {
+        "count": {
+          "kind": "instance",
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "…and no load balancer either.",
+      "check": {
+        "count": {
+          "kind": "balancer",
+          "max": 0
+        }
+      }
+    },
+    {
+      "text": "The designer finds no problem in it (the Design tab shows none).",
+      "check": {
+        "noProblems": true
+      }
+    },
+    {
+      "text": "It costs at most $1 a month before usage charges.",
+      "check": {
+        "costAtMost": 1
+      },
+      "hint": "Everything that runs all the time has a monthly price; serverless components only charge per use."
+    }
+  ],
+  "solution": {
+    "notes": "An HTTP API with a `$default` stage throttled at 50 requests a second and a burst of 100, a Lambda proxy integration to one function, and an on-demand DynamoDB table.\n\n**Why it costs nothing idle.** API Gateway charges per request, Lambda per request and per GB-second, and an on-demand table per read and write plus its storage. With no traffic only the stored logs cost anything. In the evening peak, Lambda runs more copies of the function and the table absorbs the writes without capacity settings.\n\n**Throttling.** When callers go over the stage's rate and burst, API Gateway answers `429 Too Many Requests` without calling the function, so a buggy client can't run up the Lambda bill or overload the table. Per-client quotas with API keys need a **REST API** with usage plans; an HTTP API throttles per stage and route.\n\n**Why HTTP API?** It's the cheaper, simpler kind for a Lambda proxy. A REST API would be the answer if the scenario asked for caching, AWS WAF, API keys or a private endpoint.\n\nPriced from AWS's public prices (2026-12-04), nothing in it has a monthly charge: the Cost tab shows only per-use rates.",
+    "design": {
+      "version": 1,
+      "name": "lab-serverless-api",
+      "region": "us-east-1",
+      "components": [
+        {
+          "id": "api",
+          "kind": "api",
+          "name": "workout-api",
+          "options": {
+            "throttleRate": 50,
+            "throttleBurst": 100
+          }
+        },
+        {
+          "id": "fn",
+          "kind": "function",
+          "name": "workout-sync",
+          "options": {
+            "runtime": "nodejs22.x",
+            "memoryMb": 256,
+            "inVpc": false
+          }
+        },
+        {
+          "id": "logs",
+          "kind": "table",
+          "name": "workout-logs",
+          "options": {
+            "partitionKey": "userId",
+            "sortKey": "loggedAt",
+            "billing": "on-demand",
+            "read": 5,
+            "write": 5
+          }
+        }
+      ],
+      "connections": [
+        {
+          "from": "api",
+          "to": "fn"
+        },
+        {
+          "from": "fn",
+          "to": "logs"
+        }
+      ]
+    }
+  },
+  "refs": [
+    "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html",
+    "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html",
+    "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html"
+  ],
+  "checkedOn": "2026-12-04"
+}
