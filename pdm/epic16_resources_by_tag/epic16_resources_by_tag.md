@@ -30,7 +30,7 @@ tf-demo was applied to a separate emulator with `default_tags { Project = "tf-de
 | An untagged resource never appears | M1 tags the whole stack |
 | **The emulator's Price List API (`GetProducts`) is a sample, not AWS's list.** Outside EC2 it holds one price per service: RDS only `db.t3.micro` at $0.017 (AWS: $0.018 for PostgreSQL), ElastiCache only `cache.t3.micro`, without `instanceType` or engine. EC2 gives dedicated the price of shared | M4 never prices from the emulator |
 | The emulator's Cost Explorer answers `NotImplemented` | No actual spend |
-| AWS's public price files need no credentials, but EC2's is 485 MB (us-east-1) | Too heavy for a 16 GB machine. M4 uses AWS's Price List API instead |
+| AWS's public price files need no credentials, but EC2's is 485 MB (us-east-1) | Too heavy to load on a 16 GB machine. M4 uses AWS's Price List API instead. Later (epic 18 M0) `make prices` **streams** them line by line and saves only what the cost rules need in `prices/<region>.json`, used without credentials |
 
 ## Design
 ### M1: Terraform
@@ -86,7 +86,7 @@ An **estimate** of what the tagged resources would cost a month on AWS, on deman
 - **What is counted** comes from the emulator: each instance's type, its volumes' size and type, a public IPv4 address, each database's class, engine and storage, each cache's node type and node count, each load balancer's hours, NAT gateways, secrets, the size stored in each bucket and table.
 - **Prices** come from **AWS's real Price List API** (`GetProducts`, free), signed with your own AWS credentials (the same as `TARGET=aws`: `AWS_PROFILE`, or the default chain). Only the filter (service, instance type, region) is sent. Prices are cached for a day.
 - **Paid per use** (Lambda, SQS, EventBridge requests, load balancer LCUs, data transfer) is shown as a price per unit, not added to the total.
-- **Without AWS credentials,** the page lists the resources and says how to add a profile. Nothing is guessed.
+- **Without AWS credentials,** the page lists the resources and says how to add a profile. Nothing is guessed. *(Since epic 18 M0: it uses AWS's public prices saved by `make prices`, and says so.)*
 - The page says it's an estimate: free tier, savings plans, reserved instances and taxes aren't counted.
 - API: `GET /api/v1/tags/cost?key=K&value=V` (same query and errors as `/tags/resources`):
 ```json
@@ -102,7 +102,7 @@ An **estimate** of what the tagged resources would cost a month on AWS, on deman
 ```
   - `items`: the same resources as `/tags/resources`, in the same order, without tags. `charge`: `fixed` (monthly lines), `use` (only per-use prices), `free`, `unpriced` (with a `note`). Decimals are strings: `unitPrice` as AWS's list gives it, without trailing zeros (the tier the quantity reaches); `monthly` rounded half up to cents per line; amounts are computed in integers, so both APIs give the same digits.
   - `perUse`: `{ label, unit, unitPrice }`, not in the total (Lambda, SQS, EventBridge, LCUs, on-demand DynamoDB, NAT data, secret API calls).
-  - `source`: `"aws"`, or `null` when there are no prices (`problem`) or nothing needed one. `problem`: `{ code, message }` with `NO_CREDENTIALS`, `ACCESS_DENIED` or `PRICE_LIST_FAILED`; the resources and quantities are still listed, with `null` prices. `unpriced`: monthly lines AWS's list has no price for.
+  - `source`: `"aws"`, `"saved"` (epic 18 M0, with `savedOn`), or `null` when there are no prices (`problem`) or nothing needed one. `problem`: `{ code, message }` with `NO_PRICES` (was `NO_CREDENTIALS` before saved prices), `ACCESS_DENIED` or `PRICE_LIST_FAILED`; the resources and quantities are still listed, with `null` prices. `unpriced`: monthly lines AWS's list has no price for.
 
 ## Scope
 **In scope:** M1 and M2 as above. M3: the diagram and the `.drawio` download. M4: the monthly estimate.

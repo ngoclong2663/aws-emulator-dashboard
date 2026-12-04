@@ -29,6 +29,7 @@ make backend-check     # cargo fmt --check + clippy -D warnings (the host's Rust
 make backend-test      # Rust unit tests
 make parity            # compare the Next.js and Rust APIs (needs both running: make web-rust)
 make build             # production build
+make prices            # save AWS's public prices in prices/ for the Cost tabs (no AWS credentials; downloads several GB)
 make tf-apply          # apply infra/terraform-example to the emulator (AWS provider 5.x; tf-plan / tf-destroy)
 make tf-apply TARGET=aws  # the same stack on your AWS account, with your credentials (asks first; billed)
 make tf-apply TF_DIR=design-<name>  # a design's Terraform from /designer, unzipped in infra/design-<name>/

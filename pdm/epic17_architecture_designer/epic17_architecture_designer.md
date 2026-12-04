@@ -130,7 +130,7 @@ The browser turns each component into the fact epic 16 reads from the emulator (
 | POST | `/api/v1/cost/estimate` | `{ region, items: [{ id, name, service, type, fact }] }` | The same shape as `GET /api/v1/tags/cost` (`TTagCost`), with `id` in place of `arn` and no `vpcId` |
 
 - `items`: 1 to 100, IDs unique; `fact` is null (free or unknown kinds) or one of the `TCostFact` kinds with its fields (text: 1 to 64 letters, digits, spaces or `. _ -`; whole numbers with a maximum; booleans); `region` like `us-east-1`. Else `400 VALIDATION_FAILED` with `details.fields.region` or `details.fields.items` (the first problem, "Resource 3: fact.sizeGb must be a whole number from 0 to 1000000"); a body that isn't a JSON object: `details.form`. Both APIs check by hand, so the messages are the same.
-- Same prices, rounding, `source`, `problem` (`NO_CREDENTIALS`, `ACCESS_DENIED`, `PRICE_LIST_FAILED`) and per-use rates as epic 16. `GET /tags/cost` and this route share the rules and the price cache.
+- Same prices, rounding, `source`, `problem` (`NO_PRICES`, `ACCESS_DENIED`, `PRICE_LIST_FAILED`) and per-use rates as epic 16. Without credentials, the saved public prices (epic 18 M0). `GET /tags/cost` and this route share the rules and the price cache.
 - The page asks again when the design changes (debounced, React Query keyed on the facts), so the total follows the form.
 - **Check:** tf-demo written as a design must cost **$70.91**, the same as epic 16 on the applied stack.
 
