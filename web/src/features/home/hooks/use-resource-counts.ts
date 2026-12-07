@@ -1,6 +1,8 @@
 import { useQueries } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
+import { fetchDistributions } from "@/features/cloudfront/api/cloudfront-api";
+import { cloudfrontKeys } from "@/features/cloudfront/query-keys";
 import { fetchTables } from "@/features/dynamodb/api/dynamodb-api";
 import { dynamodbKeys } from "@/features/dynamodb/query-keys";
 import { fetchInstances } from "@/features/ec2/api/ec2-api";
@@ -18,6 +20,8 @@ import { kinesisKeys } from "@/features/kinesis/query-keys";
 import { fetchKeys } from "@/features/kms/api/kms-api";
 import { kmsKeys } from "@/features/kms/query-keys";
 import { fetchFunctions } from "@/features/lambda/api/lambda-api";
+import { fetchZones } from "@/features/route53/api/route53-api";
+import { route53Keys } from "@/features/route53/query-keys";
 import { lambdaKeys } from "@/features/lambda/query-keys";
 import { fetchDatabases } from "@/features/rds/api/rds-api";
 import { rdsKeys } from "@/features/rds/query-keys";
@@ -53,6 +57,8 @@ const SOURCES: TSource[] = [
   source("ec2", "Load balancers", "/ec2/load-balancers", elbKeys.loadBalancers(), fetchLoadBalancers, (d) => d.loadBalancers.length),
   source("lambda", "Functions", "/lambda/functions", lambdaKeys.functions(), fetchFunctions, (d) => d.functions.length),
   source("vpc", "VPCs", "/vpc", vpcKeys.list(), fetchVpcs, (d) => d.vpcs.length),
+  source("route53", "Hosted zones", "/route53", route53Keys.zones(), fetchZones, (d) => d.zones.length),
+  source("cloudfront", "Distributions", "/cloudfront", cloudfrontKeys.distributions(), fetchDistributions, (d) => d.distributions.length),
   source("rds", "Databases", "/rds/databases", rdsKeys.databases(), fetchDatabases, (d) => d.instances.length + d.clusters.length),
   source("elasticache", "Caches", "/elasticache/caches", cacheKeys.caches(), fetchCaches, (d) => d.caches.length),
   source("dynamodb", "Tables", "/dynamodb", dynamodbKeys.tables(), fetchTables, (d) => d.tables.length),

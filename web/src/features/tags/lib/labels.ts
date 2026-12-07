@@ -125,6 +125,12 @@ export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn
       return `/kinesis/stream?name=${enc(id)}`;
     case "kms:key":
       return `/kms/key?id=${enc(id)}`;
+    case "route53:hostedzone":
+      return `/route53/zone?id=${enc(id)}`;
+    case "route53:healthcheck":
+      return `/route53/health-checks/view?id=${enc(id)}`;
+    case "cloudfront:distribution":
+      return `/cloudfront/distribution?id=${enc(id)}`;
     default:
       return null;
   }

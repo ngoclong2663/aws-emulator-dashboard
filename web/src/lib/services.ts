@@ -3,6 +3,7 @@ import {
   CylinderIcon,
   DatabaseIcon,
   DraftingCompassIcon,
+  GlobeIcon,
   GraduationCapIcon,
   ActivityIcon,
   KeyRoundIcon,
@@ -12,6 +13,7 @@ import {
   MemoryStickIcon,
   NetworkIcon,
   ServerIcon,
+  SignpostIcon,
   SlidersHorizontalIcon,
   SquareFunctionIcon,
   Table2Icon,
@@ -20,7 +22,7 @@ import {
   WaypointsIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "iam", "resources", "designer", "course"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "iam", "resources", "designer", "course"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Analytics" | "Security and identity" | "Management";
@@ -94,6 +96,35 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/vpc",
     sections: [{ links: [{ label: "Your VPCs", href: "/vpc" }] }],
     keywords: "virtual private cloud network subnet route table security group gateway",
+  },
+  route53: {
+    id: "route53",
+    name: "Route 53",
+    title: "Route 53",
+    description: "DNS zones, records, routing policies and health checks",
+    category: "Networking",
+    icon: SignpostIcon,
+    href: "/route53",
+    sections: [
+      {
+        links: [
+          { label: "Hosted zones", href: "/route53" },
+          { label: "Health checks", href: "/route53/health-checks" },
+        ],
+      },
+    ],
+    keywords: "route 53 route53 dns domain hosted zone record alias cname weighted failover latency geolocation multivalue health check",
+  },
+  cloudfront: {
+    id: "cloudfront",
+    name: "CloudFront",
+    title: "Amazon CloudFront",
+    description: "Distributions: origins, cache behaviours, edge functions and geo restriction",
+    category: "Networking",
+    icon: GlobeIcon,
+    href: "/cloudfront",
+    sections: [{ links: [{ label: "Distributions", href: "/cloudfront" }] }],
+    keywords: "cloudfront cdn distribution edge cache origin oac invalidation signed url function geo restriction",
   },
   rds: {
     id: "rds",
