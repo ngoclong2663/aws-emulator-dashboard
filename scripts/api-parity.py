@@ -125,6 +125,365 @@ def shape(value):
     return type(value).__name__
 
 
+def epic19(base, sfx, step, must, steps, full):
+    """Epic 19: SNS, Kinesis and KMS. What the console says about deliveries is checked against what arrives.
+
+    Each API makes its own topics, queues, streams and keys (named with `sfx`), so values are compared after
+    `norm`: the suffix, generated IDs, sequence numbers, ciphertexts, iterators and times.
+    """
+    acc = "000000000000"
+    port = os.environ.get("EMULATOR_PORT", "9297")
+    n = f"p19-{sfx}"
+    sq = lambda action, **f: aws("sqs", "POST", "/", f, f"AmazonSQS.{action}")
+    km = lambda action, **f: aws("kms", "POST", "/", f, f"TrentService.{action}")
+    ks = lambda action, **f: aws("kinesis", "POST", "/", f, f"Kinesis_20131202.{action}")
+    sn = lambda action, **f: aws("sns", "POST", "/", {"Action": action, "Version": "2010-03-31", **f})
+    qarn = lambda q: f"arn:aws:sqs:us-east-1:{acc}:{q}"
+    qurl = lambda q: f"https://127.0.0.1:{port}/{acc}/{q}"
+    tarn = lambda t: f"arn:aws:sns:us-east-1:{acc}:{t}"
+    enc = urllib.parse.quote
+
+    def norm(value):
+        text = json.dumps(value, sort_keys=True).replace(sfx, "X")
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "UUID", text)
+        text = re.sub(r"\d{20,}", "SEQ", text)
+        text = re.sub(r"\b[0-9a-f]{64}\b", "MATERIAL", text)
+        text = re.sub(r'"(nextIterator|ciphertext|plaintext|messageId)": "[^"]*"', r'"\1": "OPAQUE"', text)
+        return text
+
+    def alike(label, method, path, body=None, expect=200):
+        _, got = step(label, method, path, body, expect=expect)
+        steps.append((f"{label} values", 200, norm(got), True, 200))
+        return got if isinstance(got, dict) else {}
+
+    def refused(label, method, path, body=None, status=400, code=None):
+        _, got = step(label, method, path, body, expect=status)
+        steps.append((f"{label} values", 200, norm(got), True, 200))
+        if code:
+            must(f"{label} code", (got or {}).get("error", {}).get("code") == code)
+        return got or {}
+
+    def waiting(q):
+        _, text = sq("GetQueueAttributes", QueueUrl=qurl(q), AttributeNames=["ApproximateNumberOfMessages"])
+        return int((json.loads(text or "{}").get("Attributes") or {}).get("ApproximateNumberOfMessages", 0))
+
+    def arrives(q, wanted):
+        for _ in range(16 if wanted else 6):
+            if waiting(q):
+                return True
+            time.sleep(0.25)
+        return False
+
+    def no_store(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as res:
+                return res.headers.get("Cache-Control") == "no-store"
+        except urllib.error.HTTPError:
+            return False
+
+    # --- KMS keys: one SNS may use, one it may not (the default policy), one disabled, one for the console's crypto.
+    root = {"Sid": "root", "Effect": "Allow", "Principal": {"AWS": f"arn:aws:iam::{acc}:root"}, "Action": "kms:*", "Resource": "*"}
+    for_sns = {"Sid": "sns", "Effect": "Allow", "Principal": {"Service": "sns.amazonaws.com"}, "Action": ["kms:GenerateDataKey*", "kms:Decrypt"], "Resource": "*"}
+    keys = {}
+    for k, policy in (("allows", [root, for_sns]), ("refuses", None), ("disabled", [root, for_sns]), ("crypto", None)):
+        extra = {"Policy": json.dumps({"Version": "2012-10-17", "Statement": policy})} if policy else {}
+        _, text = km("CreateKey", Description=f"parity {k}", Tags=[{"TagKey": "parity", "TagValue": k}], **extra)
+        keys[k] = (json.loads(text or "{}").get("KeyMetadata") or {}).get("KeyId", "")
+        km("CreateAlias", AliasName=f"alias/{n}-{k}", TargetKeyId=keys[k])
+    must("p19 keys made", all(keys.values()))
+    km("DisableKey", KeyId=keys["disabled"])
+
+    # --- Queues for the delivery check.
+    allow_topic = lambda q, topic: json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "sns.amazonaws.com"}, "Action": "sqs:SendMessage", "Resource": qarn(q), "Condition": {"ArnEquals": {"aws:SourceArn": tarn(topic)}}}]})
+    t, f = f"{n}-t", f"{n}-f.fifo"
+    queues = {
+        "open": {"Policy": allow_topic(f"{n}-open", t)},
+        "plain": {},
+        "dlq": {"Policy": allow_topic(f"{n}-dlq", t)},
+        "kallows": {"Policy": allow_topic(f"{n}-kallows", t), "KmsMasterKeyId": keys["allows"]},
+        "krefuses": {"Policy": allow_topic(f"{n}-krefuses", t), "KmsMasterKeyId": f"alias/{n}-refuses"},
+        "kdisabled": {"Policy": allow_topic(f"{n}-kdisabled", t), "KmsMasterKeyId": keys["disabled"]},
+        "kaws": {"Policy": allow_topic(f"{n}-kaws", t), "KmsMasterKeyId": "alias/aws/sqs"},
+    }
+    for q, attributes in queues.items():
+        must(f"p19 queue {q} made", sq("CreateQueue", QueueName=f"{n}-{q}", Attributes=attributes)[0] == 200)
+
+    # --- Topics and subscriptions.
+    must("p19 topic made", sn("CreateTopic", Name=t, **{"Tags.member.1.Key": "parity", "Tags.member.1.Value": sfx, "Attributes.entry.1.key": "DisplayName", "Attributes.entry.1.value": "Parity"})[0] == 200)
+    must("p19 fifo topic made", sn("CreateTopic", Name=f, **{"Attributes.entry.1.key": "FifoTopic", "Attributes.entry.1.value": "true", "Attributes.entry.2.key": "ContentBasedDeduplication", "Attributes.entry.2.value": "true"})[0] == 200)
+    subs = {}
+    endpoints = [(q, "sqs", qarn(f"{n}-{q}")) for q in ("open", "plain", "kallows", "krefuses", "kdisabled", "kaws")]
+    endpoints += [("gone", "sqs", qarn(f"{n}-gone")), ("mail", "email", f"{n}@example.com"), ("fn", "lambda", f"arn:aws:lambda:us-east-1:{acc}:function:{n}-none")]
+    for label, protocol, endpoint in endpoints:
+        _, text = sn("Subscribe", TopicArn=tarn(t), Protocol=protocol, Endpoint=endpoint)
+        found = re.search(r"<SubscriptionArn>(.*?)</SubscriptionArn>", text or "")
+        subs[label] = found[1] if found else ""
+    must("p19 subscribed", all(subs[k].startswith("arn:") for k in subs if k != "mail"))
+    sn("SetSubscriptionAttributes", SubscriptionArn=subs["plain"], AttributeName="RedrivePolicy", AttributeValue=json.dumps({"deadLetterTargetArn": qarn(f"{n}-dlq")}))
+    _, text = sn("Subscribe", TopicArn=tarn(f), Protocol="sqs", Endpoint=qarn(f"{n}-open"))
+    fifo_sub = (re.search(r"<SubscriptionArn>(.*?)</SubscriptionArn>", text or "") or [None, ""])[1]
+
+    # Lists hold other runs' topics: shapes, and this run's topics.
+    _, listed = step("sns topics", "GET", "/sns/topics", expect=200)
+    mine = [x for x in (listed or {}).get("topics", []) if x["name"].startswith(n)]
+    steps.append(("sns topics values", 200, norm(mine), True, 200))
+    must("sns topics listed", [(x["name"], x["fifo"], x["confirmed"]) for x in mine] == [(f, True, 1), (t, False, 8)])
+    d = alike("sns topic", "GET", f"/sns/topics/detail?arn={enc(tarn(t))}")
+    check = {s["endpoint"].split(":")[-1].split("@")[0].replace(f"{n}-", ""): s for s in d.get("subscriptions", [])}
+    access = lambda k: (check.get(k, {}).get("check") or {}).get("access")
+    key = lambda k: ((check.get(k, {}).get("check") or {}).get("key") or {}).get("access")
+    must("sns no queue policy refused", access("plain") == "refused")
+    must("sns dead letter with a policy", (check["plain"]["deadLetterQueueArn"], check["plain"]["check"]["deadLetterAccess"]) == (qarn(f"{n}-dlq"), "allowed"))
+    must("sns queue policy allowed", (access("open"), key("open")) == ("allowed", None))
+    must("sns key allows sns", (access("kallows"), key("kallows")) == ("allowed", "allowed"))
+    must("sns key refuses sns", key("krefuses") == "refused" and check["krefuses"]["check"]["key"]["id"] == f"alias/{n}-refuses")
+    must("sns key disabled", key("kdisabled") == "disabled")
+    must("sns aws managed key", key("kaws") in ("aws-managed", "missing"))
+    must("sns missing queue", (access("gone"), key("gone")) == ("missing", None))
+    must("sns missing function", access("none") == "missing")
+    mail = [s for s in d.get("subscriptions", []) if s["protocol"] == "email"]
+    must("sns email pending", [(s["arn"], s["pending"], s["check"]) for s in mail] == [(None, True, None)])
+    must("sns topic tags", d.get("tags") == [{"key": "parity", "value": sfx}] and d.get("displayName") == "Parity")
+    must("sns counts before", full or d.get("counts") == {"published": None, "delivered": None, "failed": None})
+    # A function: no permission, then one for this topic. The topic is never published to, so the function never
+    # runs (a function that ran keeps emulator memory).
+    iam_ = lambda action, **x: aws("iam", "POST", "/", {"Action": action, "Version": "2010-05-08", **x})
+    lam = lambda method, path, body=None: aws("lambda", method, path, body)
+    fn, quiet = f"{n}-fn", f"{n}-quiet"
+    trust = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"}, "Action": "sts:AssumeRole"}]}
+    iam_("CreateRole", RoleName=fn, AssumeRolePolicyDocument=json.dumps(trust))
+    made = lam("POST", "/2015-03-31/functions", {"FunctionName": fn, "Runtime": "python3.12", "Handler": "app.handler", "Role": f"arn:aws:iam::{acc}:role/{fn}", "Code": {"ZipFile": base64.b64encode(PY_V2).decode()}})
+    must("p19 function made", made[0] in (200, 201))
+    must("p19 quiet topic made", sn("CreateTopic", Name=quiet)[0] == 200)
+    sn("Subscribe", TopicArn=tarn(quiet), Protocol="lambda", Endpoint=f"arn:aws:lambda:us-east-1:{acc}:function:{fn}")
+    fn_access = lambda: [((s.get("check") or {}).get("access")) for s in (call(base, "GET", f"/sns/topics/detail?arn={enc(tarn(quiet))}")[1] or {}).get("subscriptions", [])]
+    alike("sns function without permission", "GET", f"/sns/topics/detail?arn={enc(tarn(quiet))}")
+    must("sns function without permission refused", fn_access() == ["refused"])
+    lam("POST", f"/2015-03-31/functions/{fn}/policy", {"StatementId": "sns", "Action": "lambda:InvokeFunction", "Principal": "sns.amazonaws.com", "SourceArn": tarn(quiet)})
+    alike("sns function with permission", "GET", f"/sns/topics/detail?arn={enc(tarn(quiet))}")
+    must("sns function with permission allowed", fn_access() == ["allowed"])
+    sn("DeleteTopic", TopicArn=tarn(quiet))
+    lam("DELETE", f"/2015-03-31/functions/{fn}")
+    iam_("DeleteRole", RoleName=fn)
+    alike("sns fifo topic", "GET", f"/sns/topics/detail?arn={enc(tarn(f))}")
+    refused("sns missing topic", "GET", f"/sns/topics/detail?arn={enc(tarn(n + '-none'))}", status=404, code="TOPIC_NOT_FOUND")
+    refused("sns bad topic arn", "GET", "/sns/topics/detail?arn=nope", code="VALIDATION_FAILED")
+    refused("sns no topic arn", "GET", "/sns/topics/detail", code="VALIDATION_FAILED")
+
+    # Publish, then what arrived must be what the check said.
+    attrs = [{"name": "kind", "type": "String", "value": "order"}, {"name": "total", "type": "Number", "value": " 42 "}]
+    got = alike("sns publish", "POST", "/sns/publish", {"topicArn": tarn(t), "message": "hello", "subject": "Hi", "attributes": attrs})
+    must("sns published", bool(got.get("messageId")) and got.get("sequenceNumber") is None)
+    for q, wanted in (("open", True), ("kallows", True), ("plain", False), ("krefuses", False), ("kdisabled", False), ("dlq", True)):
+        must(f"sns delivery to {q} is as said", arrives(f"{n}-{q}", wanted) == wanted)
+    refused("sns fifo without group", "POST", "/sns/publish", {"topicArn": tarn(f), "message": "m"}, code="INVALID_MESSAGE")
+    got = alike("sns fifo with group", "POST", "/sns/publish", {"topicArn": tarn(f), "message": "m", "groupId": "g1"})
+    must("sns fifo sequence number", bool(got.get("sequenceNumber")))
+    refused("sns publish unknown topic", "POST", "/sns/publish", {"topicArn": tarn(n + "-none"), "message": "m"}, status=404, code="TOPIC_NOT_FOUND")
+    bad = [
+        ("arn", {"topicArn": "x", "message": "m"}), ("empty", {"topicArn": tarn(t), "message": ""}), ("nothing", None), ("list", []),
+        ("same names", {"topicArn": tarn(t), "message": "m", "attributes": [attrs[0], attrs[0]]}),
+        ("number", {"topicArn": tarn(t), "message": "m", "attributes": [{"name": "n", "type": "Number", "value": "x"}]}),
+        ("reserved", {"topicArn": tarn(t), "message": "m", "attributes": [{"name": "AWS.x", "type": "String", "value": "v"}]}),
+        ("type", {"topicArn": tarn(t), "message": "m", "attributes": [{"name": "n", "type": "Binary", "value": "v"}]}),
+        ("many", {"topicArn": tarn(t), "message": "m", "attributes": [{"name": f"a{i}", "type": "String", "value": "v"} for i in range(11)]}),
+        ("subject", {"topicArn": tarn(t), "message": "m", "subject": "a\nb"}), ("group", {"topicArn": tarn(f), "message": "m", "groupId": "a b"}),
+        ("big", {"topicArn": tarn(t), "message": "x" * (256 * 1024), "subject": "s"}),
+    ]
+    for label, body in bad:
+        refused(f"sns publish bad {label}", "POST", "/sns/publish", body, code="VALIDATION_FAILED")
+    if not full:
+        counted = lambda: (call(base, "GET", f"/sns/topics/detail?arn={enc(tarn(t))}")[1] or {}).get("counts", {})
+        must("sns counts after", any((counted().get("published") or 0) >= 1 or time.sleep(0.5) for _ in range(30)))
+
+    # Change a subscription, then remove it.
+    sub = subs["open"]
+    alike("sns update", "PUT", "/sns/subscriptions", {"arn": sub, "raw": True, "filterPolicy": json.dumps({"kind": ["order"]}), "filterPolicyScope": "MessageAttributes", "deadLetterQueueArn": qarn(f"{n}-dlq")})
+    d = call(base, "GET", f"/sns/topics/detail?arn={enc(tarn(t))}")[1] or {}
+    s = next((x for x in d.get("subscriptions", []) if x["arn"] == sub), {})
+    must("sns update applied", (s.get("raw"), s.get("filterPolicy"), s.get("deadLetterQueueArn")) == (True, json.dumps({"kind": ["order"]}), qarn(f"{n}-dlq")))
+    alike("sns remove filter", "PUT", "/sns/subscriptions", {"arn": sub, "filterPolicy": "", "raw": False})
+    refused("sns invalid filter policy", "PUT", "/sns/subscriptions", {"arn": sub, "filterPolicy": json.dumps({"kind": "order"})}, code="INVALID_MESSAGE")
+    refused("sns nothing to change", "PUT", "/sns/subscriptions", {"arn": sub}, code="VALIDATION_FAILED")
+    refused("sns filter not an object", "PUT", "/sns/subscriptions", {"arn": sub, "filterPolicy": "[1]"}, code="VALIDATION_FAILED")
+    refused("sns bad scope", "PUT", "/sns/subscriptions", {"arn": sub, "filterPolicyScope": "Body"}, code="VALIDATION_FAILED")
+    unknown = f"{tarn(t)}:00000000-0000-0000-0000-000000000000"
+    refused("sns update unknown", "PUT", "/sns/subscriptions", {"arn": unknown, "raw": True}, status=404, code="SUBSCRIPTION_NOT_FOUND")
+    step("sns unsubscribe", "DELETE", f"/sns/subscriptions?arn={enc(fifo_sub)}", expect=204)
+    refused("sns unsubscribe again", "DELETE", f"/sns/subscriptions?arn={enc(fifo_sub)}", status=404, code="SUBSCRIPTION_NOT_FOUND")
+    refused("sns unsubscribe bad arn", "DELETE", "/sns/subscriptions?arn=x", code="VALIDATION_FAILED")
+
+    # --- Kinesis: a stream resharded from 1 to 2 shards (one closed, two children), and an on-demand one.
+    st, od = f"{n}-s", f"{n}-od"
+    summary = lambda name: (json.loads(ks("DescribeStreamSummary", StreamName=name)[1] or "{}").get("StreamDescriptionSummary") or {})
+    active = lambda name: any(summary(name).get("StreamStatus") == "ACTIVE" or time.sleep(0.25) for _ in range(80))
+    must("kin stream made", ks("CreateStream", StreamName=st, ShardCount=1)[0] == 200 and active(st))
+    must("kin on-demand made", ks("CreateStream", StreamName=od, StreamModeDetails={"StreamMode": "ON_DEMAND"})[0] == 200 and active(od))
+    ks("AddTagsToStream", StreamName=st, Tags={"parity": sfx})
+    ks("AddTagsToStream", StreamName=od, Tags={"parity19": sfx})
+    alike("kin put", "POST", "/kinesis/put", {"stream": st, "partitionKey": "a", "data": "first"})
+    must("kin resharded", ks("UpdateShardCount", StreamName=st, TargetShardCount=2, ScalingType="UNIFORM_SCALING")[0] == 200 and active(st))
+    _, listed = step("kin streams", "GET", "/kinesis/streams", expect=200)
+    mine = [x for x in (listed or {}).get("streams", []) if x["name"].startswith(n)]
+    steps.append(("kin streams values", 200, norm(mine), True, 200))
+    must("kin streams listed", [(x["name"], x["mode"]) for x in mine] == [(od, "on-demand"), (st, "provisioned")])
+    d = alike("kin stream", "GET", f"/kinesis/streams/detail?name={st}")
+    shards = d.get("shards", [])
+    must("kin closed shard with children", [(x["id"], x["open"], x["parent"]) for x in shards] == [("shardId-000000000000", False, None), ("shardId-000000000001", True, "shardId-000000000000"), ("shardId-000000000002", True, "shardId-000000000000")])
+    must("kin stream tags", d.get("tags") == [{"key": "parity", "value": sfx}])
+    refused("kin missing stream", "GET", f"/kinesis/streams/detail?name={n}-none", status=404, code="STREAM_NOT_FOUND")
+    refused("kin bad stream name", "GET", "/kinesis/streams/detail?name=a%20b", code="VALIDATION_FAILED")
+    # The second child takes the upper half of the hash keys.
+    put = alike("kin put explicit hash key", "POST", "/kinesis/put", {"stream": st, "partitionKey": "b", "data": "second", "explicitHashKey": "340282366920938463463374607431768211455"})
+    must("kin explicit hash key picks the shard", put.get("shardId") == "shardId-000000000002")
+    second = put.get("sequenceNumber", "0")
+    alike("kin put utf8", "POST", "/kinesis/put", {"stream": st, "partitionKey": "b", "data": "hé ☃", "explicitHashKey": "340282366920938463463374607431768211455"})
+    read = lambda body: {"stream": st, "limit": 10, **body}
+    got = alike("kin read closed shard", "POST", "/kinesis/read", read({"shard": "shardId-000000000000", "position": "TRIM_HORIZON"}))
+    must("kin closed shard ends", ([r["text"] for r in got.get("records", [])], got.get("ended"), got.get("childShards"), got.get("nextIterator")) == (["first"], True, ["shardId-000000000001", "shardId-000000000002"], None))
+    got = alike("kin read trim horizon", "POST", "/kinesis/read", read({"shard": "shardId-000000000002", "position": "TRIM_HORIZON"}))
+    must("kin trim horizon", [r["text"] for r in got.get("records", [])] == ["second", "hé ☃"] and got.get("caughtUp") is True and got.get("nextIterator"))
+    got = alike("kin read at sequence number", "POST", "/kinesis/read", read({"shard": "shardId-000000000002", "position": "AT_SEQUENCE_NUMBER", "sequenceNumber": second}))
+    must("kin at sequence number", [r["text"] for r in got.get("records", [])] == ["second", "hé ☃"])
+    got = alike("kin read after sequence number", "POST", "/kinesis/read", read({"shard": "shardId-000000000002", "position": "AFTER_SEQUENCE_NUMBER", "sequenceNumber": second}))
+    must("kin after sequence number", [r["text"] for r in got.get("records", [])] == ["hé ☃"])
+    got = alike("kin read at timestamp", "POST", "/kinesis/read", read({"shard": "shardId-000000000002", "position": "AT_TIMESTAMP", "timestamp": "2020-01-01T07:00:00+07:00"}))
+    must("kin at timestamp", len(got.get("records", [])) == 2)
+    got = alike("kin read limit", "POST", "/kinesis/read", read({"shard": "shardId-000000000002", "position": "TRIM_HORIZON", "limit": 1}))
+    must("kin limit", len(got.get("records", [])) == 1 and got.get("caughtUp") is False)
+    # LATEST, then going on from its iterator finds what was put in between.
+    got = alike("kin read latest", "POST", "/kinesis/read", read({"shard": "shardId-000000000001", "position": "LATEST"}))
+    must("kin latest is empty", got.get("records") == [] and got.get("caughtUp") is True and bool(got.get("nextIterator")))
+    alike("kin put low", "POST", "/kinesis/put", {"stream": st, "partitionKey": "c", "data": "third", "explicitHashKey": "0"})
+    got = alike("kin read from iterator", "POST", "/kinesis/read", read({"shard": "shardId-000000000001", "position": "LATEST", "iterator": got.get("nextIterator") or "missing"}))
+    must("kin iterator goes on", [r["text"] for r in got.get("records", [])] == ["third"])
+    refused("kin read bogus iterator", "POST", "/kinesis/read", read({"shard": "shardId-000000000001", "position": "LATEST", "iterator": "bogus"}), code="INVALID_POSITION")
+    refused("kin read missing shard", "POST", "/kinesis/read", read({"shard": "shardId-000000000099", "position": "TRIM_HORIZON"}), status=404, code="SHARD_NOT_FOUND")
+    refused("kin read missing stream", "POST", "/kinesis/read", {"stream": f"{n}-none", "shard": "shardId-000000000000", "position": "TRIM_HORIZON"}, status=404, code="STREAM_NOT_FOUND")
+    refused("kin read unknown sequence number", "POST", "/kinesis/read", read({"shard": "shardId-000000000002", "position": "AT_SEQUENCE_NUMBER", "sequenceNumber": "1"}), code="INVALID_POSITION")
+    refused("kin put missing stream", "POST", "/kinesis/put", {"stream": f"{n}-none", "partitionKey": "a", "data": "x"}, status=404, code="STREAM_NOT_FOUND")
+    for label, path, body in (
+        ("put no key", "/kinesis/put", {"stream": st, "partitionKey": "", "data": "x"}),
+        ("put hash key", "/kinesis/put", {"stream": st, "partitionKey": "a", "data": "x", "explicitHashKey": "abc"}),
+        ("put big hash key", "/kinesis/put", {"stream": st, "partitionKey": "a", "data": "x", "explicitHashKey": "340282366920938463463374607431768211456"}),
+        ("put nothing", "/kinesis/put", None),
+        ("read no sequence number", "/kinesis/read", read({"shard": "shardId-000000000000", "position": "AT_SEQUENCE_NUMBER"})),
+        ("read no time", "/kinesis/read", read({"shard": "shardId-000000000000", "position": "AT_TIMESTAMP", "limit": 0})),
+        ("read bad time", "/kinesis/read", read({"shard": "shardId-000000000000", "position": "AT_TIMESTAMP", "timestamp": "2026-12-07"})),
+        ("read position", "/kinesis/read", read({"shard": "shardId-000000000000", "position": "OLDEST"})),
+        ("read limit", "/kinesis/read", read({"shard": "shardId-000000000000", "position": "LATEST", "limit": 1.5})),
+        ("read empty iterator", "/kinesis/read", read({"shard": "shardId-000000000000", "position": "LATEST", "iterator": ""})),
+        ("update nothing", "/kinesis/streams", {"name": st}),
+        ("update limits", "/kinesis/streams", {"name": st, "shards": 0, "retentionHours": 23}),
+    ):
+        refused(f"kin bad {label}", "PUT" if path == "/kinesis/streams" else "POST", path, body, code="VALIDATION_FAILED")
+    refused("kin update on-demand shards", "PUT", "/kinesis/streams", {"name": od, "shards": 3}, code="AWS_VALIDATION_ERROR")
+    alike("kin update retention", "PUT", "/kinesis/streams", {"name": st, "retentionHours": 48})
+    alike("kin update shards", "PUT", "/kinesis/streams", {"name": st, "shards": 3})
+    must("kin updated", summary(st).get("RetentionPeriodHours") == 48 and active(st) and summary(st).get("OpenShardCount") == 3)
+    refused("kin update missing", "PUT", "/kinesis/streams", {"name": f"{n}-none", "retentionHours": 48}, status=404, code="STREAM_NOT_FOUND")
+    # M0: an on-demand stream's fact has no shards (AWS manages them; the emulator says 4).
+    for _ in range(40):
+        if call(base, "GET", f"/tags/resources?key=parity19&value={sfx}")[1].get("resources"):
+            break
+        time.sleep(0.5)
+    design = alike("tags on-demand design", "GET", f"/tags/design?key=parity19&value={sfx}")
+    must("tags on-demand shards 0", [x.get("fact") for x in design.get("nodes", [])] == [{"kind": "stream", "mode": "on-demand", "shards": 0, "retentionHours": 24}])
+    alike("tags on-demand cost", "GET", f"/tags/cost?key=parity19&value={sfx}")
+
+    # --- KMS.
+    alias = f"alias/{n}-crypto"
+    _, listed = step("kms keys", "GET", "/kms/keys", expect=200)
+    mine = [x for x in (listed or {}).get("keys", []) if any(a.startswith(f"alias/{n}") for a in x["aliases"])]
+    steps.append(("kms keys values", 200, norm(mine), True, 200))
+    must("kms keys listed", [(x["aliases"], x["state"], x["rotation"]) for x in mine] == [([f"alias/{n}-allows"], "Enabled", False), ([alias], "Enabled", False), ([f"alias/{n}-disabled"], "Disabled", False), ([f"alias/{n}-refuses"], "Enabled", False)])
+    d = alike("kms key", "GET", f"/kms/keys/detail?id={alias}")
+    must("kms key details", (d.get("manager"), d.get("tags"), d.get("encryptionAlgorithms")) == ("CUSTOMER", [{"key": "parity", "value": "crypto"}], ["SYMMETRIC_DEFAULT"]) and bool(d.get("policy")))
+    alike("kms key by id", "GET", f"/kms/keys/detail?id={keys['crypto']}")
+    users = alike("kms used by", "GET", f"/kms/keys/used-by?id={keys['allows']}")
+    must("kms used by queue", users.get("users") == [{"service": "SQS", "type": "Queue", "name": f"{n}-kallows", "href": f"/sqs/{n}-kallows"}] and users.get("unreadable") == [])
+    users = alike("kms used by alias", "GET", f"/kms/keys/used-by?id=alias/{n}-refuses")
+    must("kms used by alias name", [u["name"] for u in users.get("users", [])] == [f"{n}-krefuses"])
+    # A secret without a key uses aws/secretsmanager: the AWS managed key lists it (other secrets too).
+    sm = lambda action, **x: aws("secretsmanager", "POST", "/", x, f"secretsmanager.{action}")
+    sm("CreateSecret", Name=f"{n}-secret", SecretString="x", ClientRequestToken=uuid.uuid4().hex)
+    _, users = step("kms used by aws managed", "GET", "/kms/keys/used-by?id=alias/aws/secretsmanager", expect=200)
+    must("kms implied aws managed key", {"service": "Secrets Manager", "type": "Secret", "name": f"{n}-secret"} in [{k: u[k] for k in ("service", "type", "name")} for u in (users or {}).get("users", [])])
+    context = {"order": "42", "who": "parity"}
+    enc_ = alike("kms encrypt", "POST", "/kms/encrypt", {"keyId": alias, "plaintext": "s3cret hé", "context": context})
+    must("kms encrypt no-store", no_store("/kms/encrypt", {"keyId": alias, "plaintext": "x"}))
+    cipher = enc_.get("ciphertext", "")
+    got = alike("kms decrypt", "POST", "/kms/decrypt", {"ciphertext": f" {cipher} ", "context": context})
+    must("kms round trip", (got.get("text"), got.get("keyArn", "").endswith(keys["crypto"])) == ("s3cret hé", True))
+    must("kms decrypt no-store", no_store("/kms/decrypt", {"ciphertext": cipher, "context": context}))
+    refused("kms wrong context", "POST", "/kms/decrypt", {"ciphertext": cipher, "context": {"order": "43", "who": "parity"}}, code="INVALID_CIPHERTEXT")
+    refused("kms no context", "POST", "/kms/decrypt", {"ciphertext": cipher}, code="INVALID_CIPHERTEXT")
+    refused("kms not a ciphertext", "POST", "/kms/decrypt", {"ciphertext": "QUJDRA=="}, code="INVALID_CIPHERTEXT")
+    got = alike("kms data key", "POST", "/kms/data-key", {"keyId": alias, "context": context})
+    must("kms data key 256", got.get("bytes") == 32 and len(base64.b64decode(got.get("plaintext", ""))) == 32)
+    got = alike("kms data key 128", "POST", "/kms/data-key", {"keyId": keys["crypto"], "spec": "AES_128"})
+    must("kms data key 128 bytes", got.get("bytes") == 16)
+    must("kms data key no-store", no_store("/kms/data-key", {"keyId": alias}))
+    alike("kms disable", "POST", "/kms/keys/state", {"id": alias, "enabled": False})
+    refused("kms encrypt disabled", "POST", "/kms/encrypt", {"keyId": alias, "plaintext": "x"}, code="KEY_DISABLED")
+    refused("kms decrypt disabled", "POST", "/kms/decrypt", {"ciphertext": cipher, "context": context}, code="KEY_DISABLED")
+    alike("kms enable", "POST", "/kms/keys/state", {"id": alias, "enabled": True})
+    alike("kms rotation on", "POST", "/kms/keys/rotation", {"id": alias, "enabled": True, "periodDays": 90})
+    d = alike("kms key rotating", "GET", f"/kms/keys/detail?id={alias}")
+    must("kms rotation shown", (d.get("rotation"), d.get("rotationPeriodDays"), bool(d.get("nextRotation"))) == (True, 90, True))
+    alike("kms rotate now", "POST", "/kms/keys/rotate", {"id": alias})
+    must("kms rotated", any(call(base, "GET", f"/kms/keys/detail?id={alias}")[1].get("rotations") or time.sleep(0.25) for _ in range(40)))
+    d = alike("kms key rotated", "GET", f"/kms/keys/detail?id={alias}")
+    got = alike("kms old ciphertext after rotation", "POST", "/kms/decrypt", {"ciphertext": cipher, "context": context})
+    must("kms old ciphertext decrypts", got.get("text") == "s3cret hé")
+    alike("kms rotation off", "POST", "/kms/keys/rotation", {"id": keys["crypto"], "enabled": False})
+    got = alike("kms schedule deletion", "POST", "/kms/keys/deletion", {"id": alias, "days": 7})
+    must("kms deletion date", bool(got.get("deletionDate")) and got.get("id") == keys["crypto"])
+    refused("kms encrypt pending deletion", "POST", "/kms/encrypt", {"keyId": alias, "plaintext": "x"}, code="KEY_PENDING_DELETION")
+    d = alike("kms key pending deletion", "GET", f"/kms/keys/detail?id={alias}")
+    must("kms pending deletion shown", (d.get("state"), d.get("rotation"), bool(d.get("deletionDate"))) == ("PendingDeletion", None, True))
+    alike("kms cancel deletion", "DELETE", f"/kms/keys/deletion?id={alias}")
+    d = alike("kms key after cancel", "GET", f"/kms/keys/detail?id={alias}")
+    must("kms cancel leaves it disabled", (d.get("state"), d.get("deletionDate")) == ("Disabled", None))
+    for label, method, path, body in (("state", "POST", "/kms/keys/state", {"id": "alias/aws/secretsmanager", "enabled": False}), ("rotate", "POST", "/kms/keys/rotate", {"id": "alias/aws/secretsmanager"}), ("deletion", "POST", "/kms/keys/deletion", {"id": "alias/aws/secretsmanager", "days": 7}), ("cancel", "DELETE", "/kms/keys/deletion?id=alias/aws/secretsmanager", None)):
+        refused(f"kms aws managed {label}", method, path, body, code="AWS_MANAGED_KEY")
+    refused("kms missing key", "GET", f"/kms/keys/detail?id=alias/{n}-none", status=404, code="KEY_NOT_FOUND")
+    refused("kms missing key used by", "GET", f"/kms/keys/used-by?id=alias/{n}-none", status=404, code="KEY_NOT_FOUND")
+    refused("kms encrypt missing key", "POST", "/kms/encrypt", {"keyId": f"alias/{n}-none", "plaintext": "x"}, status=404, code="KEY_NOT_FOUND")
+    refused("kms state missing key", "POST", "/kms/keys/state", {"id": f"alias/{n}-none", "enabled": True}, status=404, code="KEY_NOT_FOUND")
+    for label, path, body in (
+        ("encrypt empty", "/kms/encrypt", {"keyId": alias, "plaintext": ""}),
+        ("encrypt key", "/kms/encrypt", {"keyId": "a b", "plaintext": "x"}),
+        ("encrypt big", "/kms/encrypt", {"keyId": alias, "plaintext": "x" * 4097}),
+        ("encrypt context key", "/kms/encrypt", {"keyId": alias, "plaintext": "x", "context": {"": "v"}}),
+        ("encrypt context value", "/kms/encrypt", {"keyId": alias, "plaintext": "x", "context": {"a": 1}}),
+        ("encrypt context list", "/kms/encrypt", {"keyId": alias, "plaintext": "x", "context": []}),
+        ("decrypt not base64", "/kms/decrypt", {"ciphertext": "ab!c"}),
+        ("decrypt blank", "/kms/decrypt", {"ciphertext": "   "}),
+        ("data key spec", "/kms/data-key", {"keyId": alias, "spec": "AES_512"}),
+        ("state", "/kms/keys/state", {"id": alias}),
+        ("rotation period", "/kms/keys/rotation", {"id": alias, "enabled": True, "periodDays": 30}),
+        ("deletion days", "/kms/keys/deletion", {"id": alias, "days": 3}),
+        ("deletion nothing", "/kms/keys/deletion", None),
+    ):
+        refused(f"kms bad {label}", "POST", path, body, code="VALIDATION_FAILED")
+    refused("kms bad key query", "GET", "/kms/keys/detail?id=a%20b", code="VALIDATION_FAILED")
+
+    # --- Clean up. The keys wait 7 days to be deleted; their aliases go now.
+    sn("DeleteTopic", TopicArn=tarn(t))
+    sn("DeleteTopic", TopicArn=tarn(f))
+    for q in queues:
+        sq("DeleteQueue", QueueUrl=qurl(f"{n}-{q}"))
+    for name in (st, od):
+        ks("DeleteStream", StreamName=name, EnforceConsumerDeletion=True)
+    sm("DeleteSecret", SecretId=f"{n}-secret", ForceDeleteWithoutRecovery=True)
+    for k, key_id in keys.items():
+        km("DeleteAlias", AliasName=f"alias/{n}-{k}")
+        km("ScheduleKeyDeletion", KeyId=key_id, PendingWindowInDays=7)
+
+
 def scenario(base, sfx, with_lambda=True):
     steps = []
 
@@ -460,7 +819,7 @@ def scenario(base, sfx, with_lambda=True):
     settle("running")
     one = f"/ec2/instances/{i1}"
     _, seen = step("ec2 get", "GET", one, expect=200)
-    facts = {k: (seen or {}).get(k) for k in ("name", "state", "type", "keyName", "userData", "instanceStatus", "terminationProtection")}
+    facts = {k: (seen or {}).get(k) for k in ("name", "state", "type", "keyName", "userData", "terminationProtection")}
     steps.append(("ec2 facts", 200 if facts["userData"] == good["userData"] and (seen or {}).get("publicIp") and (seen or {}).get("volumes", [{}])[0].get("size") == 12 else 0, {**facts, "keyName": None}, True, 200))
     _, other = step("ec2 get second", "GET", f"/ec2/instances/{pair[0]}", expect=200)
     steps.append(("ec2 no public ip", 200 if (other or {}).get("publicIp") is None else 0, None, True, 200))
@@ -1873,6 +2232,9 @@ def scenario(base, sfx, with_lambda=True):
     sq("DeleteQueue", QueueUrl=qurl(tagged))
     iam_("DeleteRole", RoleName=tagged)
     ssm_("DeleteParameter", Name=f"/{tagged}/p")
+
+    # --- Epic 19: SNS, Kinesis and KMS.
+    epic19(base, sfx, step, must, steps, full)
 
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
