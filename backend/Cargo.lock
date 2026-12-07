@@ -42,12 +42,15 @@ dependencies = [
  "events",
  "figment",
  "iam",
+ "kinesis",
+ "kms",
  "lambda",
  "rds",
  "s3",
  "secrets",
  "serde",
  "shared",
+ "sns",
  "sqs",
  "ssm",
  "tags",
@@ -2540,6 +2543,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "kinesis"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-kinesis",
+ "aws-sdk-lambda",
+ "aws-smithy-types",
+ "axum",
+ "futures",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kms"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-dynamodb",
+ "aws-sdk-efs",
+ "aws-sdk-kinesis",
+ "aws-sdk-kms",
+ "aws-sdk-rds",
+ "aws-sdk-s3",
+ "aws-sdk-secretsmanager",
+ "aws-sdk-sns",
+ "aws-sdk-sqs",
+ "aws-sdk-ssm",
+ "aws-smithy-types",
+ "axum",
+ "futures",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "lambda"
 version = "0.1.0"
 dependencies = [
@@ -3693,6 +3742,28 @@ name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[package]]
+name = "sns"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-cloudwatch",
+ "aws-sdk-kms",
+ "aws-sdk-lambda",
+ "aws-sdk-sns",
+ "aws-sdk-sqs",
+ "axum",
+ "events",
+ "futures",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "socket2"

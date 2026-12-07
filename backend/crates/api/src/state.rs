@@ -5,11 +5,14 @@ use elasticache::ElastiCacheState;
 use elb::ElbState;
 use events::EventsState;
 use iam::IamState;
+use kinesis::KinesisState;
+use kms::KmsState;
 use lambda::LambdaState;
 use rds::RdsState;
 use s3::S3State;
 use secrets::SecretsState;
 use shared::aws::AwsClients;
+use sns::SnsState;
 use sqs::SqsState;
 use ssm::SsmState;
 use tags::TagsState;
@@ -32,6 +35,9 @@ pub struct AppState {
     pub events: EventsState,
     pub lambda: LambdaState,
     pub tags: TagsState,
+    pub sns: SnsState,
+    pub kinesis: KinesisState,
+    pub kms: KmsState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -115,5 +121,23 @@ impl FromRef<AppState> for LambdaState {
 impl FromRef<AppState> for TagsState {
     fn from_ref(app: &AppState) -> Self {
         app.tags.clone()
+    }
+}
+
+impl FromRef<AppState> for SnsState {
+    fn from_ref(app: &AppState) -> Self {
+        app.sns.clone()
+    }
+}
+
+impl FromRef<AppState> for KinesisState {
+    fn from_ref(app: &AppState) -> Self {
+        app.kinesis.clone()
+    }
+}
+
+impl FromRef<AppState> for KmsState {
+    fn from_ref(app: &AppState) -> Self {
+        app.kms.clone()
     }
 }

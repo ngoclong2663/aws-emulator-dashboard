@@ -1,5 +1,5 @@
-//! Whether a queue's or a function's policy lets a rule send to it. Follows what the emulator
-//! enforces (measured, for queues and for functions).
+//! Whether a queue's, a function's or a key's policy lets a sender use it. Follows what the
+//! emulator enforces (measured: EventBridge and SNS, for queues and for functions).
 
 use serde_json::{Map, Value};
 
@@ -8,12 +8,17 @@ use super::Access;
 pub struct Request<'a> {
     /// The queue or the function.
     pub resource_arn: &'a str,
-    /// The rule that sends.
+    /// The sender (a rule, a topic), matched by `aws:SourceArn`.
     pub rule_arn: &'a str,
     pub account_id: &'a str,
     /// Lowercase, as [`SEND_TO_QUEUE`] or [`INVOKE_FUNCTION`].
     pub actions: &'a [&'a str],
+    /// The sender's service principal; None is EventBridge's.
+    pub service: Option<&'a str>,
 }
+
+/// EventBridge's service principal, the sender when none is given.
+pub const EVENTS: &str = "events.amazonaws.com";
 
 /// The actions that let a rule send to a queue.
 pub const SEND_TO_QUEUE: &[&str] = &["sqs:sendmessage", "sqs:*", "*"];
@@ -53,7 +58,8 @@ fn like(pattern: &str, text: &str) -> bool {
 }
 
 /// None: something that isn't evaluated here.
-fn principal(statement: &Statement) -> Option<bool> {
+fn principal(statement: &Statement, r: &Request) -> Option<bool> {
+    let service = r.service.unwrap_or(EVENTS);
     let of = |p: &Statement, key: &str| -> Option<Vec<String>> {
         match p.get(key) {
             None => Some(vec![]),
@@ -64,10 +70,7 @@ fn principal(statement: &Statement) -> Option<bool> {
         Value::String(s) if s == "*" => Some(true),
         Value::Object(p) => {
             let (services, accounts) = (of(p, "Service")?, of(p, "AWS")?);
-            Some(
-                services.iter().any(|s| s == "events.amazonaws.com")
-                    || accounts.iter().any(|a| a == "*"),
-            )
+            Some(services.iter().any(|s| s == service) || accounts.iter().any(|a| a == "*"))
         }
         _ => None,
     }
@@ -115,7 +118,7 @@ fn applies(statement: &Statement, r: &Request) -> Option<bool> {
     if !actions.iter().any(sends) || !resources.iter().any(|x| like(x, r.resource_arn)) {
         return Some(false);
     }
-    let who = principal(statement);
+    let who = principal(statement, r);
     if who == Some(false) {
         return Some(false);
     }
@@ -169,6 +172,7 @@ mod tests {
         rule_arn: "arn:aws:events:us-east-1:000000000000:rule/r",
         account_id: "000000000000",
         actions: SEND_TO_QUEUE,
+        service: None,
     };
 
     fn of(statement: Value) -> Access {
@@ -237,6 +241,7 @@ mod tests {
             rule_arn: rule,
             account_id: "000000000000",
             actions: INVOKE_FUNCTION,
+            service: None,
         };
         let statement = |action: &str, condition: Value| {
             let mut s = json!({ "Sid": "s", "Effect": "Allow", "Principal": { "Service": "events.amazonaws.com" }, "Action": action, "Resource": function });
@@ -298,6 +303,80 @@ mod tests {
         let other =
             json!({ "Action": "sqs:ReceiveMessage", "Condition": { "Bool": { "x": "y" } } });
         assert_eq!(of(json!([allow(json!({})), allow(other)])), Access::Allowed);
+    }
+
+    /// SNS sends as sns.amazonaws.com: a statement for EventBridge doesn't let it in, and a key
+    /// policy's statements are read the same way (measured: what reached the queue).
+    #[test]
+    fn checks_the_sender_service() {
+        let topic = "arn:aws:sns:us-east-1:000000000000:t";
+        let sns = Request {
+            rule_arn: topic,
+            service: Some("sns.amazonaws.com"),
+            ..R
+        };
+        let policy = |principal: Value, condition: Value| {
+            let mut s = json!({ "Effect": "Allow", "Principal": principal, "Action": "sqs:SendMessage", "Resource": R.resource_arn });
+            if !condition.is_null() {
+                s["Condition"] = condition;
+            }
+            json!({ "Statement": [s] }).to_string()
+        };
+        let for_sns = json!({ "Service": "sns.amazonaws.com" });
+        let for_events = json!({ "Service": "events.amazonaws.com" });
+        let this_topic = json!({ "ArnEquals": { "aws:SourceArn": topic } });
+        let other_topic = json!({ "ArnEquals": { "aws:SourceArn": format!("{topic}-other") } });
+        let allowed = [
+            policy(for_sns.clone(), Value::Null),
+            policy(json!("*"), Value::Null),
+            policy(json!({ "AWS": "*" }), Value::Null),
+            policy(for_sns.clone(), this_topic),
+        ];
+        for p in allowed {
+            assert_eq!(access_of(Some(&p), &sns), Access::Allowed, "{p}");
+        }
+        for p in [
+            policy(for_events.clone(), Value::Null),
+            policy(for_sns.clone(), other_topic),
+        ] {
+            assert_eq!(access_of(Some(&p), &sns), Access::Refused, "{p}");
+        }
+        // EventBridge is unchanged.
+        assert_eq!(
+            access_of(Some(&policy(for_events, Value::Null)), &R),
+            Access::Allowed
+        );
+        assert_eq!(
+            access_of(Some(&policy(for_sns, Value::Null)), &R),
+            Access::Refused
+        );
+        // A key policy: GenerateDataKey and Decrypt for SNS, on every key ("*").
+        let key = "arn:aws:kms:us-east-1:000000000000:key/k";
+        let key_policy = json!({ "Statement": [
+            { "Effect": "Allow", "Principal": { "AWS": "arn:aws:iam::000000000000:root" }, "Action": "kms:*", "Resource": "*" },
+            { "Effect": "Allow", "Principal": { "Service": "sns.amazonaws.com" }, "Action": ["kms:GenerateDataKey*", "kms:Decrypt"], "Resource": "*" },
+        ] })
+        .to_string();
+        let use_key = |actions| Request {
+            resource_arn: key,
+            actions,
+            ..sns
+        };
+        let generate: &[&str] = &["kms:generatedatakey", "kms:generatedatakey*", "kms:*", "*"];
+        let decrypt: &[&str] = &["kms:decrypt", "kms:*", "*"];
+        assert_eq!(
+            access_of(Some(&key_policy), &use_key(generate)),
+            Access::Allowed
+        );
+        assert_eq!(
+            access_of(Some(&key_policy), &use_key(decrypt)),
+            Access::Allowed
+        );
+        let root_only = json!({ "Statement": [{ "Effect": "Allow", "Principal": { "AWS": "arn:aws:iam::000000000000:root" }, "Action": "kms:*", "Resource": "*" }] }).to_string();
+        assert_eq!(
+            access_of(Some(&root_only), &use_key(decrypt)),
+            Access::Refused
+        );
     }
 
     #[test]

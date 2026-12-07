@@ -85,6 +85,9 @@ elasticache = { path = "crates/elasticache" }
 events = { path = "crates/events" }
 lambda = { path = "crates/lambda" }
 tags = { path = "crates/tags" }
+sns = { path = "crates/sns" }
+kinesis = { path = "crates/kinesis" }
+kms = { path = "crates/kms" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.

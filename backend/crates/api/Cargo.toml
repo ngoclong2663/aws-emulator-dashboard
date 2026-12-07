@@ -34,3 +34,6 @@ elasticache = { workspace = true }
 events = { workspace = true }
 lambda = { workspace = true }
 tags = { workspace = true }
+sns = { workspace = true }
+kinesis = { workspace = true }
+kms = { workspace = true }

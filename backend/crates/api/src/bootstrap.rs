@@ -8,11 +8,14 @@ use elasticache::{ElastiCacheState, ElastiCacheUseCases, adapters::AwsCacheStore
 use elb::{ElbState, ElbUseCases, adapters::AwsBalancerStore};
 use events::{EventsState, EventsUseCases, adapters::AwsEventStore};
 use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
+use kinesis::{KinesisState, KinesisUseCases, adapters::AwsStreamStore};
+use kms::{KmsState, KmsUseCases, adapters::AwsKeyStore};
 use lambda::{LambdaState, LambdaUseCases, adapters::AwsFunctionStore};
 use rds::{RdsState, RdsUseCases, adapters::AwsDatabaseStore};
 use s3::{S3State, S3UseCases, adapters::AwsS3Store};
 use secrets::{SecretsState, SecretsUseCases, adapters::AwsSecretStore};
 use shared::aws::AwsClients;
+use sns::{SnsState, SnsUseCases, adapters::AwsTopicStore};
 use sqs::{SqsState, SqsUseCases, adapters::AwsQueueStore};
 use ssm::{SsmState, SsmUseCases, adapters::AwsParameterStore};
 use tags::{
@@ -87,6 +90,15 @@ pub fn build_state(config: &AppConfig) -> AppState {
                 Arc::new(FileSavedPrices::new()),
                 aws.settings().emulator_region.clone(),
             ),
+        },
+        sns: SnsState {
+            use_cases: SnsUseCases::new(Arc::new(AwsTopicStore::new(aws.clone()))),
+        },
+        kinesis: KinesisState {
+            use_cases: KinesisUseCases::new(Arc::new(AwsStreamStore::new(aws.clone()))),
+        },
+        kms: KmsState {
+            use_cases: KmsUseCases::new(Arc::new(AwsKeyStore::new(aws.clone()))),
         },
         aws,
     }

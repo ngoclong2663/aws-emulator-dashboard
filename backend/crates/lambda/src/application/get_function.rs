@@ -25,6 +25,7 @@ impl LambdaUseCases {
                     rule_arn: &rule_arn,
                     account_id: rules::account_of(&arn),
                     actions: INVOKE_FUNCTION,
+                    service: None,
                 };
                 found.push(RuleTrigger {
                     access: access_of(policy.as_deref(), &request),

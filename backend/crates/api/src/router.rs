@@ -36,6 +36,9 @@ pub fn build(state: AppState, config: &AppConfig) -> anyhow::Result<Router> {
         .nest("/scheduler", events::scheduler_router())
         .nest("/lambda", lambda::router())
         .nest("/tags", tags::router())
+        .nest("/sns", sns::router())
+        .nest("/kinesis", kinesis::router())
+        .nest("/kms", kms::router())
         .nest("/cost", tags::cost_router());
 
     // Protects the emulator (2 GiB of memory) from runaway loops: 100 requests/s per client, bursts of 300.

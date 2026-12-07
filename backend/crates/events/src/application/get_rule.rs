@@ -65,6 +65,7 @@ impl EventsUseCases {
             rule_arn,
             account_id: own.account_id,
             actions,
+            service: None,
         };
         Ok(Some(match policy {
             ResourcePolicy::Missing => Access::Missing,
