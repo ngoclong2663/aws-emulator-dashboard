@@ -14,7 +14,7 @@ type ConsoleSelectProps<TValue extends string> = {
 /** Cloudscape select on top of the shadcn Select. */
 export function ConsoleSelect<TValue extends string>({ label, value, options, onChange, className }: ConsoleSelectProps<TValue>) {
   return (
-    <Select items={options} value={value} onValueChange={(next) => next && onChange(next as TValue)}>
+    <Select items={options} value={value} onValueChange={(next) => typeof next === "string" && onChange(next as TValue)}>
       <SelectTrigger aria-label={label} className={cn("h-8 w-full rounded-lg border-control", className)}>
         <SelectValue />
       </SelectTrigger>
