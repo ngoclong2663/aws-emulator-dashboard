@@ -50,8 +50,29 @@ S3, EBS, RDS and DynamoDB all do this for you. Your own code does it with the **
 
 **Trap:** if you aren't sure a key is unused, **disable** it instead of deleting it. A disabled key can be enabled again.
 
+```tryit
+{
+  "title": "Encryption context, a disabled key, rotation and deletion",
+  "href": "/kms/key?id=alias%2Fcourse-app",
+  "steps": [
+    {
+      "text": "In a shell pointed at the emulator, create a key with an alias, and a secret encrypted with it:",
+      "code": "KEY=$(aws kms create-key --description \"course app key\" --query KeyMetadata.KeyId --output text)\naws kms create-alias --alias-name alias/course-app --target-key-id \"$KEY\"\naws secretsmanager create-secret --name course-db --secret-string 'p4ssw0rd' --kms-key-id alias/course-app"
+    },
+    "Open the key `course-app`. In **Encrypt and decrypt**, add the context pair `tenant` = `acme`, type any text and press **Encrypt**, then **Decrypt**: the text comes back.",
+    "Change the context value to `globex` and press **Decrypt**: KMS refuses. The context isn't secret, but it is bound to the ciphertext, so a ciphertext copied to another tenant's record can't be decrypted there. Set it back to `acme`.",
+    "Press **Generate data key**: one key in plain text, to encrypt data yourself and then forget, and the same key encrypted, to store next to the data. That is envelope encryption.",
+    "In **Used by**, press **Find what uses this key**: the secret `course-db`.",
+    "Press **Disable**. Open `course-db` in Secrets Manager and press **Retrieve secret value**: refused, because its key is disabled. Back on the key, press **Enable**, and the secret reads again.",
+    "Under **Key rotation**, press **Edit**, turn rotation on with 90 days, and save. Press **Rotate now**: a second rotation is listed shortly after. The key ID doesn't change, and the ciphertext from step 2 still decrypts with `tenant` = `acme`.",
+    "Press **Schedule key deletion** with a waiting period of 7 days. Try **Encrypt**: refused, the key is pending deletion. Press **Cancel key deletion**: the key comes back disabled. Press **Enable**."
+  ],
+  "note": "The emulator enforces the encryption context, the key's state and its key policy as KMS does, so these refusals are the ones an application gets on AWS."
+}
+```
+
 ## Keys are regional
 
 A KMS key lives in one Region. Copying an encrypted snapshot or replicating encrypted objects to another Region means naming a key **in the destination Region**. **Multi-Region keys** are related keys in several Regions that share the same key ID and key material, so data encrypted in one Region can be decrypted in another without a call across Regions. Each replica still has its own key policy. You can't convert an existing single-Region key into a multi-Region key. Use them only when you need this, such as client-side encryption of data that moves between Regions or a DynamoDB global table encrypted by your own code.
 
-*In the emulator a customer managed key really encrypts: disable it and S3, SQS, DynamoDB and Secrets Manager refuse to read or write what it protects. The designer places keys too; unit 8's lab encrypts a bucket and a table with one.*
+*In the emulator a customer managed key really encrypts: disable it and S3, SQS, SNS, DynamoDB, Kinesis and Secrets Manager refuse to read or write what it protects. The designer places keys too; unit 8's lab encrypts a bucket and a table with one.*

@@ -53,4 +53,22 @@ Every new object is encrypted. Since January 2023 the default is **SSE-S3**.
 
 For encryption **in transit**, S3 accepts HTTPS. Enforce it with a bucket policy that denies requests where `aws:SecureTransport` is `false`.
 
-*The emulator evaluates bucket policies, but doesn't run access points, and presigned URLs fail its checks: no Try it here.*
+```tryit
+{
+  "title": "SSE-KMS with your own key",
+  "href": "/s3/course-sse",
+  "steps": [
+    {
+      "text": "In a shell pointed at the emulator, create a key, and a bucket whose default encryption is SSE-KMS with that key and a Bucket Key:",
+      "code": "KEY=$(aws kms create-key --description \"course s3 key\" --query KeyMetadata.KeyId --output text)\naws kms create-alias --alias-name alias/course-s3 --target-key-id \"$KEY\"\naws s3api create-bucket --bucket course-sse\naws s3api put-bucket-encryption --bucket course-sse --server-side-encryption-configuration \\\n  '{\"Rules\":[{\"ApplyServerSideEncryptionByDefault\":{\"SSEAlgorithm\":\"aws:kms\",\"KMSMasterKeyID\":\"alias/course-s3\"},\"BucketKeyEnabled\":true}]}'"
+    },
+    "Open the bucket `course-sse` and upload a small file. Open the object: its encryption is `aws:kms`, although the upload asked for nothing. The bucket's default applied.",
+    "Open the key `course-s3` in KMS and press **Find what uses this key**: the bucket `course-sse`.",
+    "Press **Disable**. Reload the bucket page and open the file: its preview can't be loaded, because S3 can't decrypt the object's data key without the key. Upload another file: refused too.",
+    "Enable the key again, reload, and open the file: the preview is back."
+  ],
+  "note": "Disabling a key is the quick way to cut off data without deleting it: the objects stay, and enabling the key brings them back."
+}
+```
+
+*The emulator evaluates bucket policies and encrypts with KMS keys, but doesn't run access points, and presigned URLs fail its checks.*
