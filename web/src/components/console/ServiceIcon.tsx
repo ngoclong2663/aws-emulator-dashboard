@@ -7,6 +7,8 @@ const TONES: Record<TServiceCategory, string> = {
   Database: "bg-service-database",
   Networking: "bg-service-networking",
   "Application integration": "bg-service-integration",
+  // AWS draws analytics in the same purple as networking.
+  Analytics: "bg-service-networking",
   "Security and identity": "bg-service-security",
   Management: "bg-service-integration",
 };

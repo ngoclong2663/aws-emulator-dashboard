@@ -82,7 +82,7 @@ async function failedLastHour(bus: string, rule: string): Promise<number | null>
 }
 
 /** A function's policy, or undefined when it has none: then nothing may call it. */
-async function functionPolicy(name: string): Promise<string | undefined> {
+export async function functionPolicy(name: string): Promise<string | undefined> {
   const { lambda } = await getClients();
   await lambda.send(new GetFunctionConfigurationCommand({ FunctionName: name }));
   try {

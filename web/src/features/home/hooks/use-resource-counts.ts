@@ -13,6 +13,10 @@ import { fetchRules, fetchSchedules } from "@/features/events/api/events-api";
 import { eventKeys } from "@/features/events/query-keys";
 import { fetchRoles, fetchUsers } from "@/features/iam/api/iam-api";
 import { iamKeys } from "@/features/iam/query-keys";
+import { fetchStreams } from "@/features/kinesis/api/kinesis-api";
+import { kinesisKeys } from "@/features/kinesis/query-keys";
+import { fetchKeys } from "@/features/kms/api/kms-api";
+import { kmsKeys } from "@/features/kms/query-keys";
 import { fetchFunctions } from "@/features/lambda/api/lambda-api";
 import { lambdaKeys } from "@/features/lambda/query-keys";
 import { fetchDatabases } from "@/features/rds/api/rds-api";
@@ -20,6 +24,8 @@ import { rdsKeys } from "@/features/rds/query-keys";
 import { fetchBuckets } from "@/features/s3/api/s3-api";
 import { s3Keys } from "@/features/s3/query-keys";
 import { fetchSecrets } from "@/features/secrets/api/secrets-api";
+import { fetchTopics } from "@/features/sns/api/sns-api";
+import { snsKeys } from "@/features/sns/query-keys";
 import { secretKeys } from "@/features/secrets/query-keys";
 import { fetchQueues } from "@/features/sqs/api/sqs-api";
 import { sqsKeys } from "@/features/sqs/query-keys";
@@ -51,9 +57,12 @@ const SOURCES: TSource[] = [
   source("elasticache", "Caches", "/elasticache/caches", cacheKeys.caches(), fetchCaches, (d) => d.caches.length),
   source("dynamodb", "Tables", "/dynamodb", dynamodbKeys.tables(), fetchTables, (d) => d.tables.length),
   source("sqs", "Queues", "/sqs", sqsKeys.queues(), fetchQueues, (d) => d.queues.length),
+  source("sns", "Topics", "/sns", snsKeys.topics(), fetchTopics, (d) => d.topics.length),
   source("eventbridge", "Event rules", "/eventbridge/rules", eventKeys.rules(), fetchRules, (d) => d.rules.length),
   source("eventbridge", "Schedules", "/eventbridge/schedules", eventKeys.schedules(), fetchSchedules, (d) => d.schedules.length),
+  source("kinesis", "Data streams", "/kinesis", kinesisKeys.streams(), fetchStreams, (d) => d.streams.length),
   source("secrets", "Secrets", "/secrets", secretKeys.list(false), () => fetchSecrets(false), (d) => d.secrets.length),
+  source("kms", "Customer managed keys", "/kms", kmsKeys.keys(), fetchKeys, (d) => d.keys.filter((k) => k.manager === "CUSTOMER" && k.state !== "PendingDeletion").length),
   source("ssm", "Parameters", "/ssm", ssmKeys.list(), fetchParameters, (d) => d.parameters.length),
   source("iam", "Users", "/iam/users", iamKeys.users(), fetchUsers, (d) => d.users.length),
   source("iam", "Roles", "/iam/roles", iamKeys.roles(), fetchRoles, (d) => d.roles.length),

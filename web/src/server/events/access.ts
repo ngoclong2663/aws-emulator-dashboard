@@ -3,8 +3,11 @@ import "server-only";
 import type { TAccess } from "@/features/events/types";
 
 type TStatement = Record<string, unknown>;
-/** `actions`: lowercase, as SEND_TO_QUEUE or INVOKE_FUNCTION. */
-export type TRequest = { resourceArn: string; ruleArn: string; accountId: string; actions: readonly string[] };
+/**
+ * `actions`: lowercase, as SEND_TO_QUEUE or INVOKE_FUNCTION. `ruleArn`: the sender, matched by aws:SourceArn.
+ * `service`: the sender's service principal (events.amazonaws.com when not given).
+ */
+export type TRequest = { resourceArn: string; ruleArn: string; accountId: string; actions: readonly string[]; service?: string };
 
 /** The actions that let a rule send to a queue. */
 export const SEND_TO_QUEUE = ["sqs:sendmessage", "sqs:*", "*"] as const;
@@ -20,7 +23,7 @@ const like = (pattern: string, text: string) =>
   new RegExp(`^${[...pattern].map((c) => (c === "*" ? "[^]*" : c === "?" ? "[^]" : c.replace(/[\\^$.|+()[\]{}/]/g, "\\$&"))).join("")}$`, "u").test(text);
 
 /** null: something the console doesn't evaluate. */
-function principal(statement: TStatement): boolean | null {
+function principal(statement: TStatement, r: TRequest): boolean | null {
   const p = statement.Principal;
   if (p === "*") return true;
   if (typeof p !== "object" || p === null) return null;
@@ -28,7 +31,7 @@ function principal(statement: TStatement): boolean | null {
   const services = service === undefined ? [] : listOf(service);
   const accounts = account === undefined ? [] : listOf(account);
   if (!services || !accounts) return null;
-  return services.includes("events.amazonaws.com") || accounts.includes("*");
+  return services.includes(r.service ?? "events.amazonaws.com") || accounts.includes("*");
 }
 
 function condition(statement: TStatement, r: TRequest): boolean | null {
@@ -57,14 +60,14 @@ function applies(statement: TStatement, r: TRequest): boolean | null {
   if (!actions || !resources) return null;
   if (!actions.some((a) => r.actions.includes(a.toLowerCase()))) return false;
   if (!resources.some((x) => like(x, r.resourceArn))) return false;
-  const who = principal(statement);
+  const who = principal(statement, r);
   if (who === false) return false;
   const when = condition(statement, r);
   if (when === false) return false;
   return who === null || when === null ? null : true;
 }
 
-/** Whether a queue's or a function's policy lets a rule send to it. Follows what the emulator enforces (measured, for both). */
+/** Whether a queue's, a function's or a key's policy lets a sender use it. Follows what the emulator enforces (measured: EventBridge and SNS). */
 export function accessOf(policy: string | undefined, r: TRequest): TAccess {
   if (!policy) return "refused";
   let statements: unknown;

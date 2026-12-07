@@ -4,8 +4,11 @@ import {
   DatabaseIcon,
   DraftingCompassIcon,
   GraduationCapIcon,
+  ActivityIcon,
   KeyRoundIcon,
+  LockKeyholeIcon,
   type LucideIcon,
+  MegaphoneIcon,
   MemoryStickIcon,
   NetworkIcon,
   ServerIcon,
@@ -17,10 +20,10 @@ import {
   WaypointsIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "eventbridge", "secrets", "ssm", "iam", "resources", "designer", "course"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "iam", "resources", "designer", "course"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
-export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Security and identity" | "Management";
+export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Analytics" | "Security and identity" | "Management";
 
 type TServiceLink = { label: string; href: string };
 
@@ -162,6 +165,53 @@ export const SERVICES: Record<TServiceId, TService> = {
     sections: [{ links: [{ label: "Queues", href: "/sqs" }] }],
     keywords: "sqs message fifo dead letter",
   },
+  sns: {
+    id: "sns",
+    name: "Simple Notification Service",
+    title: "Amazon SNS",
+    description: "Topics, subscriptions, and why a message didn't arrive",
+    category: "Application integration",
+    icon: MegaphoneIcon,
+    href: "/sns",
+    sections: [
+      {
+        links: [
+          { label: "Topics", href: "/sns" },
+          { label: "Publish message", href: "/sns/publish" },
+        ],
+      },
+    ],
+    keywords: "sns notification topic subscription publish fan-out fanout pub sub filter policy",
+  },
+  kinesis: {
+    id: "kinesis",
+    name: "Kinesis Data Streams",
+    title: "Amazon Kinesis Data Streams",
+    description: "Streams, shards, and records you can replay",
+    category: "Analytics",
+    icon: ActivityIcon,
+    href: "/kinesis",
+    sections: [{ links: [{ label: "Data streams", href: "/kinesis" }] }],
+    keywords: "kinesis stream shard record partition key replay sequence clickstream",
+  },
+  kms: {
+    id: "kms",
+    name: "Key Management Service",
+    title: "AWS KMS",
+    description: "Encryption keys: encrypt, rotate, disable, and what uses them",
+    category: "Security and identity",
+    icon: LockKeyholeIcon,
+    href: "/kms",
+    sections: [
+      {
+        links: [
+          { label: "Customer managed keys", href: "/kms" },
+          { label: "AWS managed keys", href: "/kms?managed=aws" },
+        ],
+      },
+    ],
+    keywords: "kms key encryption encrypt decrypt rotation cmk alias envelope data key sse",
+  },
   lambda: {
     id: "lambda",
     name: "Lambda",
@@ -284,6 +334,6 @@ export const SERVICES: Record<TServiceId, TService> = {
 
 export const SERVICE_LIST: TService[] = SERVICE_IDS.map((id) => SERVICES[id]);
 
-const CATEGORIES: TServiceCategory[] = ["Compute", "Storage", "Database", "Networking", "Application integration", "Security and identity", "Management"];
+const CATEGORIES: TServiceCategory[] = ["Compute", "Storage", "Database", "Networking", "Application integration", "Analytics", "Security and identity", "Management"];
 
 export const SERVICES_BY_CATEGORY = CATEGORIES.map((category) => ({ category, services: SERVICE_LIST.filter((s) => s.category === category) }));

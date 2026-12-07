@@ -21,7 +21,7 @@ export function targetInfo(arn: string): TTargetInfo {
       href: `/lambda/functions/view?name=${encodeURIComponent(after("function:"))}`,
       needs: "A permission for events.amazonaws.com on the function (add-permission, or aws_lambda_permission).",
     };
-  if (service === "sns") return { kind: "SNS topic", name: resource, href: null, needs: "A topic policy that lets events.amazonaws.com publish." };
+  if (service === "sns") return { kind: "SNS topic", name: resource, href: `/sns/topic?arn=${encodeURIComponent(arn)}`, needs: "A topic policy that lets events.amazonaws.com publish." };
   if (service === "logs" && resource.startsWith("log-group:"))
     return { kind: "Log group", name: after("log-group:").replace(/:\*$/, ""), href: null, needs: "A CloudWatch Logs resource policy for events.amazonaws.com and delivery.logs.amazonaws.com." };
   if (service === "states") return { kind: "State machine", name: after("stateMachine:"), href: null, needs: ROLE };

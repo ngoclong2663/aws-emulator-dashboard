@@ -119,6 +119,12 @@ export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn
       return `/iam/users/${enc(id)}`;
     case "secretsmanager:secret":
       return `/secrets/secret?id=${enc(arn)}`;
+    case "sns:topic":
+      return `/sns/topic?arn=${enc(arn)}`;
+    case "kinesis:stream":
+      return `/kinesis/stream?name=${enc(id)}`;
+    case "kms:key":
+      return `/kms/key?id=${enc(id)}`;
     default:
       return null;
   }
