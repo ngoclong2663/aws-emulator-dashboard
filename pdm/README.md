@@ -26,6 +26,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 16 | [Resources by tag](epic16_resources_by_tag/epic16_resources_by_tag.md) | M1–M4 built | One Terraform for the emulator or real AWS, tagged; pick a tag in the console to see every resource it made, with a diagram and its AWS cost |
 | 17 | [Architecture designer](epic17_architecture_designer/epic17_architecture_designer.md) | M1–M4 built; nine Tier B services (epic 18 M4, M5) | Pick services and link them, or start from a template or an applied stack; see the diagram and the AWS cost as you go, then download Terraform for the emulator or real AWS |
 | 18 | [Architecture course (SAA-C03)](epic18_architecture_course/epic18_architecture_course.md) | M0–M5 built | Lessons, hands-on steps on the emulator, labs graded on the stack you deploy, quizzes, practice exams in the real format and a practical exam, all original content |
+| 19 | [SNS, Kinesis and KMS pages](epic19_sns_kinesis_kms/epic19_sns_kinesis_kms.md) | M0–M4 built | See topics, streams and keys; publish and find out why a message didn't arrive; put and replay records; encrypt, disable, rotate or delete a key and see what it breaks; Try it steps in units 8, 9 and 12 |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
