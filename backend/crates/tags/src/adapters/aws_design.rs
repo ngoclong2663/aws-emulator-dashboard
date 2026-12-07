@@ -704,7 +704,8 @@ pub(super) async fn file_systems_of(
     Ok(found.into_iter().flatten().collect())
 }
 
-/// Each stream's mode ("on-demand" or "provisioned"), open shards and retention hours.
+/// Each stream's mode ("on-demand" or "provisioned"), open shards (0 when on-demand) and
+/// retention hours.
 pub(super) async fn streams_of(
     c: &Clients,
     rs: &[&TaggedResource],
@@ -721,10 +722,17 @@ pub(super) async fn streams_of(
         let mode = s
             .and_then(|s| s.stream_mode_details())
             .map(|m| m.stream_mode().as_str());
+        let mode = stream_mode(mode);
+        // AWS manages an on-demand stream's shards: the emulator's count isn't the design's.
+        let shards = if mode == "on-demand" {
+            0
+        } else {
+            s.map_or(0, |s| i64::from(s.open_shard_count()))
+        };
         Ok::<_, TagsError>((
             r.arn.clone(),
-            stream_mode(mode),
-            s.map_or(0, |s| i64::from(s.open_shard_count())),
+            mode,
+            shards,
             s.map_or(24, |s| i64::from(s.retention_period_hours())),
         ))
     }))

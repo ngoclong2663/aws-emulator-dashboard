@@ -155,7 +155,13 @@ async function everything(): Promise<TFound[]> {
   const keys = [...byArn.keys()].filter((arn) => parseArn(arn).service === "kms" && parseArn(arn).type === "key");
   if (keys.length) {
     const { kms } = await getClients();
-    const states = await Promise.all(keys.map(async (arn) => [arn, (await kms.send(new DescribeKeyCommand({ KeyId: arn }))).KeyMetadata?.KeyState] as const));
+    // A key that can't be read for another reason stays: one failing call mustn't empty the list.
+    const stateOf = (arn: string) =>
+      kms.send(new DescribeKeyCommand({ KeyId: arn })).then(
+        (o) => o.KeyMetadata?.KeyState,
+        (err: unknown) => ((err as { name?: string })?.name === "NotFoundException" ? "PendingDeletion" : undefined),
+      );
+    const states = await Promise.all(keys.map(async (arn) => [arn, await stateOf(arn)] as const));
     for (const [arn, state] of states) if (state === "PendingDeletion" || state === "PendingReplicaDeletion") byArn.delete(arn);
   }
   return [...byArn.values()];

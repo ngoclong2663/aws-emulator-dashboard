@@ -363,7 +363,7 @@ export async function designFacts(resources: TTaggedResource[]): Promise<Map<str
   for (const r of ofType("kinesis", "stream"))
     work.push(
       kinesis.send(new DescribeStreamSummaryCommand({ StreamName: r.id })).then(({ StreamDescriptionSummary: s }) =>
-        facts.set(r.arn, { kind: "stream", mode: streamMode(s?.StreamModeDetails?.StreamMode), shards: s?.OpenShardCount ?? 0, retentionHours: s?.RetentionPeriodHours ?? 24 }),
+        facts.set(r.arn, { kind: "stream", mode: streamMode(s?.StreamModeDetails?.StreamMode), shards: streamMode(s?.StreamModeDetails?.StreamMode) === "on-demand" ? 0 : (s?.OpenShardCount ?? 0), retentionHours: s?.RetentionPeriodHours ?? 24 }),
       ),
     );
 

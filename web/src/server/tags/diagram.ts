@@ -369,22 +369,27 @@ export async function tagDiagram(key: string, value: string | undefined): Promis
               const { QueueUrl } = await sqs.send(new GetQueueUrlCommand({ QueueName: q.id }));
               const { Attributes } = await sqs.send(new GetQueueAttributesCommand({ QueueUrl, AttributeNames: ["KmsMasterKeyId"] }));
               encrypted(q.arn, Attributes?.KmsMasterKeyId);
-            })(),
+            })().catch(() => undefined),
           );
-        for (const t of ofType("dynamodb", "table")) reads.push(dynamodb.send(new DescribeTableCommand({ TableName: t.id })).then((o) => encrypted(t.arn, o.Table?.SSEDescription?.KMSMasterKeyArn)));
+        for (const t of ofType("dynamodb", "table")) reads.push(
+            dynamodb
+              .send(new DescribeTableCommand({ TableName: t.id }))
+              .then((o) => encrypted(t.arn, o.Table?.SSEDescription?.KMSMasterKeyArn))
+              .catch(() => undefined),
+          );
         if (has("secretsmanager", "secret"))
-          reads.push(collect(paginateListSecrets({ client: secrets }, {}), (p) => p.SecretList).then((all) => all.forEach((x) => encrypted(nodeOfArn(x.ARN) ?? "", x.KmsKeyId))));
+          reads.push(collect(paginateListSecrets({ client: secrets }, {}), (p) => p.SecretList).then((all) => all.forEach((x) => encrypted(nodeOfArn(x.ARN) ?? "", x.KmsKeyId))).catch(() => undefined));
         if (has("rds", "db", "cluster"))
           reads.push(
             Promise.all([collect(paginateDescribeDBInstances({ client: rds }, {}), (p) => p.DBInstances), collect(paginateDescribeDBClusters({ client: rds }, {}), (p) => p.DBClusters)]).then(([instances, clusters]) => {
               for (const i of instances) if (i.StorageEncrypted) encrypted(nodeOfArn(i.DBInstanceArn) ?? "", i.KmsKeyId);
               for (const c of clusters) if (c.StorageEncrypted) encrypted(nodeOfArn(c.DBClusterArn) ?? "", c.KmsKeyId);
-            }),
+            }).catch(() => undefined),
           );
         if (has("elasticfilesystem", "file-system"))
-          reads.push(collect(paginateDescribeFileSystems({ client: efs }, {}), (p) => p.FileSystems).then((all) => all.forEach((f) => encrypted(nodeOfArn(f.FileSystemArn) ?? "", f.KmsKeyId))));
+          reads.push(collect(paginateDescribeFileSystems({ client: efs }, {}), (p) => p.FileSystems).then((all) => all.forEach((f) => encrypted(nodeOfArn(f.FileSystemArn) ?? "", f.KmsKeyId))).catch(() => undefined));
         for (const k of ofType("kinesis", "stream"))
-          reads.push(kinesis.send(new DescribeStreamSummaryCommand({ StreamName: k.id })).then((o) => encrypted(k.arn, o.StreamDescriptionSummary?.EncryptionType === "KMS" ? o.StreamDescriptionSummary.KeyId : undefined)));
+          reads.push(kinesis.send(new DescribeStreamSummaryCommand({ StreamName: k.id })).then((o) => encrypted(k.arn, o.StreamDescriptionSummary?.EncryptionType === "KMS" ? o.StreamDescriptionSummary.KeyId : undefined)).catch(() => undefined));
         await Promise.all(reads);
       })(),
     );

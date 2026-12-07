@@ -686,6 +686,11 @@ fn text(value: Option<&str>) -> String {
     value.unwrap_or_default().to_owned()
 }
 
+/// What a read finds, or nothing when it fails.
+async fn tolerant<T: Default>(read: impl Future<Output = R<T>>) -> R<T> {
+    Ok(read.await.unwrap_or_default())
+}
+
 /// A tagged key, as an `encryption` link names it.
 fn key_arn(id: &str) -> String {
     format!("arn:aws:kms:::key/{id}")
@@ -726,46 +731,53 @@ async fn encryption(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
             .map(str::to_owned);
         Ok(Some((b.arn.clone(), key)))
     }));
+    // A read that fails links nothing: one store mustn't fail the diagram.
     let queues = try_join_all(nodes.of("sqs", "queue").into_iter().map(|q| async move {
-        let url = c
-            .sqs
-            .get_queue_url()
-            .queue_name(&q.id)
-            .send()
-            .await
-            .map_err(aws_failure)?;
-        let out = c
-            .sqs
-            .get_queue_attributes()
-            .set_queue_url(url.queue_url().map(str::to_owned))
-            .attribute_names(aws_sdk_sqs::types::QueueAttributeName::KmsMasterKeyId)
-            .send()
-            .await
-            .map_err(aws_failure)?;
-        let key = out
-            .attributes()
-            .and_then(|a| a.get(&aws_sdk_sqs::types::QueueAttributeName::KmsMasterKeyId))
-            .cloned();
-        Ok::<_, TagsError>(Some((q.arn.clone(), key)))
+        let read = async {
+            let url = c
+                .sqs
+                .get_queue_url()
+                .queue_name(&q.id)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            let out = c
+                .sqs
+                .get_queue_attributes()
+                .set_queue_url(url.queue_url().map(str::to_owned))
+                .attribute_names(aws_sdk_sqs::types::QueueAttributeName::KmsMasterKeyId)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            let key = out
+                .attributes()
+                .and_then(|a| a.get(&aws_sdk_sqs::types::QueueAttributeName::KmsMasterKeyId))
+                .cloned();
+            Ok::<_, TagsError>((q.arn.clone(), key))
+        };
+        Ok::<_, TagsError>(read.await.ok())
     }));
     let tables = try_join_all(
         nodes
             .of("dynamodb", "table")
             .into_iter()
             .map(|t| async move {
-                let out = c
-                    .dynamodb
-                    .describe_table()
-                    .table_name(&t.id)
-                    .send()
-                    .await
-                    .map_err(aws_failure)?;
-                let key = out
-                    .table()
-                    .and_then(|t| t.sse_description())
-                    .and_then(|d| d.kms_master_key_arn())
-                    .map(str::to_owned);
-                Ok::<_, TagsError>(Some((t.arn.clone(), key)))
+                let read = async {
+                    let out = c
+                        .dynamodb
+                        .describe_table()
+                        .table_name(&t.id)
+                        .send()
+                        .await
+                        .map_err(aws_failure)?;
+                    let key = out
+                        .table()
+                        .and_then(|t| t.sse_description())
+                        .and_then(|d| d.kms_master_key_arn())
+                        .map(str::to_owned);
+                    Ok::<_, TagsError>((t.arn.clone(), key))
+                };
+                Ok::<_, TagsError>(read.await.ok())
             }),
     );
     let streams = try_join_all(
@@ -773,19 +785,22 @@ async fn encryption(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
             .of("kinesis", "stream")
             .into_iter()
             .map(|k| async move {
-                let out = c
-                    .kinesis
-                    .describe_stream_summary()
-                    .stream_name(&k.id)
-                    .send()
-                    .await
-                    .map_err(aws_failure)?;
-                let key = out
-                    .stream_description_summary()
-                    .filter(|s| s.encryption_type().map(|e| e.as_str()) == Some("KMS"))
-                    .and_then(|s| s.key_id())
-                    .map(str::to_owned);
-                Ok::<_, TagsError>(Some((k.arn.clone(), key)))
+                let read = async {
+                    let out = c
+                        .kinesis
+                        .describe_stream_summary()
+                        .stream_name(&k.id)
+                        .send()
+                        .await
+                        .map_err(aws_failure)?;
+                    let key = out
+                        .stream_description_summary()
+                        .filter(|s| s.encryption_type().map(|e| e.as_str()) == Some("KMS"))
+                        .and_then(|s| s.key_id())
+                        .map(str::to_owned);
+                    Ok::<_, TagsError>((k.arn.clone(), key))
+                };
+                Ok::<_, TagsError>(read.await.ok())
             }),
     );
     let secrets = async {
@@ -841,6 +856,8 @@ async fn encryption(c: &Clients, nodes: &Nodes<'_>) -> R<Piece> {
             .map(Some)
             .collect())
     };
+    // As for each queue, table and stream: a service that can't be read links nothing.
+    let (secrets, databases, systems) = (tolerant(secrets), tolerant(databases), tolerant(systems));
     let (buckets, queues, tables, streams, secrets, databases, systems) = tokio::try_join!(
         buckets, queues, tables, streams, secrets, databases, systems
     )?;

@@ -136,7 +136,8 @@ pub enum DesignFact {
         throughput: String,
         lifecycle_days: Option<i64>,
     },
-    /// `mode`: "on-demand" or "provisioned". `shards`: the open shards.
+    /// `mode`: "on-demand" or "provisioned". `shards`: the open shards of a provisioned stream;
+    /// 0 when on-demand (AWS manages them).
     Stream {
         mode: String,
         shards: i64,

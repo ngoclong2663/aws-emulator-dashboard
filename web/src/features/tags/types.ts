@@ -69,7 +69,7 @@ export type TDesignFact =
   | { kind: "api"; endpoint: string; throttleRate: number | null; throttleBurst: number | null }
   /** throughput: EFS's mode ("elastic", "bursting", "provisioned"). lifecycleDays: its move to Infrequent Access (AFTER_30_DAYS → 30); null without one. */
   | { kind: "efs"; throughput: string; lifecycleDays: number | null }
-  /** mode: "on-demand" or "provisioned". shards: the open shards. */
+  /** mode: "on-demand" or "provisioned". shards: the open shards of a provisioned stream; 0 when on-demand (AWS manages them). */
   | { kind: "stream"; mode: string; shards: number; retentionHours: number }
   | { kind: "key"; rotation: boolean };
 

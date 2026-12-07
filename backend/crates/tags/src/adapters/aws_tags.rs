@@ -328,16 +328,18 @@ impl TagStore for AwsTagStore {
         let states = try_join_all(arns.iter().map(|arn| {
             let kms = &c.kms;
             async move {
-                let out = kms
-                    .describe_key()
-                    .key_id(arn)
-                    .send()
-                    .await
-                    .map_err(aws_failure)?;
-                let state = out
-                    .key_metadata()
-                    .and_then(|m| m.key_state())
-                    .map(|s| s.as_str().to_owned());
+                // A key that can't be read for another reason stays: one failing call mustn't
+                // empty the list. A key KMS no longer knows is gone.
+                let state = match kms.describe_key().key_id(arn).send().await {
+                    Ok(out) => out
+                        .key_metadata()
+                        .and_then(|m| m.key_state())
+                        .map(|s| s.as_str().to_owned()),
+                    Err(e) => match aws_failure(e).code.as_deref() {
+                        Some("NotFoundException") => Some("PendingDeletion".to_owned()),
+                        _ => None,
+                    },
+                };
                 Ok::<_, TagsError>((arn, state))
             }
         }))
