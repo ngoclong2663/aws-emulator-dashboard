@@ -62,18 +62,18 @@ def call(base, method, path, body=None, form=None):
     return status, payload
 
 
-def aws(service, method, path, body, target=None):
+def aws(service, method, path, body, target=None, xml=None):
     """A signed call straight to the emulator, for what the console's API can't create yet.
 
     `body` is a dict: form fields of a query API for "POST /", JSON otherwise, or with a `target`
-    (the operation of a JSON API). Returns (status, text).
+    (the operation of a JSON API). `xml`: the body of a REST-XML API (Route 53). Returns (status, text).
     """
     port = os.environ.get("EMULATOR_PORT", "9297")
     files = os.environ.get("EMULATOR_FILES_DIR", os.path.expanduser(f"~/.aws/emulator/{port}"))
     with open(f"{files}/emulator_credentials") as f:
         keys = dict(line.replace(" ", "").strip().split("=", 1) for line in f if "=" in line)
     query = path == "/" and not target
-    data = (urllib.parse.urlencode(body) if query else json.dumps(body) if body else "").encode()
+    data = xml.encode() if xml is not None else (urllib.parse.urlencode(body) if query else json.dumps(body) if body else "").encode()
     now = datetime.datetime.now(datetime.timezone.utc)
     stamp, day, host = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d"), f"127.0.0.1:{port}"
     digest = lambda b: hashlib.sha256(b).hexdigest()
@@ -85,7 +85,7 @@ def aws(service, method, path, body, target=None):
         key = sign(key, part)
     signature = sign(key, f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{digest(canonical.encode())}").hex()
     headers = {
-        "Content-Type": "application/x-www-form-urlencoded" if query else f"application/x-amz-json-{'1.0' if service == 'dynamodb' else '1.1'}" if target else "application/json",
+        "Content-Type": "application/xml" if xml is not None else "application/x-www-form-urlencoded" if query else f"application/x-amz-json-{'1.0' if service == 'dynamodb' else '1.1'}" if target else "application/json",
         **({"X-Amz-Target": target} if target else {}),
         "X-Amz-Date": stamp,
         "Authorization": f"AWS4-HMAC-SHA256 Credential={keys['aws_access_key_id']}/{scope}, SignedHeaders=host;x-amz-date, Signature={signature}",
@@ -482,6 +482,298 @@ def epic19(base, sfx, step, must, steps, full):
     for k, key_id in keys.items():
         km("DeleteAlias", AliasName=f"alias/{n}-{k}")
         km("ScheduleKeyDeletion", KeyId=key_id, PendingWindowInDays=7)
+
+
+def epic20(base, sfx, step, must, steps):
+    """Epic 20: Route 53 and CloudFront. What AWS would answer is checked against the documented rules.
+
+    Each API makes its own zone, records and health checks (named with `sfx`). Health checks that records use
+    are deterministic: one disabled (so healthy) and an inverted calculated one over it (so unhealthy). CloudFront uses the emulator's first distribution read-only; a PUT sets its geo restriction to
+    what it already is, then waits until it is deployed again. Values are compared after `norm`: the suffix, the
+    zone's ID, generated IDs, name servers, times, request IDs, metrics, the cache result and weighted answers.
+    """
+    n = f"p20-{sfx}"
+    zn = f"{n}.example"
+    ns = "https://route53.amazonaws.com/doc/2013-04-01/"
+    r53 = lambda method, path, xml=None: aws("route53", method, path, None, xml=xml)
+    own = {}
+
+    def norm(value):
+        text = json.dumps(value, sort_keys=True).replace(sfx, "X")
+        for real, alias in own.items():
+            text = text.replace(real, alias)
+        text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "UUID", text)
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"ns-\d+\.awsdns-\d+\.[a-z.]+?(\.?)(?=[\" ])", r"NS\1", text)
+        text = re.sub(r"(RequestId>|HostId>)[^<]*<", r"\1R<", text)
+        text = re.sub(r"Request ID: [0-9a-zA-Z_=-]+", "Request ID: R", text)
+        text = re.sub(r'"(Hit|Miss) from cloudfront"', '"CACHE from cloudfront"', text)
+        text = re.sub(r'"(Hit|Miss): [^"]*"', '"CACHE"', text)
+        text = re.sub(r'"I[A-Z0-9]{20,}"', '"INVALIDATION"', text)
+        text = re.sub(r'"age": "\d+",? ?', "", text)
+        text = re.sub(r'"(utilization|requests|errorRate4xx|errorRate5xx)": (null|[0-9.e+-]+)', r'"\1": "NUM"', text)
+        return json.loads(text)
+
+    def alike(label, method, path, body=None, expect=200, fix=None):
+        """One step, compared on its normalized values (so values that legitimately differ don't change its shape)."""
+        status, got = call(base, method, path, body)
+        shown = fix(json.loads(json.dumps(got))) if fix and isinstance(got, (dict, list)) else got
+        steps.append((label, status, norm(shown), True, expect))
+        return got if isinstance(got, dict) else {}
+
+    def refused(label, method, path, body=None, status=400, code=None):
+        got = alike(label, method, path, body, expect=status)
+        if code:
+            must(f"{label} code", got.get("error", {}).get("code") == code)
+        return got
+
+    def no_store(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as res:
+                return res.headers.get("Cache-Control") == "no-store"
+        except urllib.error.HTTPError:
+            return False
+
+    # --- A zone of its own, and a health check that is always healthy (disabled), made straight in the emulator.
+    _, text = r53("POST", "/2013-04-01/hostedzone", f'<CreateHostedZoneRequest xmlns="{ns}"><Name>{zn}</Name><CallerReference>{uuid.uuid4()}</CallerReference></CreateHostedZoneRequest>')
+    zid = (re.search(r"<Id>/hostedzone/(Z[A-Z0-9]+)</Id>", text or "") or [None, ""])[1]
+    must("p20 zone made", bool(zid))
+    own[zid] = "ZONE"
+    up_xml = f'<CreateHealthCheckRequest xmlns="{ns}"><CallerReference>{uuid.uuid4()}</CallerReference><HealthCheckConfig><IPAddress>192.0.2.1</IPAddress><Port>80</Port><Type>HTTP</Type><ResourcePath>/</ResourcePath><RequestInterval>30</RequestInterval><FailureThreshold>3</FailureThreshold><Disabled>true</Disabled></HealthCheckConfig></CreateHealthCheckRequest>'
+    _, text = r53("POST", "/2013-04-01/healthcheck", up_xml)
+    up = (re.search(r"<Id>([0-9a-f-]{36})</Id>", text or "") or [None, ""])[1]
+    must("p20 healthy check made", bool(up))
+    r53("POST", f"/2013-04-01/tags/healthcheck/{up}", f'<ChangeTagsForResourceRequest xmlns="{ns}"><AddTags><Tag><Key>Name</Key><Value>{n}-up</Value></Tag></AddTags></ChangeTagsForResourceRequest>')
+
+    # --- Health checks made by the console: a calculated one that is always unhealthy, an HTTPS and a TCP one.
+    down = alike("r53 create calculated check", "POST", "/route53/health-checks", {"type": "CALCULATED", "children": [up], "healthThreshold": 1, "inverted": True, "name": f"{n}-down"}, expect=201).get("id", "")
+    site = alike("r53 create https check", "POST", "/route53/health-checks", {"type": "HTTPS", "domain": "example.invalid", "path": "/health", "interval": 10, "failureThreshold": 1, "name": f" {n}-site "}, expect=201).get("id", "")
+    tcp = alike("r53 create tcp check", "POST", "/route53/health-checks", {"type": "TCP", "ip": "127.0.0.1", "port": 1}, expect=201).get("id", "")
+    for label, body in (
+        ("empty", None),
+        ("no target", {"type": "HTTP"}),
+        ("interval", {"type": "HTTP", "ip": "192.0.2.1", "interval": 20}),
+        ("tcp path", {"type": "TCP", "ip": "192.0.2.1", "path": "/x"}),
+        ("calculated", {"type": "CALCULATED", "healthThreshold": 2}),
+        ("fields", {"type": "HTTPX", "ip": "300.1.1.1", "port": 0, "path": "x", "failureThreshold": 11, "children": ["nope", 5], "name": "x" * 256}),
+        ("types", {"type": "HTTPS", "domain": "-bad-", "inverted": "yes", "healthThreshold": 1.5}),
+    ):
+        refused(f"r53 bad check {label}", "POST", "/route53/health-checks", body, code="VALIDATION_FAILED")
+
+    # Statuses that don't depend on time: the observations of the HTTPS and TCP checks come and go.
+    def settled(value):
+        for h in value if isinstance(value, list) else [value]:
+            if isinstance(h, dict) and h.get("id") not in (up, down):
+                h.update(status="S", report="R", checkers=0, healthyCheckers=0)
+            if isinstance(h, dict):
+                h.update(report="R", checkers=0, healthyCheckers=0) if h.get("id") == up else None
+                if "observations" in h:
+                    h.update(observations=[], metric=None)
+        return value
+
+    _, listed = call(base, "GET", "/route53/health-checks")
+    mine = [h for h in (listed or {}).get("healthChecks", []) if h["id"] in (up, down, site, tcp)]
+    steps.append(("r53 health checks values", 200, norm(settled(mine)), True, 200))
+    must("r53 health checks listed", [(h["name"], h["status"]) for h in mine if h["id"] in (up, down)] == [(f"{n}-down", "unhealthy"), (f"{n}-up", "healthy")])
+    must("r53 https check named and targeted", [(h["name"], h["target"]) for h in mine if h["id"] == site] == [(f"{n}-site", "HTTPS example.invalid:443/health")])
+    must("r53 tcp check targeted", [h["target"] for h in mine if h["id"] == tcp] == ["TCP 127.0.0.1:1"])
+
+    # --- Records of every routing policy, made through the console.
+    _, dists = call(base, "GET", "/cloudfront/distributions")
+    dist = ((dists or {}).get("distributions") or [None])[0]
+    a = lambda name, values, **extra: {"name": name, "type": "A", "ttl": 60, "values": values, **extra}
+    records = [
+        a(f"a.{zn}", ["10.20.0.1", "10.20.0.2"]),
+        {"name": f"six.{zn}", "type": "AAAA", "ttl": 60, "values": ["2001:db8::1"]},
+        {"name": zn, "type": "TXT", "ttl": 60, "values": ['"v=spf1 -all"']},
+        {"name": zn, "type": "MX", "ttl": 60, "values": [f"10 mail.{zn}"]},
+        {"name": f"c.{zn}", "type": "CNAME", "ttl": 60, "values": [f"a.{zn}"]},
+        {"name": f"al.{zn}", "type": "A", "alias": {"dnsName": f"a.{zn}", "zoneId": zid, "evaluateHealth": True}},
+        a(f"*.w.{zn}", ["10.20.9.9"]),
+        a(f"w.{zn}", ["10.20.1.90"], policy="weighted", setId="w90", weight=90),
+        a(f"w.{zn}", ["10.20.1.10"], policy="weighted", setId="w10", weight=10),
+        a(f"wd.{zn}", ["10.20.2.1"], policy="weighted", setId="a", weight=1, healthCheckId=down),
+        a(f"wd.{zn}", ["10.20.2.2"], policy="weighted", setId="b", weight=3, healthCheckId=down),
+        a(f"f.{zn}", ["10.20.3.1"], policy="failover", setId="primary", failover="PRIMARY", healthCheckId=down),
+        a(f"f.{zn}", ["10.20.3.2"], policy="failover", setId="secondary", failover="SECONDARY"),
+        a(f"f2.{zn}", ["10.20.4.1"], policy="failover", setId="primary", failover="PRIMARY", healthCheckId=up),
+        a(f"f2.{zn}", ["10.20.4.2"], policy="failover", setId="secondary", failover="SECONDARY"),
+        a(f"l.{zn}", ["10.20.5.2"], policy="latency", setId="euw1", region="eu-west-1"),
+        a(f"l.{zn}", ["10.20.5.1"], policy="latency", setId="use1", region="us-east-1"),
+        a(f"g.{zn}", ["10.20.6.49"], policy="geolocation", setId="de", location="DE", healthCheckId=down),
+        a(f"g.{zn}", ["10.20.6.2"], policy="geolocation", setId="eu", location="continent EU"),
+        a(f"g.{zn}", ["10.20.6.3"], policy="geolocation", setId="us-ca", location="US-CA"),
+        a(f"g.{zn}", ["10.20.6.1"], policy="geolocation", setId="default", location="*"),
+        a(f"g2.{zn}", ["10.20.8.1"], policy="geolocation", setId="eu", location="continent EU"),
+        a(f"m.{zn}", ["10.20.7.1"], policy="multivalue", setId="m1"),
+        a(f"m.{zn}", ["10.20.7.2"], policy="multivalue", setId="m2"),
+        a(f"m.{zn}", ["10.20.7.3"], policy="multivalue", setId="m3", healthCheckId=down),
+    ]
+    if dist:
+        records.append({"name": f"cdn.{zn}", "type": "A", "alias": {"dnsName": dist["domain"], "zoneId": "Z2FDTNDATAQYW2"}})
+    for r in records:
+        alike(f"r53 put {r['name'].replace(zn, 'zone')} {r.get('setId', r['type'])}", "PUT", "/route53/records", {"zoneId": zid, "put": r})
+
+    _, zones = call(base, "GET", "/route53/zones")
+    steps.append(("r53 zones values", 200, norm([z for z in (zones or {}).get("zones", []) if z["name"] == zn]), True, 200))
+    d = alike("r53 zone", "GET", f"/route53/zones/detail?id={zid}")
+    by = {(r["name"], r.get("setId")): r for r in d.get("records", [])}
+    must("r53 alias to a record", (by.get((f"al.{zn}", None)) or {}).get("target", {}).get("kind") == "record")
+    must("r53 policies read back", [by.get((f"{x}.{zn}", s), {}).get("policy") for x, s in (("w", "w90"), ("f", "primary"), ("l", "euw1"), ("g", "us-ca"), ("m", "m1"), ("a", None))] == ["weighted", "failover", "latency", "geolocation", "multivalue", "simple"])
+    must("r53 locations read back", [by.get((f"g.{zn}", s), {}).get("location") for s in ("de", "eu", "us-ca", "default")] == ["DE", "continent EU", "US-CA", "*"])
+    if dist:
+        must("r53 alias to the distribution", (by.get((f"cdn.{zn}", None)) or {}).get("target", {}).get("kind") == "distribution")
+
+    # --- What the emulator answers, and what AWS would: each policy, the health checks and the viewer.
+    def weighted(value):
+        if isinstance(value, dict) and (value.get("aws") or {}).get("policy") == "weighted":
+            value["emulator"]["values"] = ["RANDOM"]
+        return value
+
+    answers = {}
+    for name, kind, viewer in (
+        ("a", "A", {}), ("six", "AAAA", {}), ("", "TXT", {}), ("", "MX", {}), ("", "SOA", {}), ("c", "A", {}), ("c", "CNAME", {}),
+        ("al", "A", {}), ("x.w", "A", {}), ("w", "A", {}), ("wd", "A", {}), ("f", "A", {}), ("f2", "A", {}),
+        ("l", "A", {}), ("l", "A", {"country": "US", "region": "us-east-1"}), ("l", "A", {"country": "DE", "region": "eu-central-1"}), ("l", "A", {"country": "JP", "region": "ap-northeast-1"}),
+        ("g", "A", {}), ("g", "A", {"country": "DE"}), ("g", "A", {"country": "FR"}), ("g", "A", {"country": "JP"}), ("g2", "A", {"country": "JP"}),
+        ("m", "A", {}), ("nope", "A", {}), ("a", "TXT", {}), *((("cdn", "A", {}),) if dist else ()),
+    ):
+        full_name = f"{name}.{zn}" if name else zn
+        label = f"r53 test {name or 'apex'} {kind} {viewer.get('country', '')}".strip()
+        answers[(name, kind, viewer.get("country"))] = alike(label, "POST", "/route53/test", {"zoneId": zid, "name": full_name.upper() + ".", "type": kind, **viewer}, fix=weighted).get("aws", {})
+    aw = lambda name, kind="A", country=None: answers.get((name, kind, country), {})
+    must("r53 failover primary down", aw("f").get("values") == ["10.20.3.2"] and aw("f2").get("values") == ["10.20.4.1"])
+    must("r53 weighted shares", {x.get("setId"): x.get("share") for x in aw("w").get("records", [])} == {"w90": 0.9, "w10": 0.1} and aw("w").get("values") == ["10.20.1.90"])
+    must("r53 weighted all down", aw("wd").get("reason", "").startswith("Every record is unhealthy") and aw("wd").get("values") == ["10.20.2.2"])
+    must("r53 latency same continent", aw("l", country="DE").get("values") == ["10.20.5.2"] and aw("l", country="US").get("values") == ["10.20.5.1"])
+    must("r53 geolocation country to continent", aw("g", country="DE").get("values") == ["10.20.6.2"] and "de is unhealthy" in aw("g", country="DE").get("reason", ""))
+    must("r53 geolocation default", aw("g", country="JP").get("values") == ["10.20.6.1"])
+    must("r53 geolocation no record", (aw("g2", country="JP").get("code"), aw("g2", country="JP").get("values")) == ("NOERROR", []))
+    must("r53 multivalue leaves out unhealthy", aw("m").get("values") == ["10.20.7.1", "10.20.7.2"])
+    must("r53 nxdomain", aw("nope").get("code") == "NXDOMAIN")
+    must("r53 wildcard", aw("x.w").get("values") == ["10.20.9.9"] and aw("x.w").get("reason", "").startswith("The wildcard"))
+    must("r53 cname answers other types", aw("c").get("policy") == "cname")
+    must("r53 alias resolved", aw("al").get("values") == ["10.20.0.1", "10.20.0.2"])
+    must("r53 test not stored", no_store("/route53/test", {"zoneId": zid, "name": f"a.{zn}", "type": "A"}))
+    refused("r53 test outside zone", "POST", "/route53/test", {"zoneId": zid, "name": "x.other.example", "type": "A"}, code="AWS_VALIDATION_ERROR")
+    refused("r53 test missing zone", "POST", "/route53/test", {"zoneId": "ZNOPE20NOPE", "name": f"a.{zn}", "type": "A"}, status=404, code="ZONE_NOT_FOUND")
+    refused("r53 test bad", "POST", "/route53/test", {"zoneId": "z", "name": "", "type": "X", "country": "de", "region": "eu"}, code="VALIDATION_FAILED")
+    refused("r53 test nothing", "POST", "/route53/test", None, code="VALIDATION_FAILED")
+
+    # --- Changes: the same record (one UPSERT), a renamed one, a removed one, and Route 53's refusals.
+    alike("r53 change ttl", "PUT", "/route53/records", {"zoneId": zid, "remove": records[0], "put": {**records[0], "ttl": 120}})
+    alike("r53 rename", "PUT", "/route53/records", {"zoneId": zid, "remove": records[1], "put": {**records[1], "name": f"six2.{zn}"}})
+    alike("r53 remove", "PUT", "/route53/records", {"zoneId": zid, "remove": records[4]})
+    d = alike("r53 zone after changes", "GET", f"/route53/zones/detail?id={zid}")
+    names = {(r["name"], r["type"]): r for r in d.get("records", [])}
+    must("r53 changes applied", (names.get((f"a.{zn}", "A")) or {}).get("ttl") == 120 and (f"six2.{zn}", "AAAA") in names and (f"six.{zn}", "AAAA") not in names and (f"c.{zn}", "CNAME") not in names)
+    refused("r53 cname at apex", "PUT", "/route53/records", {"zoneId": zid, "put": {"name": zn, "type": "CNAME", "ttl": 60, "values": ["x.example"]}}, code="INVALID_CHANGE")
+    refused("r53 remove missing", "PUT", "/route53/records", {"zoneId": zid, "remove": a(f"nothere.{zn}", ["10.0.0.1"])}, code="INVALID_CHANGE")
+    refused("r53 put outside zone", "PUT", "/route53/records", {"zoneId": zid, "put": a("x.other.example", ["10.0.0.1"])}, code="INVALID_CHANGE")
+    refused("r53 put missing zone", "PUT", "/route53/records", {"zoneId": "ZNOPE20NOPE", "put": a(f"x.{zn}", ["10.0.0.1"])}, status=404, code="ZONE_NOT_FOUND")
+    for label, body in (
+        ("nothing", {"zoneId": zid}),
+        ("empty", None),
+        ("not a record", {"zoneId": zid, "put": "x"}),
+        ("ipv4", {"zoneId": zid, "put": a(f"x.{zn}", ["10.0.0.1", "nope", " "])}),
+        ("ipv6", {"zoneId": zid, "put": {"name": f"x.{zn}", "type": "AAAA", "ttl": 1, "values": ["10.0.0.1"]}}),
+        ("alias values", {"zoneId": zid, "put": {"name": f"x.{zn}", "type": "MX", "values": ["1 a"], "alias": {"dnsName": "a.example", "zoneId": zid}, "policy": "multivalue", "setId": "s"}}),
+        ("routing", {"zoneId": zid, "put": {"name": f"x.{zn}", "type": "A", "values": ["10.0.0.1"], "policy": "weighted"}}),
+        ("simple set", {"zoneId": zid, "put": a(f"x.{zn}", ["10.0.0.1"], setId="s")}),
+        ("latency", {"zoneId": zid, "put": a(f"x.{zn}", ["10.0.0.1"], policy="latency", setId="s", region="mars-1")}),
+        ("failover", {"zoneId": zid, "put": a(f"x.{zn}", ["10.0.0.1"], policy="failover", setId="s")}),
+        ("geolocation", {"zoneId": zid, "put": a(f"x.{zn}", ["10.0.0.1"], policy="geolocation", setId="s", location="XYZ")}),
+        ("cname", {"zoneId": zid, "put": {"name": f"x.{zn}", "type": "CNAME", "ttl": 1, "values": ["a.example", "b.example"]}}),
+        ("types", {"zoneId": "z", "put": {"name": "-x-", "type": "SOA", "ttl": -1, "values": "x", "weight": 300, "healthCheckId": "x", "alias": []}}),
+        ("names", {"zoneId": zid, "remove": {"name": "a" * 300, "type": "A", "ttl": 1.5, "values": [1]}, "put": {"name": f"x.{zn}", "type": "A", "values": ["10.0.0.1"] * 101, "ttl": 1, "setId": " ", "alias": {"dnsName": "", "zoneId": "q", "evaluateHealth": 1}}}),
+    ):
+        refused(f"r53 bad change {label}", "PUT", "/route53/records", body, code="VALIDATION_FAILED")
+    refused("r53 zone bad id", "GET", "/route53/zones/detail?id=nope", code="VALIDATION_FAILED")
+    refused("r53 zone missing", "GET", "/route53/zones/detail?id=ZNOPE20NOPE", status=404, code="ZONE_NOT_FOUND")
+
+    # --- Health check details: which records use each.
+    hd = alike("r53 down check", "GET", f"/route53/health-checks/detail?id={down}", fix=settled)
+    must("r53 down check used by", sorted((u["name"], u["setId"]) for u in hd.get("usedBy", [])) == [(f"f.{zn}", "primary"), (f"g.{zn}", "de"), (f"m.{zn}", "m3"), (f"wd.{zn}", "a"), (f"wd.{zn}", "b")])
+    must("r53 down check calculated", (hd.get("status"), hd.get("children"), hd.get("healthThreshold"), hd.get("target")) == ("unhealthy", [up], 1, "1 of 1 checks healthy"))
+    ud = alike("r53 up check", "GET", f"/route53/health-checks/detail?id={up}", fix=settled)
+    must("r53 up check disabled", (ud.get("status"), ud.get("disabled"), ud.get("name")) == ("healthy", True, f"{n}-up"))
+    alike("r53 https check", "GET", f"/route53/health-checks/detail?id={site}", fix=settled)
+    alike("r53 tcp check", "GET", f"/route53/health-checks/detail?id={tcp}", fix=settled)
+    refused("r53 check bad id", "GET", "/route53/health-checks/detail?id=nope", code="VALIDATION_FAILED")
+    refused("r53 check missing", "GET", "/route53/health-checks/detail?id=00000000-0000-0000-0000-000000000000", status=404, code="HEALTH_CHECK_NOT_FOUND")
+
+    # --- CloudFront: the first distribution, read only (but for one invalidation and a geo restriction set to itself).
+    if dist:
+        did = dist["id"]
+        _, listed = call(base, "GET", "/cloudfront/distributions")
+        steps.append(("cf distributions values", 200, norm([x for x in (listed or {}).get("distributions", []) if x["id"] == did]), True, 200))
+        drop_invalidations = lambda v: {**v, "invalidations": len(v.get("invalidations", [])) > 0} if isinstance(v, dict) else v
+        dd = alike("cf distribution", "GET", f"/cloudfront/distributions/detail?id={did}", fix=drop_invalidations)
+        behaviors = dd.get("behaviors", [])
+        paths = ["/", "/index.html", f"/{n}-missing.txt"] + [b["path"].replace("*", "x").replace("?", "y") for b in behaviors if b.get("path")]
+        signed = [b["path"].replace("*", "x").replace("?", "y") for b in behaviors if b.get("path") and b.get("keyGroups")]
+        for p in signed[:1]:
+            paths += [f"{p}?Expires=1&Signature=x&Key-Pair-Id=K", f"{p}?Expires=4000000000&Signature=x&Key-Pair-Id=K"]
+        for p in paths:
+            alike(f"cf request {p[:40]}", "POST", "/cloudfront/request", {"id": did, "path": f" {p} "})
+        must("cf request not stored", no_store("/cloudfront/request", {"id": did, "path": "/"}))
+        refused("cf request missing", "POST", "/cloudfront/request", {"id": "ENOPE20NOPE", "path": "/"}, status=404, code="DISTRIBUTION_NOT_FOUND")
+        refused("cf request bad", "POST", "/cloudfront/request", {"id": "x", "path": "a b"}, code="VALIDATION_FAILED")
+        functions = [f["name"] for b in behaviors for f in b.get("functions", [])]
+        for fn in functions[:1]:
+            alike("cf function test", "POST", "/cloudfront/functions/test", {"name": fn, "uri": "/a/b?x=1&y=2&x=3", "method": "HEAD"})
+            alike("cf function test response", "POST", "/cloudfront/functions/test", {"name": fn, "uri": "/", "event": "viewer-response"})
+        refused("cf function missing", "POST", "/cloudfront/functions/test", {"name": f"{n}-none", "uri": "/"}, status=404, code="FUNCTION_NOT_FOUND")
+        refused("cf function bad", "POST", "/cloudfront/functions/test", {"name": "a b", "uri": "x", "event": "origin-request", "method": "TRACE"}, code="VALIDATION_FAILED")
+        made = alike("cf invalidate", "POST", "/cloudfront/invalidations", {"id": did, "paths": [f"/{n}/*", " /index.html "]}, expect=201)
+        _, after = call(base, "GET", f"/cloudfront/distributions/detail?id={did}")
+        must("cf invalidation listed", made.get("id") in [i["id"] for i in (after or {}).get("invalidations", [])])
+        for label, body in (
+            ("paths", {"id": did, "paths": ["/a", "/a", "b", "/" + "x" * 1100]}),
+            ("none", {"id": did, "paths": []}),
+            ("many", {"id": did, "paths": [f"/{i}" for i in range(16)]}),
+            ("types", {"id": "x", "paths": [1]}),
+        ):
+            refused(f"cf bad invalidation {label}", "POST", "/cloudfront/invalidations", body, code="VALIDATION_FAILED")
+        refused("cf invalidation missing", "POST", "/cloudfront/invalidations", {"id": "ENOPE20NOPE", "paths": ["/"]}, status=404, code="DISTRIBUTION_NOT_FOUND")
+        geo = dd.get("geo") or {"type": "none", "countries": []}
+        alike("cf update geo as it is", "PUT", "/cloudfront/distributions", {"id": did, "geo": geo})
+        for _ in range(60):
+            _, now = call(base, "GET", f"/cloudfront/distributions/detail?id={did}")
+            if (now or {}).get("status") == "Deployed":
+                break
+            time.sleep(0.5)
+        same = lambda v: {k: x for k, x in (v or {}).items() if k not in ("invalidations", "metrics", "status")}
+        must("cf update changed nothing", same(now) == same(dd) and (now or {}).get("status") == "Deployed")
+        for label, body in (
+            ("nothing", {"id": did}),
+            ("geo", {"id": did, "geo": {"type": "whitelist"}}),
+            ("countries", {"id": did, "geo": {"type": "none", "countries": ["DE", "DE", "x"]}}),
+            ("types", {"id": "x", "enabled": "yes", "geo": "none"}),
+        ):
+            refused(f"cf bad update {label}", "PUT", "/cloudfront/distributions", body, code="VALIDATION_FAILED")
+        refused("cf update missing", "PUT", "/cloudfront/distributions", {"id": "ENOPE20NOPE", "enabled": True}, status=404, code="DISTRIBUTION_NOT_FOUND")
+    refused("cf distribution missing", "GET", "/cloudfront/distributions/detail?id=ENOPE20NOPE", status=404, code="DISTRIBUTION_NOT_FOUND")
+    refused("cf distribution bad id", "GET", "/cloudfront/distributions/detail?id=nope", code="VALIDATION_FAILED")
+
+    # --- Clean up: the records through the console, then the zone; the health checks through the console.
+    d = call(base, "GET", f"/route53/zones/detail?id={zid}")[1] or {}
+    for r in d.get("records", []):
+        if r["type"] in ("NS", "SOA") and r["name"] == zn:
+            continue
+        old = {"name": r["name"], "type": r["type"], "policy": r["policy"], "values": r["values"]}
+        old.update({"ttl": r["ttl"]} if r["ttl"] is not None else {})
+        old.update({"alias": r["alias"]} if r["alias"] else {})
+        for key in ("setId", "weight", "region", "failover", "location", "healthCheckId"):
+            if r[key] is not None:
+                old[key] = r[key]
+        call(base, "PUT", "/route53/records", {"zoneId": zid, "remove": old})
+    must("p20 zone deleted", r53("DELETE", f"/2013-04-01/hostedzone/{zid}")[0] == 200)
+    for label, hc in (("down", down), ("https", site), ("tcp", tcp), ("up", up)):
+        alike(f"r53 delete {label} check", "DELETE", f"/route53/health-checks?id={hc}", expect=204)
+    refused("r53 delete gone check", "DELETE", f"/route53/health-checks?id={down}", status=404, code="HEALTH_CHECK_NOT_FOUND")
+    refused("r53 delete bad check", "DELETE", "/route53/health-checks?id=nope", code="VALIDATION_FAILED")
 
 
 def scenario(base, sfx, with_lambda=True):
@@ -2235,6 +2527,9 @@ def scenario(base, sfx, with_lambda=True):
 
     # --- Epic 19: SNS, Kinesis and KMS.
     epic19(base, sfx, step, must, steps, full)
+
+    # --- Epic 20: Route 53 and CloudFront.
+    epic20(base, sfx, step, must, steps)
 
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
