@@ -24,7 +24,7 @@ The control plane uses the query protocol with XML responses, like IAM. Instance
 | Managed password | `ManageMasterUserPassword` makes a real secret (`rds!db-…`) in Secrets Manager. It is deleted with the database |
 | What can be ordered | All engine versions, and the classes of each (`DescribeOrderableDBInstanceOptions`) |
 | Stop, start, reboot, modify | Correct states and refusals (`InvalidDBInstanceState`). Data is kept, and so is the port. A stopped PostgreSQL refuses connections |
-| Apply now or later | `PendingModifiedValues` works. Asking for the current value cancels a change that waits; applying one change now applies all that wait. Storage can't shrink, and grows by at least 10% |
+| Apply now or later | `PendingModifiedValues` works. Asking for the current value cancels a change that waits; applying one change now applies all that wait. Storage can't shrink, and grows by at least 10%. Every instance and cluster gets the same default maintenance window, `mon:08:00-mon:08:30` (UTC); a change made "later" during that half hour is applied within seconds (measured 2026-12-07, which broke the parity steps that expect it to wait) |
 | Deletion protection | Enforced |
 | Snapshots | Manual and automated. **Restoring gives a new instance with the data.** With a managed password it gets its own secret, and the source's password doesn't work there. Deleting a database deletes its automated snapshots |
 | Read replica | Created, and sees the source's data. Deleting the source makes it a database of its own |
