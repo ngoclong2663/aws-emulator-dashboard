@@ -24,6 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 validator = { version = "0.21", features = ["derive"] }
 percent-encoding = "2"
+form_urlencoded = "1"
 regex = "1"
 
 # Errors, logging, config
@@ -88,6 +89,8 @@ tags = { path = "crates/tags" }
 sns = { path = "crates/sns" }
 kinesis = { path = "crates/kinesis" }
 kms = { path = "crates/kms" }
+route53 = { path = "crates/route53" }
+cloudfront = { path = "crates/cloudfront" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.

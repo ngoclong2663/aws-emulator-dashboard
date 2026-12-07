@@ -2,6 +2,10 @@
 
 use std::sync::Arc;
 
+use cloudfront::{
+    CloudFrontState, CloudFrontUseCases,
+    adapters::{AwsDistributionStore, HttpsEdge},
+};
 use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
 use ec2::{Ec2State, Ec2UseCases, adapters::AwsComputeStore};
 use elasticache::{ElastiCacheState, ElastiCacheUseCases, adapters::AwsCacheStore};
@@ -12,6 +16,7 @@ use kinesis::{KinesisState, KinesisUseCases, adapters::AwsStreamStore};
 use kms::{KmsState, KmsUseCases, adapters::AwsKeyStore};
 use lambda::{LambdaState, LambdaUseCases, adapters::AwsFunctionStore};
 use rds::{RdsState, RdsUseCases, adapters::AwsDatabaseStore};
+use route53::{Route53State, Route53UseCases, adapters::AwsZoneStore};
 use s3::{S3State, S3UseCases, adapters::AwsS3Store};
 use secrets::{SecretsState, SecretsUseCases, adapters::AwsSecretStore};
 use shared::aws::AwsClients;
@@ -99,6 +104,16 @@ pub fn build_state(config: &AppConfig) -> AppState {
         },
         kms: KmsState {
             use_cases: KmsUseCases::new(Arc::new(AwsKeyStore::new(aws.clone()))),
+        },
+        route53: Route53State {
+            use_cases: Route53UseCases::new(Arc::new(AwsZoneStore::new(aws.clone()))),
+        },
+        cloudfront: CloudFrontState {
+            use_cases: CloudFrontUseCases::new(
+                Arc::new(AwsDistributionStore::new(aws.clone())),
+                Arc::new(HttpsEdge::new()),
+                aws.settings().emulator_port,
+            ),
         },
         aws,
     }

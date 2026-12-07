@@ -1,4 +1,5 @@
 use axum::extract::FromRef;
+use cloudfront::CloudFrontState;
 use dynamodb::DynamoDbState;
 use ec2::Ec2State;
 use elasticache::ElastiCacheState;
@@ -9,6 +10,7 @@ use kinesis::KinesisState;
 use kms::KmsState;
 use lambda::LambdaState;
 use rds::RdsState;
+use route53::Route53State;
 use s3::S3State;
 use secrets::SecretsState;
 use shared::aws::AwsClients;
@@ -38,6 +40,8 @@ pub struct AppState {
     pub sns: SnsState,
     pub kinesis: KinesisState,
     pub kms: KmsState,
+    pub route53: Route53State,
+    pub cloudfront: CloudFrontState,
 }
 
 impl FromRef<AppState> for S3State {
@@ -139,5 +143,17 @@ impl FromRef<AppState> for KinesisState {
 impl FromRef<AppState> for KmsState {
     fn from_ref(app: &AppState) -> Self {
         app.kms.clone()
+    }
+}
+
+impl FromRef<AppState> for Route53State {
+    fn from_ref(app: &AppState) -> Self {
+        app.route53.clone()
+    }
+}
+
+impl FromRef<AppState> for CloudFrontState {
+    fn from_ref(app: &AppState) -> Self {
+        app.cloudfront.clone()
     }
 }
