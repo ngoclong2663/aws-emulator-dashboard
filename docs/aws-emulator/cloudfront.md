@@ -48,11 +48,27 @@ REST with XML bodies, under the service name `cloudfront`. CloudFront is global:
 | The bucket directly | Without credentials → 403: the bucket stays private |
 | Tags | `list-tags-for-resource` returns them. The tagging API doesn't find distributions ([tagging.md](tagging.md)) |
 | Destroy | The bucket must be empty first (`BucketNotEmpty`, 409), as on AWS |
+| Reachability | The port answers **only inside the emulator's container** (`127.0.0.1:<port>` there). From the Mac the connection fails (measured on 2026-12-07). Containers that share its network (`make backend`, `make console`) reach it; `make web`, `make be` and `make fe` don't |
+| TLS | The distribution's certificate is "rcgen self signed cert", not the emulator's CA: callers must skip the check for `127.0.0.1` |
+| Several behaviours | Path patterns route to their own origins, the first match first, the default last (`/img/*` to one bucket, `*` to another) |
+| A bucket policy for another distribution | **403** `AccessDenied` from S3: OAC is enforced per distribution, with `AWS:SourceArn`. A cached copy keeps being a `Hit` until it is invalidated |
+| No OAC on an S3 origin | **403** `AccessDenied`: CloudFront asks as an anonymous viewer |
+| A missing object | **403** `AccessDenied`, not 404 (the reader can't list the bucket), as on AWS |
+| Custom error response | A 404 → `/error.html` response is stored but **not used**: the origin's error comes back as it is |
+| Origin group | Stored; a request to a behaviour that targets it gets **502** "CloudFront wasn't able to connect to the origin" |
+| CloudFront Functions | A viewer-request function runs: a redirect comes back with `X-Cache: FunctionGeneratedResponse from cloudfront`. `TestFunction` on the development stage returns the output and the compute utilization |
+| Signed URLs (trusted key group) | No signature: 403 `MissingKey`, "Missing Key-Pair-Id query parameter or cookie value". An expired or changed signature: 403 `AccessDenied`. A valid one: 200 |
+| Geo restriction | Enforced. The emulator puts every viewer in the **US**: an allow list without US, or a block list with it, gives 403 "The Amazon CloudFront distribution is configured to block access from your country." |
+| Disabled | `Enabled: false` → 403 to every request. One probe saw the domain's port change while the distribution was disabled: read the domain again after enabling it |
+| Update | `UpdateDistribution` needs the `ETag` as `IfMatch`; the status goes `InProgress`, then `Deployed` within seconds |
+| Metrics | `AWS/CloudFront`: `Requests`, `BytesDownloaded`, `BytesUploaded`, `4xxErrorRate`, `5xxErrorRate`, `TotalErrorRate`, with the dimensions `DistributionId` and `Region=Global` |
 
 ### Known gaps
 - **Caching doesn't hold** an object that changed at the origin, so you can't test stale content or the need for an invalidation.
-- The distribution's port is a random one. Our probes called it from a container on the emulator's network. Calling it from the Mac wasn't measured: see [elbv2.md](elbv2.md) §4 for load balancers, which work the same way.
-- Not measured: load balancer and custom origins (load balancers never reach their targets anyway: [elbv2.md](elbv2.md)), a bucket policy with another distribution's ARN, several cache behaviours, CloudFront Functions and Lambda@Edge, signed URLs and cookies, geo restriction, custom domains and certificates, price classes other than the default, access logs.
+- The distribution's port is a random one, reachable only inside the emulator's container.
+- **Origin groups** answer 502 and **custom error responses** aren't used: failover between origins and friendly error pages can't be tested.
+- Geo restriction always sees a US viewer.
+- Not measured: load balancer and custom origins (load balancers never reach their targets anyway: [elbv2.md](elbv2.md)), Lambda@Edge, signed cookies, custom domains and certificates, price classes other than the default, access logs.
 - Everything is in memory: distributions disappear when the emulator stops.
 
 ## 4. Using it
@@ -107,6 +123,14 @@ The bucket policy we added by hand:
 Add `cloudfront = "https://127.0.0.1:9297"` to the provider's `endpoints`.
 
 ## 5. In the console
+- **CloudFront** (`/cloudfront`, epic 20): the distributions, and a page for each (`/cloudfront/distribution?id=`).
+  - **Details:** status, state, domain name, default root object, geo restriction, price class, and the last hour's requests and error rates from CloudWatch.
+  - **Origins:** for an S3 origin, the bucket (linked), its origin access control, and whether the bucket policy lets this distribution read (as the CloudFront service with `AWS:SourceArn`, or as anyone without OAC). When it doesn't, the statement to add. Origin groups are listed with the emulator's 502.
+  - **Behaviours** in the order CloudFront tries them: path pattern, origin or group, viewer protocol, cache policy (managed policies by name), functions, and the key groups that make signed URLs required.
+  - **Send a request:** a GET through the distribution, with the status, `X-Cache`, headers, the start of the body, and why: the behaviour that matched, Hit or Miss, a function's own response, geo restriction (and the US viewer), a disabled distribution, a missing or refused signature (expired, by its `Expires`), the bucket refusing (with or without OAC) or a missing object, an origin group's 502. When the console can't reach the distribution (`make web`, `make be` and `make fe` run on the Mac), the API answers 503 `DISTRIBUTION_UNREACHABLE` with the `docker exec … curl` command to run instead.
+  - **Test a function:** runs a behaviour's CloudFront Function (development stage) on a made-up viewer event and shows its output.
+  - **Invalidations:** create one (up to 15 paths) and follow it to `Completed`.
+  - **Edit:** enabled, and geo restriction (none, allow list, block list), sent with the `ETag`; a change made meanwhile gives 409 `DISTRIBUTION_BUSY`.
 - **Architecture designer:** the **CloudFront distribution** kind (`cdn`), with one option: the price class (`PriceClass_100`, North America and Europe, by default; `PriceClass_200`; `PriceClass_All`).
   - **Connections:** a distribution's **origins** are buckets and load balancers. The first one answers by default; each other one answers `/<its name>/*`.
   - **Its Terraform:** the distribution, tagged `Name` (a distribution has no name otherwise), HTTP redirected to HTTPS, the default certificate, no geo restriction. A bucket origin gets an origin access control, the CachingOptimized policy, GET and HEAD, and a bucket policy that lets only the design's distributions read (`AWS:SourceArn`); a bucket as the first origin makes `index.html` the default root object. A load balancer origin is reached over HTTP on its listener port, with CachingDisabled and AllViewer, and all methods.
@@ -118,7 +142,7 @@ Add `cloudfront = "https://127.0.0.1:9297"` to the provider's `endpoints`.
 - **Cost tab:** **not priced.** CloudFront is paid per GB out and per request at each edge location, and AWS's regional price files, which the console reads, don't hold those prices.
 
 ## 6. Practical rules
-1. Use the emulator to check that the bucket stays private and that only the distribution reads it.
+1. Use the emulator to check that the bucket stays private and that only the distribution reads it: the distribution's page says which origin is refused and gives the statement.
 2. Invalidate after a deploy anyway: on AWS the old copy stays cached, even though the emulator serves the new one.
 3. Empty the origin bucket before `terraform destroy`.
 
