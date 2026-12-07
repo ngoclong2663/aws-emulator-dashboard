@@ -37,11 +37,21 @@ Query protocol with XML responses, under the service name `sns`. Topics and subs
 | **SNS → SQS, raw** | **Works.** A message published with the attribute `kind = order` arrived within about 2 s, with the body as published and `kind` as an SQS message attribute |
 | **Filter policy** | **Works.** With `{"kind":["order"]}` on the subscription, a message with `kind = other` wasn't delivered, and one with `kind = order` was |
 | Tagging API | Finds the topic |
-| SNS → Lambda | Not measured in this round. [lambda.md](lambda.md) measured that SNS starts a function |
+| SNS → Lambda | Checks the function's permission: without `add-permission` for `sns.amazonaws.com` the delivery fails; with it, it is delivered (per the metrics). [lambda.md](lambda.md) measured that SNS starts a function |
+| **Queue policy** (measured 2026-12-07) | **Enforced.** Without a statement that lets `sns.amazonaws.com` send (limited by `aws:SourceArn` to the topic), the delivery fails and the publisher gets no error |
+| Encrypted queue | Needs a key policy that lets `sns.amazonaws.com` use `kms:GenerateDataKey` and `kms:Decrypt`; a disabled key blocks delivery. **Unlike AWS**, a queue encrypted with the AWS managed `alias/aws/sqs` key receives messages (AWS refuses: its policy can't be changed) |
+| Missing queue | A subscription to a queue that doesn't exist is accepted; its deliveries fail |
+| Subscription dead-letter queue | Receives the failed deliveries, in SNS's JSON envelope. **The emulator can't remove a `RedrivePolicy`**: `""`, `{}` and `null` are all refused; it can only be changed |
+| Envelope | Without raw delivery the queue gets SNS's JSON (`Type`, `MessageId`, `TopicArn`, `Message`, …) |
+| Filter policies | On attributes and on the body (`FilterPolicyScope = MessageBody`). An empty `FilterPolicy` removes the filter; `{}` is stored and matches everything. An invalid policy is refused with a message followed by a parser trace on a new line |
+| FIFO topics | Need a `MessageGroupId`. With content-based deduplication, a repeat returns the same `MessageId`. A FIFO topic may subscribe a standard queue |
+| Message size | Over 256 KB fails with `Message too long` |
+| Email and HTTPS | Subscriptions stay `PendingConfirmation`; nothing is sent |
+| CloudWatch `AWS/SNS` | `NumberOfMessagesPublished`, `NumberOfNotificationsDelivered` and `NumberOfNotificationsFailed` per `TopicName`, within a second or two |
 
 ### Known gaps
-- Not measured: FIFO topics, delivery without raw message delivery (the JSON envelope), filter policies on the body, email, SMS and HTTP subscriptions, delivery retries and a subscription's dead-letter queue, `PublishBatch`.
-- Not measured: whether a delivery fails without the queue policy. (EventBridge does check its permissions: [eventbridge.md](eventbridge.md).)
+- Email, SMS and HTTP endpoints receive nothing. Not measured: delivery retry timing, `PublishBatch`, FIFO archive and replay.
+- A subscription's dead-letter queue can't be removed (above).
 - Everything is in memory: topics and subscriptions disappear when the emulator stops.
 
 ## 4. Using it
@@ -86,6 +96,9 @@ resource "aws_sns_topic_subscription" "s" {
 Add `sns = "https://127.0.0.1:9297"` to the provider's `endpoints`.
 
 ## 5. In the console
+- **Topics** (`/sns`, epic 19): every topic with its type, subscriptions and key.
+- **Topic** (`/sns/topic?arn=`): details, the last hour's published, delivered and failed counts (CloudWatch), and one panel per subscription. For a queue or function in this account and Region, a **delivery check** reads the queue policy (or the function's policy), the queue's key and its key policy, and says whether a message can arrive; when it can't, it shows the statement or command that fixes it. It also checks the subscription's dead-letter queue. **Edit** changes raw delivery, the filter policy and its scope, and the dead-letter queue; **Unsubscribe** removes a subscription.
+- **Publish message** (`/sns/publish?arn=`): subject, message, attributes (String or Number), and the group and deduplication IDs of a FIFO topic. After publishing, it watches the topic's delivered and failed counts for 12 s and lists where each copy goes.
 - **Architecture designer:** the **SNS topic** kind (`topic`), with one option: FIFO. A FIFO topic is named `<name>.fifo`, with content-based deduplication.
   - **Connections:** a topic **subscribes** queues (a subscription with raw message delivery, and a queue policy that lets this topic send) and functions (a subscription and a Lambda permission for `sns.amazonaws.com`). Instances, groups and functions **publish** to a topic (an IAM statement for `sns:Publish` on it).
   - **Checks:** a FIFO topic connects to FIFO queues only, a FIFO queue only to a FIFO topic, and designs subscribe functions to standard topics only.
@@ -97,9 +110,9 @@ Add `sns = "https://127.0.0.1:9297"` to the provider's `endpoints`.
 
 ## 6. Practical rules
 1. Use raw message delivery for queues unless the consumer wants SNS's envelope.
-2. Give every queue a policy for its topics: on AWS nothing arrives without it, and no error says so.
-3. Test filter policies here: they are applied.
-4. Test FIFO topics and other subscription types on AWS until they are measured.
+2. Give every queue a policy for its topics: here as on AWS nothing arrives without it, and no error says so. The topic page shows the missing statement.
+3. Encrypt subscribed queues with a customer managed key whose policy allows SNS: the emulator accepts `alias/aws/sqs`, AWS doesn't.
+4. Test filter policies and FIFO topics here: they are applied. Test email, SMS and HTTP subscriptions on AWS.
 
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator)

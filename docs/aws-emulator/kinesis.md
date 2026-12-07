@@ -46,11 +46,18 @@ AWS JSON protocol (`X-Amz-Target: Kinesis_20131202.<Operation>`), under the serv
 | Tags | `list-tags-for-stream` and `list-tags-for-resource` (by ARN) return them |
 | Tagging API | **Doesn't find streams**, with a tag filter or with `--resource-type-filters kinesis:stream` ([tagging.md](tagging.md)) |
 | **Lambda trigger** | The event source mapping (`starting_position = "LATEST"`, `batch_size = 100`) applies and is listed `Enabled`, and the tagging API finds it. **It delivered nothing**: 12 s after three records were put, the function had never run (no log group). SQS mappings don't deliver either ([sqs.md](sqs.md)) |
+| Read positions (measured 2026-12-07) | `TRIM_HORIZON`, `LATEST`, `AT_SEQUENCE_NUMBER`, `AFTER_SEQUENCE_NUMBER` and `AT_TIMESTAMP` all work, and `GetRecords` reports `MillisBehindLatest` (0 when caught up). After an empty `LATEST` read, the `NextShardIterator` returns records put later; a new `LATEST` iterator would skip them |
+| Closed shards | After resharding, a closed shard keeps its `EndingSequenceNumber` and its records. Its last read returns `NextShardIterator: null` and `ChildShards` |
+| Resharding limits | `UpdateShardCount` scales by at most 2x per call. The stream is `UPDATING` for a few seconds after, and a retention change is refused (`ResourceInUseException`) until it is `ACTIVE` |
+| Limits | A record (data and key) of at most **1 MiB** (AWS takes 10 MiB since October 2025). Retention of at least 24 hours |
+| Disabled key | `GetRecords` on a stream encrypted with a disabled key fails with `KMSDisabledException` |
+| Consumers | `RegisterStreamConsumer` works; consumers are listed with their status |
 | Designs | A design stack with two streams (one provisioned and encrypted, one on-demand), two functions and an instance that put records, and a function triggered by each stream applied, re-planned clean, and was read back block for block ([§5](#5-in-the-console)) |
 
 ### Known gaps
 - **Lambda event source mappings on a stream don't deliver**: test stream consumers on AWS.
-- Not measured: `PutRecords`, enhanced fan-out consumers, what a disabled key does to an encrypted stream, Kinesis Data Firehose, write limits per shard.
+- Records are limited to 1 MiB, not AWS's 10 MiB.
+- Not measured: `PutRecords`, `SubscribeToShard` (enhanced fan-out push), Kinesis Data Firehose, write limits per shard.
 - Everything is in memory: streams and their records disappear when the emulator stops.
 
 ## 4. Using it
@@ -95,7 +102,9 @@ resource "aws_lambda_event_source_mapping" "clicks" {
 The function's role needs `kinesis:DescribeStream`, `DescribeStreamSummary`, `GetRecords`, `GetShardIterator`, `ListShards` and `ListStreams` on the stream, and `kms:Decrypt` on the key of an encrypted stream. Add `kinesis = "https://127.0.0.1:9297"` to the provider's `endpoints` (see [terraform.md](terraform.md)).
 
 ## 5. In the console
-There is no Kinesis page. Streams are in the Architecture designer and in Resources by tag; a function's page lists its stream mappings ([lambda.md](lambda.md)).
+- **Data streams** (`/kinesis`, epic 19): every stream with its status, mode, open shards, retention and key.
+- **Stream** (`/kinesis/stream?name=`): details; **Put record** (partition key, data, optional explicit hash key; each put shows its shard and sequence number); **Read records** (a shard and a start position, at most 100 records; **Read more** goes on from the shard iterator the read returned, as a consumer does, and a closed shard read to its end names its children; a sequence number in the results starts a replay from it); the shards with their parents and hash key ranges; Lambda triggers; enhanced fan-out consumers; tags. **Edit** sets the shard count (provisioned only) and the retention, retention first.
+- A function's page lists its stream mappings ([lambda.md](lambda.md)).
 
 - **Architecture designer:** the **Kinesis data stream** kind (`stream`). Options: capacity mode (On-demand or Provisioned), shards (1–10, provisioned only) and retention (24–8,760 hours). Defaults: on-demand, 1 shard, 24 hours. A stream sits outside the VPC.
   - **Its Terraform:** `aws_kinesis_stream` with its name, `retention_period` (always written), `shard_count` (provisioned only) and `stream_mode_details`; with a key, `encryption_type = "KMS"` and `kms_key_id`. Without a key it isn't encrypted.
@@ -103,17 +112,18 @@ There is no Kinesis page. Streams are in the Architecture designer and in Resour
   - **Checks:** a function in the VPC that uses a stream, in a design without a NAT gateway, gets the same warning as for queues and tables: it works in the emulator, AWS needs a NAT gateway or a VPC endpoint.
 - **Resources by tag:** read from Kinesis (`ListStreams`, then `ListTagsForStream` page by page), since the tagging API leaves streams out. The ID and name are the stream's name; the ARN is `StreamARN`.
 - **Diagram:** an analytics tile (purple, as AWS's analytics icons), outside the VPC. A **triggers** line to each function, from `ListEventSourceMappings`. An **encrypts with** line to a tagged key, when `DescribeStreamSummary` says `EncryptionType: KMS`.
-- **Open as a design:** the stream's fact is its mode (`ON_DEMAND` → on-demand, `PROVISIONED` → provisioned), its open shards and its retention hours (`DescribeStreamSummary`). An on-demand stream reports 4 shards in the emulator; the design writes 1, which on-demand doesn't use. More than 10 provisioned shards become 10, with a note. Event source mappings become **triggers** connections. A role statement that allows `kinesis:PutRecord`, `kinesis:PutRecords` or `kinesis:*` on the stream becomes a **puts records** connection; reading the stream that triggers a function doesn't. A parameter whose value is the stream's name refers to it.
+- **Open as a design:** the stream's fact is its mode (`ON_DEMAND` → on-demand, `PROVISIONED` → provisioned), its open shards and its retention hours (`DescribeStreamSummary`). An on-demand stream reports 4 shards in the emulator; its fact says 0 shards, since on-demand manages them, and the design writes 1, which on-demand doesn't use. More than 10 provisioned shards become 10, with a note. Event source mappings become **triggers** connections. A role statement that allows `kinesis:PutRecord`, `kinesis:PutRecords` or `kinesis:*` on the stream becomes a **puts records** connection; reading the stream that triggers a function doesn't. A parameter whose value is the stream's name refers to it.
 - **Cost tab:** at us-east-1 prices, with a month of 730 hours:
   - **Provisioned:** shards × 730 shard-hours at $0.015. Retention past 24 hours adds shards × 730 extended shard-hours at $0.020. Per use: PUT payload units of 25 KB ($0.014 per million), and past 7 days (168 hours) long-term retention per GB-month ($0.023).
   - **On-demand:** 730 stream-hours at $0.04 ($29.20). Per use: data written ($0.08 per GB), retention past 24 hours ($0.10 per GB-month), and past 7 days long-term retention per GB-month.
   - Measured on the design stack: 2 shards kept 200 hours cost $21.90 + $29.20 = $51.10 a month before use; an on-demand stream kept 48 hours, $29.20.
 
 ## 6. Practical rules
-1. Use the emulator to check a stream's mode, shards, retention, encryption, and that records go in and come out with `GetRecords`.
-2. Don't test Lambda consumers here: event source mappings don't deliver. Test them on AWS.
-3. Read streams with `ListStreams` and `ListTagsForStream`, not the tagging API.
-4. A stream is billed by the hour even when idle: on AWS, destroy what you don't use.
+1. Use the emulator to check a stream's mode, shards, retention, encryption, and that records go in and come out with `GetRecords` from any position, through resharding.
+2. A consumer keeps the `NextShardIterator` (or the last sequence number it processed), never a new `LATEST` iterator.
+3. Don't test Lambda consumers here: event source mappings don't deliver. Test them on AWS.
+4. Read streams with `ListStreams` and `ListTagsForStream`, not the tagging API.
+5. A stream is billed by the hour even when idle: on AWS, destroy what you don't use.
 
 ## Sources
 - [AWS Emulator repository](https://github.com/aws/aws-emulator)

@@ -50,10 +50,18 @@ AWS JSON protocol (`X-Amz-Target: TrentService.<Operation>`), under the service 
 | Kinesis | `PutRecord` and `GetRecords` work on a stream encrypted with the key |
 | Tagging API | Finds the key ([tagging.md](tagging.md)), not its alias |
 | **Destroyed key** | Terraform's destroy schedules the deletion (7 days here). The key is then `PendingDeletion`, and **the tagging API still lists it, with its tags**, for that wait |
+| Key list (measured 2026-12-07) | `ListKeys` includes AWS managed keys. `DescribeKey` on `alias/aws/<service>` creates that AWS managed key, as on AWS |
+| **Encryption context** | **Enforced.** Decrypting with another context fails with `InvalidCiphertextException` and an empty message |
+| Limits | `Encrypt` takes at most 4,096 bytes of plain text |
+| Key states | A disabled key gives `DisabledException`; a key pending deletion `KMSInvalidStateException`. A cancelled deletion leaves the key `Disabled`. `DisableKey`, `EnableKey` and `ScheduleKeyDeletion` refuse an alias (`InvalidArnException`) |
+| Rotation | Periods from 90 to 2,560 days. `RotateKeyOnDemand` is asynchronous: the new rotation is listed about a second later. `ListKeyRotations` gives each one's `KeyMaterialState` (`CURRENT` or `NON_CURRENT`), and ciphertext from before a rotation still decrypts |
+| **Key policy and SNS** | **Enforced**: SNS can't deliver to a queue encrypted with a key whose policy doesn't allow `sns.amazonaws.com` ([sns.md](sns.md)) |
+| Disabled key, more services | A Kinesis `GetRecords` fails with `KMSDisabledException`; SNS deliveries to an encrypted queue fail |
+| Other key types | Signing (asymmetric), HMAC and multi-Region keys can be created and used |
 | Designs | Two design stacks with keys (one with rotation, used by a bucket, a queue and its dead-letter queue, a table, a secret, a database and a file system; one without, used by a stream) applied, re-planned clean, and were read back block for block ([§5](#5-in-the-console)) |
 
 ### Known gaps
-- Not measured: whether key policies and grants are enforced (does a delivery fail without the SNS statement?), EventBridge and CloudFront through an encrypted target, asymmetric and HMAC keys, multi-Region keys, imported key material, whether rotation makes new key material, whether a key is gone after its wait, what a disabled key does to RDS, EFS and Kinesis.
+- Not measured: grants, EventBridge and CloudFront through an encrypted target, imported key material, whether a key is gone after its wait, what a disabled key does to RDS and EFS.
 - Everything is in memory: keys, and the data encrypted with them, disappear when the emulator stops.
 
 ## 4. Using it
@@ -111,21 +119,22 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "b" {
 Add `kms = "https://127.0.0.1:9297"` to the provider's `endpoints` (see [terraform.md](terraform.md)).
 
 ## 5. In the console
-There is no KMS page. Keys are in the Architecture designer and in Resources by tag.
+- **Keys** (`/kms`, epic 19): two views, **Customer managed keys** and **AWS managed keys** (`/kms?managed=aws`), with alias, ID, state, type, usage and rotation.
+- **Key** (`/kms/key?id=`, an ID, ARN or alias): details, rotation (with its history, **Edit** for automatic rotation and its period, **Rotate now**), the key policy, grants and tags. **Disable**/**Enable** and **Schedule key deletion** (7 to 30 days, after typing the key's name) or **Cancel key deletion**, for customer managed keys only. **Encrypt and decrypt** runs text through the key with an optional encryption context, and **Generate data key** shows envelope encryption. **Used by** scans S3, SQS, DynamoDB, Secrets Manager, Parameter Store, RDS, EFS, Kinesis and SNS for resources that use the key, including those that use an AWS managed key by default.
 
 - **Architecture designer:** the **KMS key** kind (`key`), with one option: "Rotate the key material every year" (on by default). A key sits outside the VPC.
   - **Its Terraform:** a key policy (`data.aws_iam_policy_document`) with the account root allowed `kms:*`, and only when needed, in this order: SNS (`kms:Decrypt`, `kms:GenerateDataKey`) when a topic subscribes a queue the key encrypts; EventBridge (the same) when a bus rule targets such a queue; CloudFront (`kms:Decrypt`, with `AWS:SourceArn` the distributions) when a distribution's origin is a bucket the key encrypts. Then the key (`description` and `Name` tag set to its name, `enable_key_rotation`, `deletion_window_in_days = 7`, the policy) and `alias/<name>`.
   - **Connections:** a bucket, queue, table, secret, database, file system or stream **encrypts with** a key. A bucket gets an SSE-KMS configuration with a bucket key; a queue `kms_master_key_id` (its dead-letter queue too); a table `server_side_encryption`; a secret `kms_key_id`; a database `storage_encrypted = true` and `kms_key_id`; a file system `kms_key_id`; a stream `encryption_type = "KMS"` and `kms_key_id`. A role that uses an encrypted bucket, queue, table, secret or stream may `kms:Decrypt` and `kms:GenerateDataKey` with the key, and a function triggered by an encrypted queue or stream may `kms:Decrypt` (one statement per key, after the others). Clients of a database or file system need no KMS permission. Without a key, nothing changes from older designs. A parameter can hold a key's ARN.
   - **Checks:** a component encrypted with more than one key is an error. A key that encrypts nothing is a warning (it still costs $1 a month).
-- **Resources by tag:** keys come from the tagging API. Since it keeps listing a destroyed key for its wait, each key is checked with `DescribeKey`, and keys `PendingDeletion` or `PendingReplicaDeletion` are dropped. A key's name is its `Name` tag; the alias isn't read.
+- **Resources by tag:** keys come from the tagging API. Since it keeps listing a destroyed key for its wait, each key is checked with `DescribeKey`, and keys `PendingDeletion` or `PendingReplicaDeletion` are dropped. A key `DescribeKey` can't find is dropped too; any other `DescribeKey` failure keeps the key. A key's name is its `Name` tag; the alias isn't read.
 - **Diagram:** a security tile with an **encrypts with** line from each tagged resource that uses it, read from the services above (S3, SQS, DynamoDB, Secrets Manager, RDS instances and clusters, EFS, Kinesis). A value that is an alias (name or ARN) is resolved with `ListAliases`; an ARN gives its key ID. A bucket without an encryption configuration has no line. These reads happen only when the stack has a tagged key.
 - **Open as a design:** the key's fact is its rotation (`GetKeyRotationStatus`). Each `encryption` link becomes an **encrypts with** connection; the dead-letter queue's is folded into its queue. KMS statements in roles are left out: they come back from the connections. The key policy isn't read: the design writes it again, and it came back equal.
 - **Cost tab:** at us-east-1 prices: $1 a month per key, and per use $0.03 per 10,000 requests, by you and by the services that use the key. With rotation on, a note says that the first and the second rotation each add $1 a month and later ones cost nothing; that isn't added. On a deployed stack the rotation comes from `GetKeyRotationStatus`.
 
 ## 6. Practical rules
-1. Use the emulator to check which key each resource uses, the key policy, rotation, and what a disabled key breaks: SQS, DynamoDB, Secrets Manager and S3 refuse.
+1. Use the emulator to check which key each resource uses, the key policy, rotation, the encryption context, and what a disabled key breaks: S3, SQS, SNS, DynamoDB, Kinesis and Secrets Manager refuse.
 2. Call `GetKeyRotationStatus` with the key ID or ARN, not the alias.
-3. Give the key policy a statement for each service that writes to an encrypted resource for you. The emulator delivered with the statement; whether it refuses without one isn't measured, and AWS does refuse.
+3. Give the key policy a statement for each service that writes to an encrypted resource for you: here as on AWS, SNS can't deliver without one.
 4. Remember the wait: a destroyed key stays `PendingDeletion` (and in the tagging API) for its deletion window.
 
 ## Sources
