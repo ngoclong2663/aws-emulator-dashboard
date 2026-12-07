@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-07) |
+| **Status** | M0–M4 built (2026-12-07) |
 | **Goal** | A developer or learner who made zones, health checks and distributions (with Terraform, a design, or the course) can see them, test a record and learn what AWS would answer under each routing policy, and request a path through a distribution and see which behaviour, cache and access rule decided the result |
 | **Depends on** | Epic 1 (S3: the origins' buckets), Epic 9 (load balancers as alias targets and origins), Epic 12 (navigation), Epic 13 (the policy evaluator, reused for bucket policies), Epic 18 (the designer kinds `dns` and `cdn`, unit 11 of the course) |
 | **Background** | [route53.md](../../docs/aws-emulator/route53.md), [cloudfront.md](../../docs/aws-emulator/cloudfront.md); the probe below |
@@ -70,18 +70,18 @@ Unit 11 (DNS and the edge) is the only unit about core architecture with no **Tr
 | GET | `/route53/health-checks` | `ListHealthChecks`, `GetHealthCheckStatus` |
 | GET | `/route53/health-checks/detail?id=` | `GetHealthCheck`, `GetHealthCheckStatus`, `GetMetricData` (`HealthCheckStatus`), records that use it |
 | POST | `/route53/test` (`{ zoneId, name, type, country?, region? }` → `{ emulator: { code, values }, aws: { values, reason, records } }`) | `TestDNSAnswer`, `ListResourceRecordSets`, `GetHealthCheckStatus` |
-| PUT | `/route53/records` (`{ zoneId, action, record }`) (M3) | `ChangeResourceRecordSets` |
+| PUT | `/route53/records` (`{ zoneId, remove?, put? }`: an edit takes the old record out and puts the new one in, in one batch; the same identity is one `UPSERT`) (M3) | `ChangeResourceRecordSets` |
 | POST, DELETE | `/route53/health-checks` (M3) | `CreateHealthCheck`, `DeleteHealthCheck` |
 | GET | `/cloudfront/distributions` | `ListDistributions` |
 | GET | `/cloudfront/distributions/detail?id=` | `GetDistribution`, `ListInvalidations`, `ListTagsForResource`, `GetBucketPolicy` per S3 origin, `GetMetricData` |
 | POST | `/cloudfront/request` (`{ id, path }` → `{ status, headers, body, behaviour, origin }`) | An HTTPS request to the distribution |
 | POST | `/cloudfront/invalidations` (`{ id, paths }`) | `CreateInvalidation` |
-| POST | `/cloudfront/functions/test` (`{ name, method, uri }`) | `DescribeFunction`, `TestFunction` |
-| PUT | `/cloudfront/distributions` (`{ id, enabled?, geoRestriction? }`) (M3) | `GetDistributionConfig`, `UpdateDistribution` |
+| POST | `/cloudfront/functions/test` (`{ name, event?, method?, uri }`) | `DescribeFunction`, `TestFunction` |
+| PUT | `/cloudfront/distributions` (`{ id, enabled?, geo?: { type, countries } }`) (M3) | `GetDistributionConfig`, `UpdateDistribution` |
 
 The computed AWS answer is pure domain code in both APIs, from AWS's documented rules: failover (secondary when the primary's check is unhealthy), geolocation (the most specific match, then the default, else no answer), latency (the record for the Region picked), weighted (shares; weight 0 only when all are 0), multivalue (up to 8 healthy records), simple. Each answer says it is AWS's documented behaviour, not the emulator's.
 
-New error codes: `ZONE_NOT_FOUND`, `HEALTH_CHECK_NOT_FOUND`, `DISTRIBUTION_NOT_FOUND`, `FUNCTION_NOT_FOUND` (404); `INVALID_CHANGE` (400, the API's message, such as a CNAME at the apex); `DISTRIBUTION_UNREACHABLE` (503, with `details.command`: the `docker exec` line); `DISTRIBUTION_BUSY` (409, an update in progress or a stale ETag).
+New error codes: `ZONE_NOT_FOUND`, `HEALTH_CHECK_NOT_FOUND`, `DISTRIBUTION_NOT_FOUND`, `FUNCTION_NOT_FOUND` (404); `INVALID_CHANGE` (400, the API's message, such as a CNAME at the apex); `DISTRIBUTION_UNREACHABLE` (503, with `details.command`: the `docker exec` line); `DISTRIBUTION_BUSY` (409, an update in progress or a stale ETag). Also used: `HEALTH_CHECK_IN_USE` (409, a record still names the check) and `AWS_VALIDATION_ERROR` (400: a record name outside the zone, with `details.fields.name`; CloudFront's `InvalidArgument`).
 
 ## Build plan
 1. M0 docs.
@@ -98,6 +98,13 @@ New error codes: `ZONE_NOT_FOUND`, `HEALTH_CHECK_NOT_FOUND`, `DISTRIBUTION_NOT_F
 | M2: Act and explain | R53-2, CF-2 | A failover record shows AWS's answer flip when its health check fails; a 403 through a distribution can be explained from the console |
 | M3: Change state | R53-3, CF-3 | Records and health checks can be made from the console; a distribution can be disabled and geo-restricted |
 | M4: The course | – | Unit 11 has Try it steps on these pages, run on a fresh emulator |
+
+## What was built (2026-12-07)
+- **Pages:** `/route53` (hosted zones), `/route53/zone?id=` (details, **Test record**, records with create, edit and delete), `/route53/health-checks` (with create) and `/route53/health-checks/view?id=` (checkers, metric, records that use it, delete). `/cloudfront` and `/cloudfront/distribution?id=` (details and metrics, **Send a request**, origins with the bucket check and statement, behaviours, **Test a function**, invalidations, custom error responses, **Edit** for enabled and geo restriction). Tiles in Networking, side navigation, search, home counts (hosted zones, distributions), links from Resources by tag.
+- **Explanations proven by breaking them** (Next.js API, emulator 9397): a failing check on a failover primary (secondary), geolocation without a default (NOERROR, no records), a bucket policy for another distribution (refused, statement shown; a cached copy still a Hit), no OAC (anonymous, refused), an expired and a changed signed URL, an allow list and a block list, a disabled distribution, an origin group's 502, a missing object.
+- **Course:** Try it steps in all four lessons (records and alias at the apex; failover and geolocation with a failing health check; a private bucket behind CloudFront with a Miss, a Hit and an invalidation; geo restriction), each run on the emulator with the lesson's own commands and steps.
+- **Changed from the plan:** no signed-URL Try it. It needs a key group, a second behaviour (a distribution config edited by hand) and `openssl` signing: too long for a lesson step. The request panel explains `MissingKey` and an expired or changed signature, and the lesson covers them. The health check page moved to `/route53/health-checks/view` so the side navigation marks **Health checks**.
+- **Testing the request panel from the Mac:** a scratch forwarder (host port → `docker exec … bash /dev/tcp`) stood in for `make console`; the console itself has no such tunnel.
 
 ## Open questions
 - **Requests from the Mac.** With `make web` the console can't reach a distribution, so M2 shows a command instead. Publishing a port range (`EMULATOR_LISTENER_PORT_RANGE`) would fix it, and load balancers too, but restarts the emulator and loses its data: still the user's decision (epic 9).
