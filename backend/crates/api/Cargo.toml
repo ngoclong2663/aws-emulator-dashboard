@@ -39,3 +39,5 @@ kinesis = { workspace = true }
 kms = { workspace = true }
 route53 = { workspace = true }
 cloudfront = { workspace = true }
+cloudwatch = { workspace = true }
+logs = { workspace = true }

@@ -6,6 +6,10 @@ use cloudfront::{
     CloudFrontState, CloudFrontUseCases,
     adapters::{AwsDistributionStore, HttpsEdge},
 };
+use cloudwatch::{
+    CloudWatchState, CloudWatchUseCases,
+    adapters::{AwsMetricStore, SnsTopicLookup},
+};
 use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
 use ec2::{Ec2State, Ec2UseCases, adapters::AwsComputeStore};
 use elasticache::{ElastiCacheState, ElastiCacheUseCases, adapters::AwsCacheStore};
@@ -15,6 +19,7 @@ use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
 use kinesis::{KinesisState, KinesisUseCases, adapters::AwsStreamStore};
 use kms::{KmsState, KmsUseCases, adapters::AwsKeyStore};
 use lambda::{LambdaState, LambdaUseCases, adapters::AwsFunctionStore};
+use logs::{LogsState, LogsUseCases, adapters::AwsLogStore};
 use rds::{RdsState, RdsUseCases, adapters::AwsDatabaseStore};
 use route53::{Route53State, Route53UseCases, adapters::AwsZoneStore};
 use s3::{S3State, S3UseCases, adapters::AwsS3Store};
@@ -47,6 +52,7 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let event_store = Arc::new(AwsEventStore::new(aws.clone()));
     let network_store = Arc::new(AwsNetworkStore::new(aws.clone()));
     let secret_store = Arc::new(AwsSecretStore::new(aws.clone()));
+    let sns = SnsUseCases::new(Arc::new(AwsTopicStore::new(aws.clone())));
 
     AppState {
         s3: S3State {
@@ -96,9 +102,16 @@ pub fn build_state(config: &AppConfig) -> AppState {
                 aws.settings().emulator_region.clone(),
             ),
         },
-        sns: SnsState {
-            use_cases: SnsUseCases::new(Arc::new(AwsTopicStore::new(aws.clone()))),
+        cloudwatch: CloudWatchState {
+            use_cases: CloudWatchUseCases::new(
+                Arc::new(AwsMetricStore::new(aws.clone())),
+                Arc::new(SnsTopicLookup::new(sns.clone())),
+            ),
         },
+        logs: LogsState {
+            use_cases: LogsUseCases::new(Arc::new(AwsLogStore::new(aws.clone()))),
+        },
+        sns: SnsState { use_cases: sns },
         kinesis: KinesisState {
             use_cases: KinesisUseCases::new(Arc::new(AwsStreamStore::new(aws.clone()))),
         },

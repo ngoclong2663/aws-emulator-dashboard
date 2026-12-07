@@ -91,6 +91,8 @@ kinesis = { path = "crates/kinesis" }
 kms = { path = "crates/kms" }
 route53 = { path = "crates/route53" }
 cloudfront = { path = "crates/cloudfront" }
+cloudwatch = { path = "crates/cloudwatch" }
+logs = { path = "crates/logs" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.
