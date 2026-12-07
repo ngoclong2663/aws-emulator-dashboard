@@ -28,7 +28,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 18 | [Architecture course (SAA-C03)](epic18_architecture_course/epic18_architecture_course.md) | M0–M5 built | Lessons, hands-on steps on the emulator, labs graded on the stack you deploy, quizzes, practice exams in the real format and a practical exam, all original content |
 | 19 | [SNS, Kinesis and KMS pages](epic19_sns_kinesis_kms/epic19_sns_kinesis_kms.md) | M0–M4 built | See topics, streams and keys; publish and find out why a message didn't arrive; put and replay records; encrypt, disable, rotate or delete a key and see what it breaks; Try it steps in units 8, 9 and 12 |
 | 20 | [Route 53 and CloudFront pages](epic20_route53_cloudfront/epic20_route53_cloudfront.md) | M0–M4 built | See zones, health checks and distributions; test a record and see what AWS would answer under each routing policy; request a path and see which behaviour, cache and access rule decided; Try it steps in unit 11 |
-| 21 | [CloudWatch pages](epic21_cloudwatch/epic21_cloudwatch.md) | Planned | See metrics, alarms and logs; why an alarm is in its state and whether its notification arrives; search logs and run Logs Insights; Try it steps in unit 13 |
+| 21 | [CloudWatch pages](epic21_cloudwatch/epic21_cloudwatch.md) | M0–M4 built | See metrics, alarms and logs; why an alarm is in its state and whether its notification arrives; search logs and run Logs Insights; Try it steps in unit 13 |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).

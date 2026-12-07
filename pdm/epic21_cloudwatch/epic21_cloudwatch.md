@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-07) |
+| **Status** | M0–M4 built (2026-12-07) |
 | **Goal** | A developer or learner can see the metrics their resources and code publish, see why an alarm is in its state and whether its notification arrives, and find, count and alarm on lines in their logs |
 | **Depends on** | Epic 5 (SQS: the classic backlog alarm), Epic 13 (EventBridge: alarm state change events), Epic 14 (Lambda: its log groups), Epic 19 (SNS: an alarm's actions and their delivery check), Epic 12 (navigation), Epic 18 (unit 13 of the course) |
-| **Background** | The probe below; `docs/aws-emulator/cloudwatch.md` is written in M0 |
+| **Background** | The probe below and [docs/aws-emulator/cloudwatch.md](../../docs/aws-emulator/cloudwatch.md) |
 
 ## Why
 Unit 13 (operations) teaches metrics, alarms, logs and dashboards, and its monitoring lesson has no **Try it**: the console has no CloudWatch page. Alarms, missing-data treatment, composite alarms, metric filters and Logs Insights are frequent exam questions, and the probe shows the emulator **evaluates alarms and runs their actions**: an alarm over a queue's backlog really goes to `ALARM` and its SNS notification really reaches a queue. Other pages already read CloudWatch for one number each (SNS deliveries, CloudFront requests, Route 53 health); nothing shows metrics, alarms or logs as such.
@@ -75,7 +75,9 @@ Unit 13 (operations) teaches metrics, alarms, logs and dashboards, and its monit
 | PUT, DELETE | `/logs/metric-filters` (M3) | `PutMetricFilter`, `DeleteMetricFilter` |
 | PUT | `/logs/retention` (M3) | `PutRetentionPolicy`, `DeleteRetentionPolicy` |
 
-New error codes: `ALARM_NOT_FOUND`, `LOG_GROUP_NOT_FOUND` (404); `INVALID_PATTERN` (400, the API's message for a filter pattern or a query); `QUERY_TIMEOUT` (504, Insights still running, with `details.queryId`).
+New error codes: `ALARM_NOT_FOUND`, `LOG_GROUP_NOT_FOUND`, `METRIC_FILTER_NOT_FOUND` (404); `ALARM_EXISTS` (409, saving a metric alarm under a composite alarm's name); `INVALID_PATTERN` (400, the API's message for a filter pattern or a query); `QUERY_TIMEOUT` (504, Insights still running, with `details.queryId`). CloudWatch's own refusals (such as deleting an alarm a composite alarm names) come as 400 `AWS_VALIDATION_ERROR` with its message.
+
+A test value sent without a unit takes the metric's existing unit (`GetMetricStatistics` over the last day): the emulator's `GetMetricData` returns one unit when a metric holds several.
 
 ## Build plan
 1. M0 doc.
@@ -93,5 +95,9 @@ New error codes: `ALARM_NOT_FOUND`, `LOG_GROUP_NOT_FOUND` (404); `INVALID_PATTER
 | M3: Change state | CW-4 | An alarm and a metric filter can be made from the console |
 | M4: The course | – | Unit 13's monitoring lesson has Try it steps on these pages, run on the emulator |
 
-## Open questions
-- **Where Logs lives in the navigation:** one "CloudWatch" service with Metrics, Alarms, Dashboards and Log groups in its side navigation, as AWS's console does (recommended), or Logs as its own tile.
+## What was built (2026-12-07)
+- **M0:** [docs/aws-emulator/cloudwatch.md](../../docs/aws-emulator/cloudwatch.md), with three facts found while building: `GetMetricData` returns only one unit of a metric holding several, `storedBytes` stays 0, and `DeleteAlarms` refuses an alarm a composite alarm names (as AWS does).
+- **M1–M3:** one **CloudWatch** service (decided: Logs in its side navigation, as AWS's console does): Alarms, Metrics, Dashboards, Log groups, Logs Insights. Both APIs (Rust: crates `cloudwatch` and `logs`), parity steps in `epic21`.
+- **M2's explanations, proven by breaking them:** a subscribed queue without a policy gets nothing while the history says "Successfully executed action" (the page says the notification is lost and why); a missing topic; actions disabled; a silent metric with missing data treated as breaching; a composite alarm whose children change; a filter pattern that is malformed or matches nothing.
+- **M4:** two Try its in unit 13's monitoring lesson (a backlog alarm that notifies a topic, with the inbox's missing policy found and fixed on the way; errors counted by a metric filter with an alarm on the count), run on the emulator from the lesson's own commands.
+- **Also fixed:** `ConsoleSelect` ignored an option whose value is `""` ("Any state", "None", "Never expire", and the same in other services' dialogs, such as a Route 53 record's health check).
