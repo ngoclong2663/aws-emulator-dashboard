@@ -776,6 +776,206 @@ def epic20(base, sfx, step, must, steps):
     refused("r53 delete bad check", "DELETE", "/route53/health-checks?id=nope", code="VALIDATION_FAILED")
 
 
+def epic21(base, sfx, step, must, steps):
+    """Epic 21: CloudWatch metrics, alarms and dashboards, and CloudWatch Logs.
+
+    Metric names are fixed (Parity21/Latency, always 120, and Parity21/Silent, never any data): the emulator keeps at
+    most 20,000 metrics, cleared only by a restart. Each API makes its own alarms, topic, queue and log group (named
+    with `sfx`). The emulator evaluates alarms every ~30 s, so a data-driven alarm is compared without its state,
+    reason and history, and its window by its last point; the quiet alarm treats missing data as "ignore", so the
+    state set through the API stays and is compared. Values are compared after `norm`: the suffix, UUIDs and times.
+    """
+    acc = "000000000000"
+    port = os.environ.get("EMULATOR_PORT", "9297")
+    n = f"par21-{sfx}"
+    sq = lambda action, **f: aws("sqs", "POST", "/", f, f"AmazonSQS.{action}")
+    sn = lambda action, **f: aws("sns", "POST", "/", {"Action": action, "Version": "2010-03-31", **f})
+    cw = lambda action, **f: aws("monitoring", "POST", "/", {"Action": action, "Version": "2010-08-01", **f})
+    lg = lambda action, **f: aws("logs", "POST", "/", f, f"Logs_20140328.{action}")
+    tarn = lambda t: f"arn:aws:sns:us-east-1:{acc}:{t}"
+    enc = urllib.parse.quote
+    ns, latency, silent = "Parity21", "Latency", "Silent"
+
+    def norm(value):
+        text = json.dumps(value, sort_keys=True).replace(sfx, "X")
+        text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "UUID", text)
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}", "TIME", text)
+        return json.loads(text)
+
+    def alike(label, method, path, body=None, expect=200, fix=None):
+        status, got = call(base, method, path, body)
+        shown = fix(json.loads(json.dumps(got))) if fix and isinstance(got, (dict, list)) else got
+        steps.append((label, status, norm(shown), True, expect))
+        return got if isinstance(got, dict) else {}
+
+    def refused(label, method, path, body=None, status=400, code=None):
+        got = alike(label, method, path, body, expect=status)
+        if code:
+            must(f"{label} code", got.get("error", {}).get("code") == code)
+        return got
+
+    def steady(alarm):
+        """What doesn't race with the alarm evaluator: no state, reason or history, and the window's last point."""
+        out = {k: v for k, v in (alarm or {}).items() if k not in ("state", "reason", "updatedAt", "history")}
+        if out.get("window"):
+            out["window"] = out["window"][-1:]
+        return out
+
+    # --- Fixtures straight in the emulator: a topic whose queue has no policy (its notifications are lost), and a
+    # log group with a stream of lines.
+    topic, queue, group = f"{n}-t", f"{n}-q", f"/par21/{sfx}"
+    must("p21 queue made", sq("CreateQueue", QueueName=queue)[0] == 200)
+    must("p21 topic made", sn("CreateTopic", Name=topic)[0] == 200)
+    must("p21 subscribed", sn("Subscribe", TopicArn=tarn(topic), Protocol="sqs", Endpoint=f"arn:aws:sqs:us-east-1:{acc}:{queue}")[0] == 200)
+    must("p21 log group made", lg("CreateLogGroup", logGroupName=group)[0] == 200)
+    lg("CreateLogStream", logGroupName=group, logStreamName="web-1")
+    now = int(time.time() * 1000)
+    lines = ["INFO GET /cart 200 35ms", "ERROR GET /pay 500 812ms", '{"level":"error","latency":900}', "WARN GET /cart 200 1500ms"]
+    events = [{"timestamp": now - 4000 + i, "message": m} for i, m in enumerate(lines)]
+    must("p21 lines put", lg("PutLogEvents", logGroupName=group, logStreamName="web-1", logEvents=events)[0] == 200)
+
+    # --- Metrics: a test value, the namespaces, a namespace's metrics and datapoints.
+    alike("cw put metric", "POST", "/cloudwatch/metrics/put", {"namespace": f" {ns} ", "name": latency, "value": 120, "unit": "Milliseconds"})
+    # Without a unit, the value takes the metric's own (Milliseconds): GetMetricData returns one unit per metric.
+    alike("cw put metric without unit", "POST", "/cloudwatch/metrics/put", {"namespace": ns, "name": latency, "value": 120})
+    _, got = step("cw namespaces", "GET", "/cloudwatch/metrics", expect=200)
+    must("cw namespaces listed", ns in [x.get("name") for x in (got or {}).get("namespaces", [])])
+    alike("cw namespace metrics", "GET", f"/cloudwatch/metrics?namespace={ns}")
+    alike("cw no such namespace", "GET", f"/cloudwatch/metrics?namespace={n}")
+    got = alike("cw metric data", "POST", "/cloudwatch/metrics/data", {"namespace": ns, "name": latency, "stat": "Maximum", "period": 60}, fix=lambda v: {"last": v.get("points", [])[-1:]})
+    must("cw metric data has the value", [p["v"] for p in got.get("points", [])[-1:]] == [120])
+    alike("cw metric data silent", "POST", "/cloudwatch/metrics/data", {"namespace": ns, "name": silent, "dimensions": [{"name": "Env", "value": "prod"}], "minutes": 1440})
+    for label, path, body in (
+        ("data nothing", "/cloudwatch/metrics/data", {}),
+        ("data fields", "/cloudwatch/metrics/data", {"namespace": " a:b ", "name": "", "dimensions": [{"name": " ", "value": "v"}, 3], "stat": "p99", "period": 61, "minutes": 5}),
+        ("data types", "/cloudwatch/metrics/data", {"namespace": [], "name": 5, "dimensions": "x" * 31, "period": "60", "minutes": None}),
+        ("data dimensions", "/cloudwatch/metrics/data", {"namespace": ns, "name": latency, "dimensions": [{"name": "d", "value": "v"}] * 31}),
+        ("put aws namespace", "/cloudwatch/metrics/put", {"namespace": "AWS/SQS", "name": "x", "value": 1}),
+        ("put fields", "/cloudwatch/metrics/put", {"namespace": "", "name": " ", "value": "1", "unit": "Furlongs"}),
+        ("put body", "/cloudwatch/metrics/put", None),
+    ):
+        refused(f"cw bad {label}", "POST", path, body, code="VALIDATION_FAILED")
+    refused("cw bad metrics query", "GET", "/cloudwatch/metrics?namespace=a:b", code="VALIDATION_FAILED")
+
+    # --- Alarms: one on the latency (its actions: the topic, and a topic that doesn't exist), a quiet one, and a
+    # composite one over the quiet one and a spare (made straight in the emulator: the console doesn't make them).
+    hot, quiet, spare, both = f"{n}-hot", f"{n}-quiet", f"{n}-spare", f"{n}-both"
+    hot_body = {"name": f" {hot} ", "description": " Latency above 100 ms ", "namespace": ns, "metricName": latency, "stat": "Maximum", "period": 60, "comparison": "GreaterThanThreshold", "threshold": 100, "evaluationPeriods": 1, "datapointsToAlarm": 1, "treatMissing": "notBreaching", "alarmActions": [tarn(topic)], "okActions": [tarn(f"{n}-gone")]}
+    quiet_body = {"name": quiet, "namespace": ns, "metricName": silent, "dimensions": [{"name": "Env", "value": " prod "}], "stat": "Sum", "period": 300, "comparison": "LessThanThreshold", "threshold": 0.5, "evaluationPeriods": 3, "datapointsToAlarm": 2, "treatMissing": "ignore"}
+    alike("cw create alarm", "PUT", "/cloudwatch/alarms", hot_body)
+    alike("cw create quiet alarm", "PUT", "/cloudwatch/alarms", quiet_body)
+    alike("cw create spare alarm", "PUT", "/cloudwatch/alarms", {**quiet_body, "name": spare, "dimensions": [], "stat": "SampleCount", "period": 10, "comparison": "LessThanOrEqualToThreshold", "evaluationPeriods": 1, "datapointsToAlarm": 1})
+    rule = f'ALARM("{quiet}") OR (OK(arn:aws:cloudwatch:us-east-1:{acc}:alarm:{spare}) AND NOT ALARM({quiet}))'
+    must("p21 composite alarm made", cw("PutCompositeAlarm", AlarmName=both, AlarmRule=rule, AlarmDescription="Both")[0] == 200)
+    alike("cw set quiet state", "POST", "/cloudwatch/alarms/state", {"name": f" {quiet} ", "state": "ALARM", "reason": " parity "})
+    alike("cw set spare state", "POST", "/cloudwatch/alarms/state", {"name": spare, "state": "OK", "reason": "parity"})
+    got = alike("cw quiet alarm", "GET", f"/cloudwatch/alarms/detail?name={quiet}", fix=lambda v: {**v, "history": [h for h in v.get("history", []) if h.get("type") == "ConfigurationUpdate"]})
+    must("cw quiet state set", (got.get("state"), got.get("reason"), got.get("window")) == ("ALARM", "parity", []))
+    got = alike("cw hot alarm", "GET", f"/cloudwatch/alarms/detail?name={hot}", fix=steady)
+    last = (got.get("window") or [{}])[-1]
+    must("cw hot window breaches", (last.get("v"), last.get("breaching")) == (120, True))
+    must("cw hot notification lost", any("is lost" in line for line in got.get("explain", [])) and any(f"{n}-gone doesn't exist" in line for line in got.get("explain", [])))
+    got = alike("cw composite alarm", "GET", f"/cloudwatch/alarms/detail?name={both}", fix=steady)
+    must("cw composite children", got.get("children") == [{"name": quiet, "state": "ALARM"}, {"name": spare, "state": "OK"}])
+    _, got = step("cw alarms", "GET", "/cloudwatch/alarms", expect=200)
+    mine = [steady(a) for a in (got or {}).get("alarms", []) if a.get("name", "").startswith(n)]
+    steps.append(("cw alarms values", 200, norm(mine), True, 200))
+    must("cw alarms listed", [a["name"] for a in mine] == [both, hot, quiet, spare])
+    alike("cw dashboards", "GET", "/cloudwatch/dashboards")
+
+    # A replaced alarm keeps what the console doesn't set.
+    alike("cw replace quiet alarm", "PUT", "/cloudwatch/alarms", {**quiet_body, "threshold": 1, "description": "Quiet", "treatMissing": "ignore"})
+    got = alike("cw replaced quiet alarm", "GET", f"/cloudwatch/alarms/detail?name={quiet}", fix=steady)
+    must("cw quiet replaced", (got.get("threshold"), got.get("description"), got.get("actionsEnabled")) == (1, "Quiet", True))
+
+    refused("cw alarm missing", "GET", f"/cloudwatch/alarms/detail?name={n}-none", status=404, code="ALARM_NOT_FOUND")
+    refused("cw state missing", "POST", "/cloudwatch/alarms/state", {"name": f"{n}-none", "state": "OK", "reason": "x"}, status=404, code="ALARM_NOT_FOUND")
+    refused("cw delete missing", "DELETE", f"/cloudwatch/alarms?name={n}-none", status=404, code="ALARM_NOT_FOUND")
+    refused("cw alarm over composite", "PUT", "/cloudwatch/alarms", {**quiet_body, "name": both}, status=409, code="ALARM_EXISTS")
+    refused("cw delete composite child", "DELETE", f"/cloudwatch/alarms?name={spare}", code="AWS_VALIDATION_ERROR")
+    for label, patch in (
+        ("datapoints", {"datapointsToAlarm": 4}),
+        ("periods", {"evaluationPeriods": 0, "datapointsToAlarm": 101}),
+        ("int", {"evaluationPeriods": 1.5, "datapointsToAlarm": 9}),
+        ("options", {"stat": "p99", "comparison": "Bigger", "treatMissing": "zero", "period": 61}),
+        ("types", {"threshold": "1", "description": 5, "period": None, "dimensions": [{"name": 1}]}),
+        ("actions", {"alarmActions": [tarn(topic)] * 6, "okActions": [5, "nope"], "description": "x" * 1025}),
+        ("action list", {"alarmActions": "abcdef"}),
+    ):
+        refused(f"cw bad alarm {label}", "PUT", "/cloudwatch/alarms", {**quiet_body, **patch}, code="VALIDATION_FAILED")
+    for label, body in (("nothing", {}), ("fields", {"name": " ", "state": "BAD", "reason": " "}), ("types", {"name": 1, "state": None, "reason": "x" * 1024})):
+        refused(f"cw bad state {label}", "POST", "/cloudwatch/alarms/state", body, code="VALIDATION_FAILED")
+    refused("cw bad alarm query", "GET", "/cloudwatch/alarms/detail?name=%20", code="VALIDATION_FAILED")
+    refused("cw bad delete query", "DELETE", "/cloudwatch/alarms", code="VALIDATION_FAILED")
+
+    # --- Logs: the group, its stream, a search, Insights, a metric filter and the retention.
+    _, got = step("logs groups", "GET", "/logs/groups", expect=200)
+    mine = [g for g in (got or {}).get("groups", []) if g.get("name") == group]
+    steps.append(("logs groups values", 200, norm(mine), True, 200))
+    must("logs group listed", len(mine) == 1)
+    alike("logs group", "GET", f"/logs/groups/detail?name={enc(group)}")
+    got = alike("logs events", "GET", f"/logs/events?group={enc(group)}&stream=web-1")
+    must("logs events newest first", [e["message"] for e in got.get("events", [])] == lines[::-1])
+    got = alike("logs search", "POST", "/logs/search", {"group": f" {group} ", "pattern": "ERROR"})
+    must("logs search found", [e["message"] for e in got.get("events", [])] == ["ERROR GET /pay 500 812ms"])
+    alike("logs search all", "POST", "/logs/search", {"group": group, "minutes": 180})
+    alike("logs search json", "POST", "/logs/search", {"group": group, "pattern": "{ $.latency > 100 }", "minutes": 1440})
+    got = alike("logs insights", "POST", "/logs/insights", {"groups": [group], "query": "fields @timestamp, @message | filter @message like /GET/ | sort @timestamp desc | limit 10"})
+    must("logs insights rows", [r[-1] for r in got.get("rows", [])] == [lines[3], lines[1], lines[0]])
+    alike("logs insights stats", "POST", "/logs/insights", {"groups": [group], "query": "stats count(*) as lines"})
+    alike("logs put metric filter", "PUT", "/logs/metric-filters", {"group": group, "name": " errors ", "pattern": "ERROR", "namespace": "Parity21Logs", "metricName": "Errors", "value": "1", "defaultValue": 0})
+    got = alike("logs group with filter", "GET", f"/logs/groups/detail?name={enc(group)}")
+    must("logs filter shown", (got.get("metricFilters"), [f["name"] for f in got.get("metricFilterList", [])]) == (1, ["errors"]))
+    alike("logs retention", "PUT", "/logs/retention", {"group": group, "days": 7})
+    got = alike("logs group with retention", "GET", f"/logs/groups/detail?name={enc(group)}")
+    must("logs retention shown", got.get("retentionDays") == 7)
+    alike("logs retention forever", "PUT", "/logs/retention", {"group": group, "days": None})
+    alike("logs delete metric filter", "DELETE", f"/logs/metric-filters?group={enc(group)}&name=errors", expect=204)
+    refused("logs delete gone filter", "DELETE", f"/logs/metric-filters?group={enc(group)}&name=errors", status=404, code="METRIC_FILTER_NOT_FOUND")
+    got = alike("logs group after", "GET", f"/logs/groups/detail?name={enc(group)}")
+    must("logs group back", (got.get("retentionDays"), got.get("metricFilters")) == (None, 0))
+
+    missing = f"/par21/{sfx}-none"
+    refused("logs group missing", "GET", f"/logs/groups/detail?name={enc(missing)}", status=404, code="LOG_GROUP_NOT_FOUND")
+    refused("logs events missing", "GET", f"/logs/events?group={enc(missing)}&stream=web-1", status=404, code="LOG_GROUP_NOT_FOUND")
+    refused("logs search missing", "POST", "/logs/search", {"group": missing}, status=404, code="LOG_GROUP_NOT_FOUND")
+    refused("logs insights missing", "POST", "/logs/insights", {"groups": [missing], "query": "fields @message"}, status=404, code="LOG_GROUP_NOT_FOUND")
+    refused("logs filter missing group", "PUT", "/logs/metric-filters", {"group": missing, "name": "f", "pattern": "", "namespace": "Parity21Logs", "metricName": "Errors", "value": "1"}, status=404, code="LOG_GROUP_NOT_FOUND")
+    refused("logs retention missing", "PUT", "/logs/retention", {"group": missing, "days": 7}, status=404, code="LOG_GROUP_NOT_FOUND")
+    refused("logs search bad pattern", "POST", "/logs/search", {"group": group, "pattern": "{ $.latency > }"}, code="INVALID_PATTERN")
+    refused("logs insights bad query", "POST", "/logs/insights", {"groups": [group], "query": "fields @message | bogus command"}, code="INVALID_PATTERN")
+    refused("logs insights failed query", "POST", "/logs/insights", {"groups": [group], "query": "stats count(*) by bin(1h"}, code="INVALID_PATTERN")
+    refused("logs filter bad pattern", "PUT", "/logs/metric-filters", {"group": group, "name": "f", "pattern": "{ $.x = }", "namespace": "Parity21Logs", "metricName": "Errors", "value": "1"}, code="INVALID_PATTERN")
+    for label, method, path, body in (
+        ("search", "POST", "/logs/search", {"group": "bad name", "pattern": "x" * 1025, "minutes": 5}),
+        ("search types", "POST", "/logs/search", {"group": [], "pattern": 5}),
+        ("insights empty", "POST", "/logs/insights", {"groups": [], "query": "x"}),
+        ("insights fields", "POST", "/logs/insights", {"groups": [5, "bad name"] + ["/a"] * 9, "query": " ", "minutes": 61}),
+        ("insights groups", "POST", "/logs/insights", {"groups": "", "query": "x"}),
+        ("filter", "PUT", "/logs/metric-filters", {"group": group, "name": "a:b*", "pattern": None, "namespace": "AWS:x", "metricName": "", "value": " ", "defaultValue": "0"}),
+        ("filter sizes", "PUT", "/logs/metric-filters", {"group": group, "name": "", "pattern": "x" * 1025, "namespace": "N", "metricName": "M", "value": "x" * 101}),
+        ("retention", "PUT", "/logs/retention", {"group": group, "days": 2}),
+        ("retention none", "PUT", "/logs/retention", {"group": group}),
+        ("retention types", "PUT", "/logs/retention", {"group": "", "days": "7"}),
+    ):
+        refused(f"logs bad {label}", method, path, body, code="VALIDATION_FAILED")
+    for label, path in (
+        ("group query", "/logs/groups/detail?name=a%20b"),
+        ("events query", f"/logs/events?group={enc(group)}&stream="),
+    ):
+        refused(f"logs bad {label}", "GET", path, code="VALIDATION_FAILED")
+    refused("logs bad filter query", "DELETE", "/logs/metric-filters?group=a%20b", code="VALIDATION_FAILED")
+
+    # --- Clean up: the alarms through the console (the composite one first), then the fixtures.
+    for label, name in (("composite", both), ("hot", hot), ("quiet", quiet), ("spare", spare)):
+        alike(f"cw delete {label} alarm", "DELETE", f"/cloudwatch/alarms?name={enc(name)}", expect=204)
+    refused("cw deleted alarm", "GET", f"/cloudwatch/alarms/detail?name={hot}", status=404, code="ALARM_NOT_FOUND")
+    lg("DeleteLogGroup", logGroupName=group)
+    sn("DeleteTopic", TopicArn=tarn(topic))
+    sq("DeleteQueue", QueueUrl=f"https://127.0.0.1:{port}/{acc}/{queue}")
+
+
 def scenario(base, sfx, with_lambda=True):
     steps = []
 
@@ -2530,6 +2730,9 @@ def scenario(base, sfx, with_lambda=True):
 
     # --- Epic 20: Route 53 and CloudFront.
     epic20(base, sfx, step, must, steps)
+
+    # --- Epic 21: CloudWatch and CloudWatch Logs.
+    epic21(base, sfx, step, must, steps)
 
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
