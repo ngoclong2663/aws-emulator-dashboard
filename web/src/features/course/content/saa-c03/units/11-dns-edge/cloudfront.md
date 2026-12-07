@@ -33,6 +33,28 @@ Users should reach the content only **through** CloudFront, so the firewall and 
 - **VPC origins** (since November 2024): an Application Load Balancer, Network Load Balancer or EC2 instance **in a private subnet** as the origin, reachable only from CloudFront. No public load balancer at all.
 - **Public load balancer origin:** allow only CloudFront's managed prefix list in the load balancer's security group, and have CloudFront add a secret custom header that the load balancer checks.
 
+```tryit
+{
+  "title": "A private bucket behind CloudFront: refused, a Miss, a Hit, an invalidation",
+  "href": "/cloudfront",
+  "steps": [
+    {
+      "text": "In a shell pointed at the emulator (see the lesson *This course and the emulator*), create a bucket with a page in it, an origin access control, and a distribution whose origin is the bucket, signed with that control:",
+      "code": "aws s3 mb s3://course-site\necho '<h1>Version 1</h1>' > index.html\naws s3 cp index.html s3://course-site/index.html --content-type text/html\nOAC=$(aws cloudfront create-origin-access-control \\\n  --origin-access-control-config Name=course-site,SigningProtocol=sigv4,SigningBehavior=always,OriginAccessControlOriginType=s3 \\\n  --query OriginAccessControl.Id --output text)\ncat > course-site.json <<EOF\n{\n  \"CallerReference\": \"course-site-1\",\n  \"Comment\": \"course-site\",\n  \"Enabled\": true,\n  \"DefaultRootObject\": \"index.html\",\n  \"Origins\": {\"Quantity\": 1, \"Items\": [{\n    \"Id\": \"site\",\n    \"DomainName\": \"course-site.s3.us-east-1.amazonaws.com\",\n    \"S3OriginConfig\": {\"OriginAccessIdentity\": \"\"},\n    \"OriginAccessControlId\": \"$OAC\"\n  }]},\n  \"DefaultCacheBehavior\": {\n    \"TargetOriginId\": \"site\",\n    \"ViewerProtocolPolicy\": \"redirect-to-https\",\n    \"CachePolicyId\": \"658327ea-f89d-4fab-a63d-7e88639e58f6\"\n  }\n}\nEOF\naws cloudfront create-distribution --distribution-config file://course-site.json --query Distribution.Id --output text"
+    },
+    "Open **CloudFront**, then the distribution described as `course-site`. Under **Origins**, the bucket policy column says the bucket **refuses this distribution**, and the page shows the statement the bucket needs.",
+    "In **Send a request**, send `/index.html`. The reply is `403`, and the page says why: the bucket's policy doesn't let this distribution read. If the console runs on your machine (`make web`), it can't reach the distribution: the page gives a `docker exec` command to run instead, and the reply's `X-Cache` header and body tell the same story.",
+    {
+      "text": "Add the statement to the bucket's policy:",
+      "code": "ARN=$(aws cloudfront list-distributions --query \"DistributionList.Items[?Comment=='course-site'].ARN\" --output text)\naws s3api put-bucket-policy --bucket course-site --policy \"{\\\"Version\\\":\\\"2012-10-17\\\",\\\"Statement\\\":[{\\\"Effect\\\":\\\"Allow\\\",\\\"Principal\\\":{\\\"Service\\\":\\\"cloudfront.amazonaws.com\\\"},\\\"Action\\\":\\\"s3:GetObject\\\",\\\"Resource\\\":\\\"arn:aws:s3:::course-site/*\\\",\\\"Condition\\\":{\\\"StringEquals\\\":{\\\"AWS:SourceArn\\\":\\\"$ARN\\\"}}}]}\""
+    },
+    "Send `/index.html` again: `200` with `X-Cache: Miss`, fetched from the bucket. Send it once more: `Hit`, answered from the cache without asking the bucket.",
+    "Under **Invalidations**, invalidate `/index.html`. Once it shows **Completed**, the next request is a Miss again."
+  ],
+  "note": "On AWS a changed object stays cached until its TTL ends or you invalidate it. The emulator notices a changed object at once, so here only the invalidation shows the cache being emptied."
+}
+```
+
 ## HTTPS
 
 - The **viewer protocol policy** can redirect HTTP to HTTPS, or allow HTTPS only.

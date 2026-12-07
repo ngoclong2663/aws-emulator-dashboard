@@ -49,6 +49,23 @@ Records use health checks in two ways:
 
 **Trap:** a failover or weighted design with no health check never fails over: without one, Route 53 treats the record as always healthy.
 
+```tryit
+{
+  "title": "Failover and geolocation: what the emulator stores, and what AWS answers",
+  "href": "/route53/health-checks",
+  "steps": [
+    "Do the previous lesson's Try it first, so that the zone `course.example` exists.",
+    "Open **Route 53**, then **Health checks**, and create a check named `down`: HTTP, IP address `127.0.0.1`, port `9`, path `/`. Nothing listens there, so within a minute its checkers report failures and it turns **Unhealthy**.",
+    "In the zone `course.example`, create two `A` records named `app.course.example` with the routing policy **Failover**: record ID `primary`, value `192.0.2.10`, failover type primary, health check `down`; then record ID `secondary`, value `192.0.2.20`, failover type secondary.",
+    "Test `app.course.example`. AWS would answer `192.0.2.20`, because the primary's check fails. The emulator's own DNS still answers `192.0.2.10`: it stores failover records but doesn't apply them, and the page says so.",
+    "Create two **Geolocation** records named `shop.course.example`: record ID `de`, value `192.0.2.30`, location Germany; then record ID `default`, value `192.0.2.40`, location Default (*).",
+    "Test `shop.course.example` with the viewer in Germany (`192.0.2.30`), then in Japan (`192.0.2.40`, from the default record).",
+    "Delete the `default` record and test from Japan again: NOERROR with no records. Without a default, viewers from places no record names get no answer."
+  ],
+  "note": "The emulator's DNS applies simple, weighted and multivalue records itself. For failover, latency and geolocation, the test works out AWS's answer from its documented rules, using each record's real health."
+}
+```
+
 ## Newer than the exam guide
 
 In November 2026 AWS also added **AZ-affinity routing**, which returns the record for the client's own Availability Zone and falls back to the zone group, Region and then a global record. It's useful for cutting cross-zone traffic, but the exam guide doesn't know it yet.

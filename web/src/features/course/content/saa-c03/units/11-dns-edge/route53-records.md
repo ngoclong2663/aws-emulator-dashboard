@@ -1,6 +1,6 @@
 **Amazon Route 53** is AWS's DNS service. It registers domain names, answers DNS queries for them, and checks the health of the endpoints behind them. Its name comes from DNS's port, 53.
 
-*The console has no Route 53 or CloudFront page, but the designer places both: this unit's lab serves a static site through them.*
+*The console's Route 53 and CloudFront pages show your zones, records, health checks and distributions, and test what they answer. The designer places both, and this unit's lab serves a static site through them.*
 
 ## Hosted zones
 
@@ -59,6 +59,25 @@ An alias **can't** point to an EC2 instance's DNS name, or to a record outside A
 **Trap:** "Point `example.com` (not `www`) at an Application Load Balancer." A CNAME is impossible at the apex, and an `A` record with the balancer's IPs breaks when they change. The answer is an **alias record**.
 
 **Trap:** "Reduce the cost of DNS queries for names that point to CloudFront." Alias queries to AWS resources are free; CNAME queries are not.
+
+```tryit
+{
+  "title": "An alias at the zone's apex, where a CNAME can't go",
+  "href": "/route53",
+  "steps": [
+    {
+      "text": "In a shell pointed at the emulator (see the lesson *This course and the emulator*), create a public hosted zone:",
+      "code": "aws route53 create-hosted-zone --name course.example --caller-reference course-zone-1"
+    },
+    "Open **Route 53**, then the zone `course.example`. Route 53 has already made its `NS` and `SOA` records.",
+    "Choose **Create record**: name `www.course.example`, type `A`, value `192.0.2.10`, TTL `60`.",
+    "Create another record: name `course.example` (the apex), type `CNAME`, value `www.course.example`. Route 53 refuses it: a CNAME can't sit at the zone's apex.",
+    "Create it again as type `A`, with **Alias** on, routing traffic to the record `www.course.example`. This one is accepted, and it has no TTL of its own.",
+    "In **Test record**, ask for `course.example`, type `A`. The emulator's DNS and AWS both answer `192.0.2.10`: an alias answers with its target's addresses."
+  ],
+  "note": "The emulator's DNS answers these queries itself, so the refusal and the answer are the real ones."
+}
+```
 
 ## Availability
 

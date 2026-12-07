@@ -24,6 +24,21 @@ Both can limit by expiry time, and with a custom policy by start time and client
 
 Units 12 and 16 come back to blocking at each layer.
 
+```tryit
+{
+  "title": "Geographic restriction at the edge",
+  "href": "/cloudfront",
+  "steps": [
+    "Do the previous lesson's Try it first, so that the distribution `course-site` serves `/index.html`.",
+    "On the distribution's page choose **Edit**, set the geographic restriction to an **allow list** with `DE`, and save. Its status goes to **InProgress**, and back to **Deployed** within seconds.",
+    "Send `/index.html`: `403`. The page explains that only viewers in DE are allowed, and that the emulator treats every viewer as being in the US.",
+    "Edit again and make it a **block list** with `DE`. The request succeeds: a viewer in the US isn't blocked.",
+    "Set the restriction back to **None**."
+  ],
+  "note": "Geographic restriction applies to the whole distribution. To block by path, or by more than the country, use AWS WAF or an edge function."
+}
+```
+
 ## Code at the edge
 
 Two ways to run code in CloudFront, at four points in a request: **viewer request** (after CloudFront receives it), **origin request** (before it goes to the origin, on a cache miss), **origin response** and **viewer response**.
