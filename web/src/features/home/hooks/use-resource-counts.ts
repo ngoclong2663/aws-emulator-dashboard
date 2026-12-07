@@ -2,6 +2,8 @@ import { useQueries } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
 import { fetchDistributions } from "@/features/cloudfront/api/cloudfront-api";
+import { fetchAlarms, fetchLogGroups } from "@/features/cloudwatch/api/cloudwatch-api";
+import { cloudwatchKeys } from "@/features/cloudwatch/query-keys";
 import { cloudfrontKeys } from "@/features/cloudfront/query-keys";
 import { fetchTables } from "@/features/dynamodb/api/dynamodb-api";
 import { dynamodbKeys } from "@/features/dynamodb/query-keys";
@@ -70,6 +72,8 @@ const SOURCES: TSource[] = [
   source("secrets", "Secrets", "/secrets", secretKeys.list(false), () => fetchSecrets(false), (d) => d.secrets.length),
   source("kms", "Customer managed keys", "/kms", kmsKeys.keys(), fetchKeys, (d) => d.keys.filter((k) => k.manager === "CUSTOMER" && k.state !== "PendingDeletion").length),
   source("ssm", "Parameters", "/ssm", ssmKeys.list(), fetchParameters, (d) => d.parameters.length),
+  source("cloudwatch", "Alarms", "/cloudwatch", cloudwatchKeys.alarms(), fetchAlarms, (d) => d.alarms.length),
+  source("cloudwatch", "Log groups", "/cloudwatch/log-groups", cloudwatchKeys.groups(), fetchLogGroups, (d) => d.groups.length),
   source("iam", "Users", "/iam/users", iamKeys.users(), fetchUsers, (d) => d.users.length),
   source("iam", "Roles", "/iam/roles", iamKeys.roles(), fetchRoles, (d) => d.roles.length),
 ];

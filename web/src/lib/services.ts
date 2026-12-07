@@ -1,5 +1,6 @@
 import {
   BlocksIcon,
+  ChartLineIcon,
   CylinderIcon,
   DatabaseIcon,
   DraftingCompassIcon,
@@ -22,7 +23,7 @@ import {
   WaypointsIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "iam", "resources", "designer", "course"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "cloudwatch", "iam", "resources", "designer", "course"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Analytics" | "Security and identity" | "Management";
@@ -286,6 +287,32 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/secrets",
     sections: [{ links: [{ label: "Secrets", href: "/secrets" }] }],
     keywords: "password credential",
+  },
+  cloudwatch: {
+    id: "cloudwatch",
+    name: "CloudWatch",
+    title: "CloudWatch",
+    description: "Metrics, alarms and their notifications, logs and Logs Insights",
+    category: "Management",
+    icon: ChartLineIcon,
+    href: "/cloudwatch",
+    sections: [
+      {
+        links: [
+          { label: "Alarms", href: "/cloudwatch" },
+          { label: "Metrics", href: "/cloudwatch/metrics" },
+          { label: "Dashboards", href: "/cloudwatch/dashboards" },
+        ],
+      },
+      {
+        title: "Logs",
+        links: [
+          { label: "Log groups", href: "/cloudwatch/log-groups" },
+          { label: "Logs Insights", href: "/cloudwatch/insights" },
+        ],
+      },
+    ],
+    keywords: "cloudwatch monitoring metrics alarm alarms composite threshold missing data notification logs log group metric filter retention insights dashboard",
   },
   ssm: {
     id: "ssm",

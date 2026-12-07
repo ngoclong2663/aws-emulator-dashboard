@@ -5,6 +5,7 @@ const SERVICE_LABELS: Record<string, string> = {
   apigateway: "API Gateway",
   autoscaling: "EC2 Auto Scaling",
   cloudfront: "CloudFront",
+  cloudwatch: "CloudWatch",
   dynamodb: "DynamoDB",
   ec2: "EC2",
   elasticache: "ElastiCache",
@@ -15,6 +16,7 @@ const SERVICE_LABELS: Record<string, string> = {
   kinesis: "Kinesis",
   kms: "KMS",
   lambda: "Lambda",
+  logs: "CloudWatch Logs",
   rds: "RDS",
   route53: "Route 53",
   s3: "S3",
@@ -49,6 +51,7 @@ const TYPE_LABELS: Record<string, string> = {
   "file-system": "File system",
   stream: "Data stream",
   key: "Key",
+  "log-group": "Log group",
 };
 
 /** "security-group" → "Security group". */
@@ -131,6 +134,10 @@ export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn
       return `/route53/health-checks/view?id=${enc(id)}`;
     case "cloudfront:distribution":
       return `/cloudfront/distribution?id=${enc(id)}`;
+    case "cloudwatch:alarm":
+      return `/cloudwatch/alarm?name=${enc(id)}`;
+    case "logs:log-group":
+      return `/cloudwatch/log-groups/view?name=${enc(id.replace(/:\*$/u, ""))}`;
     default:
       return null;
   }
