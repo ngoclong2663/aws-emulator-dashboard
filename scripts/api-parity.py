@@ -1244,6 +1244,298 @@ def epic22(base, sfx, step, must, steps):
     must("p22 vpc deleted", "<vpcId>" not in ec2("DescribeVpcs", **{"VpcId.1": vpc})[1])
 
 
+PY_GATEWAY = zipped({"app.py": (
+    "import json\n\n"
+    "def handler(e, c):\n"
+    "    if e.get('type') in ('REQUEST', 'TOKEN'):\n"
+    "        token = (e.get('headers') or {}).get('authorization') or e.get('authorizationToken') or ''\n"
+    "        ok = token.endswith('allow')\n"
+    "        if e.get('version') == '2.0':\n"
+    "            return {'isAuthorized': ok}\n"
+    "        effect = 'Allow' if ok else 'Deny'\n"
+    "        return {'principalId': 'u1', 'policyDocument': {'Version': '2012-10-17', 'Statement': [{'Action': 'execute-api:Invoke', 'Effect': effect, 'Resource': e.get('methodArn', '*')}]}}\n"
+    "    path = e.get('rawPath') or e.get('path') or ''\n"
+    "    if path.endswith('/boom'):\n"
+    "        raise ValueError('boom')\n"
+    "    seen = {'path': path, 'query': e.get('rawQueryString') or e.get('queryStringParameters'), 'headers': e.get('headers'), 'body': e.get('body')}\n"
+    "    return {'statusCode': 200, 'headers': {'content-type': 'application/json'}, 'body': json.dumps(seen)}\n"
+)})
+
+
+def epic23(base, sfx, step, must, steps):
+    """Epic 23: API Gateway. HTTP APIs (routes, integrations, authorizers, stages), REST APIs, API keys and usage
+    plans, and requests sent to the APIs with the reasons for their answers.
+
+    Each API makes its own Lambda function (one function plays the backend and both authorizers, so the run keeps
+    little emulator memory), HTTP API and REST API (named with `sfx`), and deletes them at the end. The console has no
+    page that makes a REST API, so it is made straight in the emulator. Values are compared after `norm`: the suffix,
+    generated IDs (in the order first seen), key values, times, request IDs and the time a call took; a function's log
+    is compared by whether there is one.
+    """
+    acc = "000000000000"
+    n = f"par23-{sfx}"
+    fn = f"{n}-fn"
+    enc = urllib.parse.quote
+    lam = lambda method, path, body=None: aws("lambda", method, path, body)
+    gw = lambda method, path, body=None: aws("apigateway", method, path, body)
+    iam_ = lambda action, **x: aws("iam", "POST", "/", {"Action": action, "Version": "2010-05-08", **x})
+    ids = {}
+
+    def known(*values):
+        for v in values:
+            if isinstance(v, str) and v and v not in ids:
+                ids[v] = f"ID{len(ids) + 1}"
+
+    def learn(value):
+        """Generated IDs in a reply, in the order they come."""
+        if isinstance(value, dict):
+            for k, v in value.items():
+                if k in ("id", "deploymentId", "statementId", "integrationId", "authorizerId", "apiId") and isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9]{5,40}", v):
+                    known(v)
+                learn(v)
+        elif isinstance(value, list):
+            for v in value:
+                learn(v)
+
+    def norm(value):
+        def walk(v):
+            if isinstance(v, dict):
+                return {k: (bool(x) if k == "log" and isinstance(x, list) else walk(x)) for k, x in v.items()}
+            if isinstance(v, list):
+                return [walk(x) for x in v]
+            return v
+
+        text = json.dumps(walk(value), sort_keys=True).replace(sfx, "X")
+        for real, label in sorted(ids.items(), key=lambda kv: -len(kv[0])):
+            text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(real)}(?![A-Za-z0-9])", label, text)
+        text = re.sub(r'"ms": \d+', '"ms": 0', text)
+        text = re.sub(r'("name": "(?:date|x-amzn-requestid|apigw-requestid|x-amzn-trace-id|x-amz-apigw-id)", "value": )"[^"]*"', r'\1"X"', text)
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", "TIME", text)
+        text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "UUID", text)
+        return json.loads(text)
+
+    def alike(label, method, path, body=None, expect=200, fix=None):
+        status, got = call(base, method, path, body)
+        shown = fix(json.loads(json.dumps(got))) if fix and isinstance(got, (dict, list)) else got
+        learn(shown)
+        steps.append((label, status, norm(shown), True, expect))
+        return got if isinstance(got, dict) else {}
+
+    def refused(label, method, path, body=None, status=400, code=None):
+        got = alike(label, method, path, body, expect=status)
+        if code:
+            must(f"{label} code", (got.get("error") or {}).get("code") == code)
+        return got
+
+    def ask(label, body, expect=200, status=None):
+        """A request sent through the console; `status` is what the API must have answered."""
+        got = alike(f"agw request {label}", "POST", "/apigateway/request", body, expect=expect)
+        if status is not None:
+            must(f"agw request {label} status", got.get("status") == status)
+        return got
+
+    mine = lambda key, field="name": lambda v: {**v, key: [x for x in v.get(key, []) if sfx in str(x.get(field, ""))]}
+
+    # --- The function (a backend and both authorizers), made straight in the emulator, without a permission.
+    trust = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"}, "Action": "sts:AssumeRole"}]}
+    iam_("CreateRole", RoleName=fn, AssumeRolePolicyDocument=json.dumps(trust))
+    made = lam("POST", "/2015-03-31/functions", {"FunctionName": fn, "Runtime": "python3.12", "Handler": "app.handler", "Role": f"arn:aws:iam::{acc}:role/{fn}", "Code": {"ZipFile": base64.b64encode(PY_GATEWAY).decode()}})
+    must("p23 function made", made[0] in (200, 201))
+    for _ in range(60):
+        if '"State": "Active"' in lam("GET", f"/2015-03-31/functions/{fn}/configuration")[1].replace('":"', '": "'):
+            break
+        time.sleep(0.5)
+
+    # --- An HTTP API: made, its integrations, authorizers, routes and stages, and the refusals.
+    cors = {"allowOrigins": ["https://example.com"], "allowMethods": ["GET", "POST"], "allowHeaders": ["authorization"], "maxAge": 300}
+    api = alike("agw create http api", "PUT", "/apigateway/http", {"name": f" {n}-http ", "description": "parity", "cors": cors}).get("id", "")
+    refused("agw update missing http api", "PUT", "/apigateway/http", {"id": "zzzz9999", "name": "x"}, status=404, code="API_NOT_FOUND")
+    refused("agw bad http api", "PUT", "/apigateway/http", {"name": " ", "cors": {"maxAge": 1.5}}, code="VALIDATION_FAILED")
+    alike("agw update http api", "PUT", "/apigateway/http", {"id": api, "name": f"{n}-http", "description": "", "cors": cors})
+    integ = alike("agw lambda integration", "PUT", "/apigateway/http/integrations", {"type": "lambda", "apiId": api, "functionName": fn}).get("id", "")
+    proxy = alike("agw http integration", "PUT", "/apigateway/http/integrations", {"type": "http", "apiId": api, "url": " https://example.com/web ", "method": "GET", "timeoutMs": 5000}).get("id", "")
+    refused("agw integration missing function", "PUT", "/apigateway/http/integrations", {"type": "lambda", "apiId": api, "functionName": f"{n}-none"}, status=404)
+    refused("agw integration missing api", "PUT", "/apigateway/http/integrations", {"type": "http", "apiId": "zzzz9999", "url": "https://example.com"}, status=404, code="API_NOT_FOUND")
+    refused("agw bad integration", "PUT", "/apigateway/http/integrations", {"type": "http", "apiId": api, "url": "ftp://x", "timeoutMs": 10}, code="VALIDATION_FAILED")
+    custom = alike("agw lambda authorizer", "PUT", "/apigateway/http/authorizers", {"type": "lambda", "apiId": api, "name": "gate", "functionName": fn}).get("id", "")
+    # A JWT authorizer needs an issuer with a discovery endpoint: a user pool of the emulator.
+    idp = lambda action, **x: aws("cognito-idp", "POST", "/", x, f"AWSCognitoIdentityProviderService.{action}")
+    pool = (json.loads(idp("CreateUserPool", PoolName=n)[1] or "{}").get("UserPool") or {}).get("Id", "")
+    must("p23 user pool made", bool(pool))
+    known(pool)
+    issuer = f"https://cognito-idp.us-east-1.amazonaws.com/{pool}"
+    jwt = alike("agw jwt authorizer", "PUT", "/apigateway/http/authorizers", {"type": "jwt", "apiId": api, "name": "users", "issuer": issuer, "audience": ["client1"]}).get("id", "")
+    refused("agw bad authorizer", "PUT", "/apigateway/http/authorizers", {"type": "oidc", "apiId": api}, code="VALIDATION_FAILED")
+    route = lambda key, target, **more: {"apiId": api, "key": key, "integrationId": target, **more}
+    items = alike("agw route items", "PUT", "/apigateway/http/routes", route("GET /items/{id}", integ)).get("id", "")
+    boom = alike("agw route boom", "PUT", "/apigateway/http/routes", route("GET /boom", integ)).get("id", "")
+    secure = alike("agw route secure", "PUT", "/apigateway/http/routes", route("GET /secure", integ, authorizationType="CUSTOM", authorizerId=custom)).get("id", "")
+    signed = alike("agw route jwt", "PUT", "/apigateway/http/routes", route("GET /jwt", integ, authorizationType="JWT", authorizerId=jwt, scopes=["read"])).get("id", "")
+    web = alike("agw route web", "PUT", "/apigateway/http/routes", route("GET /web", proxy)).get("id", "")
+    refused("agw route again", "PUT", "/apigateway/http/routes", route("GET /items/{id}", integ), status=409, code="ROUTE_EXISTS")
+    refused("agw route missing id", "PUT", "/apigateway/http/routes", {**route("GET /other", integ), "id": "zzzz999"}, status=404, code="ROUTE_NOT_FOUND")
+    refused("agw route without authorizer", "PUT", "/apigateway/http/routes", route("GET /x", integ, authorizationType="CUSTOM", scopes=["a"]), code="VALIDATION_FAILED")
+    refused("agw bad route key", "PUT", "/apigateway/http/routes", route("GET /{a+}/b", integ), code="VALIDATION_FAILED")
+    stage = {"apiId": api, "create": True, "name": "dev", "throttle": {"rate": 100, "burst": 50}, "routeSettings": [{"routeKey": "GET /items/{id}", "rate": 10.5, "burst": 5}], "accessLogGroup": f"/par23/{n}", "variables": {"env": "dev"}}
+    alike("agw create stage", "PUT", "/apigateway/http/stages", stage)
+    refused("agw create stage again", "PUT", "/apigateway/http/stages", stage, status=409, code="STAGE_EXISTS")
+    refused("agw update missing stage", "PUT", "/apigateway/http/stages", {"apiId": api, "name": "nope"}, status=404, code="STAGE_NOT_FOUND")
+    refused("agw bad stage", "PUT", "/apigateway/http/stages", {"apiId": api, "name": "a b", "variables": {"a-b": "x"}}, code="VALIDATION_FAILED")
+    alike("agw deploy http", "POST", "/apigateway/deploy", {"id": api, "kind": "http", "stage": "dev", "description": "first"})
+    refused("agw deploy missing stage", "POST", "/apigateway/deploy", {"id": api, "kind": "http", "stage": "nope"}, status=404)
+    detail = f"/apigateway/http/detail?id={api}"
+    # Integrations come in the order of their (random) IDs, and deployments made in the same millisecond too.
+    steady = lambda v: {**v, "integrations": sorted(v.get("integrations", []), key=lambda i: i.get("uri") or ""), "deployments": sorted(v.get("deployments", []), key=lambda d: (d.get("description") or "", d.get("created") or ""))}
+    alike("agw http api", "GET", detail, fix=steady)
+    alike("agw apis", "GET", "/apigateway/apis", fix=mine("apis"))
+    refused("agw missing http api", "GET", "/apigateway/http/detail?id=zzzz9999", status=404, code="API_NOT_FOUND")
+    refused("agw bad api query", "GET", "/apigateway/http/detail?id=A", code="VALIDATION_FAILED")
+
+    # --- Requests to the HTTP API, and what the console says about each.
+    call_ = lambda method, path, **more: {"id": api, "kind": "http", "stage": "$default", "method": method, "path": path, **more}
+    ask("http no permission", call_("GET", "/items/42"))
+    alike("agw allow function", "POST", "/apigateway/permission", {"id": api, "functionName": fn})
+    alike("agw allow function again", "POST", "/apigateway/permission", {"id": api, "functionName": fn})
+    refused("agw allow missing function", "POST", "/apigateway/permission", {"id": api, "functionName": f"{n}-none"}, status=404)
+    ask("http lambda", call_("GET", "/items/42", query="?x=1", headers=[{"name": "X-Par", "value": "1"}, {"name": "x-par", "value": "2"}]), status=200)
+    ask("http post body", call_("POST", "/items/42", body='{"a":1}', headers=[{"name": "Content-Type", "value": "application/json"}]))
+    ask("http function error", call_("GET", "/boom"))
+    ask("http no route", call_("GET", "/nothing"), status=404)
+    ask("http authorizer no header", call_("GET", "/secure"))
+    ask("http authorizer deny", call_("GET", "/secure", headers=[{"name": "Authorization", "value": "Bearer deny"}]))
+    ask("http authorizer allow", call_("GET", "/secure", headers=[{"name": "Authorization", "value": "Bearer allow"}]))
+    ask("http jwt no header", call_("GET", "/jwt"))
+    b64 = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+    token = ".".join([b64({"alg": "RS256", "kid": "k1"}), b64({"iss": issuer, "client_id": "client1", "token_use": "access", "scope": "write", "exp": 4102444800}), "c2ln"])
+    ask("http jwt token", call_("GET", "/jwt", headers=[{"name": "Authorization", "value": f"Bearer {token}"}]))
+    expired = ".".join([b64({"alg": "RS256"}), b64({"iss": issuer, "aud": "other", "exp": 1000}), "c2ln"])
+    ask("http jwt expired", call_("GET", "/jwt", headers=[{"name": "Authorization", "value": expired}]))
+    ask("http stage dev", {**call_("GET", "/items/7"), "stage": "dev"})
+    ask("http missing stage", {**call_("GET", "/items/7"), "stage": "nope"})
+    alike("agw stage throttle zero", "PUT", "/apigateway/http/stages", {"apiId": api, "name": "$default", "throttle": {"rate": 0, "burst": 0}})
+    ask("http stage throttled", call_("GET", "/items/1"))
+    alike("agw route throttle zero", "PUT", "/apigateway/http/stages", {"apiId": api, "name": "$default", "routeSettings": [{"routeKey": "GET /items/{id}", "rate": 0, "burst": 0}]})
+    ask("http route throttled", call_("GET", "/items/1"))
+    alike("agw throttle off", "PUT", "/apigateway/http/stages", {"apiId": api, "name": "$default"})
+    ask("http not throttled", call_("GET", "/items/1"))
+    refused("agw bad request", "POST", "/apigateway/request", {**call_("GET", "x?y"), "headers": [{"name": "a b", "value": "v"}]}, code="VALIDATION_FAILED")
+    refused("agw request missing api", "POST", "/apigateway/request", {**call_("GET", "/"), "id": "zzzz9999"}, status=404, code="API_NOT_FOUND")
+    alike("agw http api allowed", "GET", detail, fix=steady)
+
+    # --- Changes, refusals, and deletes.
+    alike("agw update route", "PUT", "/apigateway/http/routes", {**route("GET /items/{itemId}", proxy), "id": items})
+    alike("agw update integration", "PUT", "/apigateway/http/integrations", {"type": "lambda", "apiId": api, "id": integ, "functionName": fn, "payloadVersion": "1.0", "timeoutMs": 6000})
+    alike("agw update authorizer", "PUT", "/apigateway/http/authorizers", {"type": "lambda", "apiId": api, "id": custom, "name": "gate2", "functionName": fn, "simpleResponses": False, "ttl": 60, "identitySource": ["$request.header.X-Key"]})
+    alike("agw update jwt authorizer", "PUT", "/apigateway/http/authorizers", {"type": "jwt", "apiId": api, "id": jwt, "name": "users", "issuer": issuer, "audience": ["client1", "client2"]})
+    alike("agw update stage", "PUT", "/apigateway/http/stages", {"apiId": api, "name": "dev", "autoDeploy": False, "throttle": {"rate": 5, "burst": 1}, "accessLogGroup": None, "variables": {"env": "test"}})
+    alike("agw http api changed", "GET", detail, fix=steady)
+    # The emulator names the routes in no set order.
+    in_use = lambda v: {**v, "error": {**v["error"], "message": re.sub(r"\[([^\]]*)\]", lambda m: "[" + ", ".join(sorted(norm(m.group(1)).split(", "))) + "]", v["error"]["message"])}} if "error" in v else v
+    got = alike("agw delete integration in use", "DELETE", f"/apigateway/http/integrations?apiId={api}&id={integ}", expect=409, fix=in_use)
+    must("agw delete integration in use code", (got.get("error") or {}).get("code") == "INTEGRATION_IN_USE")
+    refused("agw delete missing route", "DELETE", f"/apigateway/http/routes?apiId={api}&id=zzzz999", status=404, code="ROUTE_NOT_FOUND")
+    refused("agw delete missing integration", "DELETE", f"/apigateway/http/integrations?apiId={api}&id=zzzz999", status=404, code="INTEGRATION_NOT_FOUND")
+    refused("agw delete missing authorizer", "DELETE", f"/apigateway/http/authorizers?apiId={api}&id=zzzz999", status=404, code="AUTHORIZER_NOT_FOUND")
+    refused("agw delete missing stage", "DELETE", f"/apigateway/http/stages?apiId={api}&name=nope", status=404, code="STAGE_NOT_FOUND")
+    refused("agw bad delete query", "DELETE", f"/apigateway/http/routes?apiId={api}", code="VALIDATION_FAILED")
+    for r in (items, boom, secure, signed, web):
+        alike("agw delete route", "DELETE", f"/apigateway/http/routes?apiId={api}&id={r}", expect=204)
+    alike("agw delete integration", "DELETE", f"/apigateway/http/integrations?apiId={api}&id={integ}", expect=204)
+    alike("agw delete authorizer", "DELETE", f"/apigateway/http/authorizers?apiId={api}&id={custom}", expect=204)
+    alike("agw delete stage", "DELETE", f"/apigateway/http/stages?apiId={api}&name=dev", expect=204)
+    alike("agw http api emptied", "GET", detail, fix=steady)
+    alike("agw delete http api", "DELETE", f"/apigateway/http?id={api}", expect=204)
+    refused("agw delete http api again", "DELETE", f"/apigateway/http?id={api}", status=404, code="API_NOT_FOUND")
+
+    # --- A REST API, made straight in the emulator: GET /orders (mock, needs a key), GET /orders/{id} (Lambda).
+    rest = json.loads(gw("POST", "/restapis", {"name": f"{n}-rest", "description": "parity", "endpointConfiguration": {"types": ["REGIONAL"]}})[1] or "{}").get("id", "")
+    must("p23 rest api made", bool(rest))
+    known(rest)
+    root = (json.loads(gw("GET", f"/restapis/{rest}/resources")[1] or "{}").get("item") or [{}])[0].get("id", "")
+    orders = json.loads(gw("POST", f"/restapis/{rest}/resources/{root}", {"pathPart": "orders"})[1] or "{}").get("id", "")
+    order = json.loads(gw("POST", f"/restapis/{rest}/resources/{orders}", {"pathPart": "{id}"})[1] or "{}").get("id", "")
+    known(root, orders, order)
+    method = f"/restapis/{rest}/resources/{orders}/methods"
+    gw("PUT", f"{method}/GET", {"authorizationType": "NONE", "apiKeyRequired": True})
+    gw("PUT", f"{method}/GET/integration", {"type": "MOCK", "requestTemplates": {"application/json": '{"statusCode": 200}'}})
+    gw("PUT", f"{method}/GET/responses/200", {})
+    gw("PUT", f"{method}/GET/integration/responses/200", {"responseTemplates": {"application/json": '{"orders": []}'}})
+    uri = f"arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:{acc}:function:{fn}/invocations"
+    gw("PUT", f"/restapis/{rest}/resources/{order}/methods/GET", {"authorizationType": "NONE"})
+    gw("PUT", f"/restapis/{rest}/resources/{order}/methods/GET/integration", {"type": "AWS_PROXY", "httpMethod": "POST", "uri": uri})
+    deployed = gw("POST", f"/restapis/{rest}/deployments", {"stageName": "dev", "variables": {"env": "dev"}})
+    must("p23 rest api deployed", deployed[0] in (200, 201))
+    rdetail = f"/apigateway/rest/detail?id={rest}"
+    alike("agw rest api", "GET", rdetail)
+    alike("agw apis with rest", "GET", "/apigateway/apis", fix=mine("apis"))
+
+    send = lambda method, path, **more: {"id": rest, "kind": "rest", "stage": "dev", "method": method, "path": path, **more}
+    ask("rest no key", send("GET", "/orders"), status=403)
+    key = alike("agw create key", "PUT", "/apigateway/keys", {"name": f" {n}-key ", "description": "parity"}).get("id", "")
+    value = call(base, "GET", f"/apigateway/keys/value?id={key}")[1].get("value", "")
+    known(value)
+    alike("agw key value", "GET", f"/apigateway/keys/value?id={key}")
+    with_key = [{"name": "x-api-key", "value": value}]
+    ask("rest key not in plan", send("GET", "/orders", headers=with_key), status=403)
+    plan_body = {"name": f"{n}-plan", "description": "parity", "throttle": {"rate": 100, "burst": 50}, "quota": {"limit": 1000, "period": "DAY"}, "stages": [{"apiId": rest, "stage": "dev"}], "keyIds": [key]}
+    plan = alike("agw create plan", "PUT", "/apigateway/usage-plans", plan_body).get("id", "")
+    ask("rest key in plan", send("GET", "/orders", headers=with_key), status=200)
+    ask("rest wrong key", send("GET", "/orders", headers=[{"name": "x-api-key", "value": "nope"}]))
+    ask("rest missing method", send("POST", "/orders"), status=403)
+    ask("rest missing path", send("GET", "/nothing/here"))
+    ask("rest lambda no permission", send("GET", "/orders/7"))
+    alike("agw allow rest function", "POST", "/apigateway/permission", {"id": rest, "functionName": fn})
+    ask("rest lambda", send("GET", "/orders/7", query="a=1&a=2"))
+    ask("rest function error", send("GET", "/orders/boom"))
+    ask("rest missing stage", send("GET", "/orders", stage="nope"))
+    gw("PUT", f"{method}/DELETE", {"authorizationType": "NONE"})
+    gw("PUT", f"{method}/DELETE/integration", {"type": "MOCK", "requestTemplates": {"application/json": '{"statusCode": 200}'}})
+    ask("rest method not deployed", send("DELETE", "/orders"), status=403)
+    gw("PATCH", f"{method}/GET", {"patchOperations": [{"op": "replace", "path": "/apiKeyRequired", "value": "false"}]})
+    ask("rest key change not deployed", send("GET", "/orders"))
+    alike("agw deploy rest", "POST", "/apigateway/deploy", {"id": rest, "kind": "rest", "stage": "dev", "description": "second"})
+    ask("rest key change deployed", send("GET", "/orders"))
+    alike("agw rest throttle zero", "PUT", "/apigateway/rest/stages", {"id": rest, "stage": "dev", "throttle": {"rate": 0, "burst": 0}})
+    ask("rest throttled", send("GET", "/orders"))
+    alike("agw rest throttle off", "PUT", "/apigateway/rest/stages", {"id": rest, "stage": "dev", "throttle": None})
+    alike("agw rest throttle off again", "PUT", "/apigateway/rest/stages", {"id": rest, "stage": "dev", "throttle": None})
+    refused("agw rest missing stage", "PUT", "/apigateway/rest/stages", {"id": rest, "stage": "nope", "throttle": None}, status=404, code="STAGE_NOT_FOUND")
+    refused("agw bad rest stage", "PUT", "/apigateway/rest/stages", {"id": rest, "stage": "dev"}, code="VALIDATION_FAILED")
+    # Deployments made in the same second come in the order of their (random) IDs.
+    by_description = lambda v: {**v, "deployments": sorted(v.get("deployments", []), key=lambda d: d.get("description") or "")}
+    alike("agw rest api used", "GET", rdetail, fix=by_description)
+    alike("agw keys", "GET", "/apigateway/keys", fix=mine("keys"))
+    alike("agw plans", "GET", "/apigateway/usage-plans", fix=mine("plans"))
+    alike("agw usage", "GET", f"/apigateway/usage-plans/usage?id={plan}")
+
+    # --- Keys and plans: changed, refused, deleted (a plan with an API stage included).
+    alike("agw update key", "PUT", "/apigateway/keys", {"id": key, "name": f"{n}-key2", "description": "", "enabled": False})
+    alike("agw update plan", "PUT", "/apigateway/usage-plans", {"id": plan, "name": f"{n}-plan2", "throttle": None, "quota": None, "stages": [], "keyIds": []})
+    alike("agw plans changed", "GET", "/apigateway/usage-plans", fix=mine("plans"))
+    alike("agw update plan back", "PUT", "/apigateway/usage-plans", {**plan_body, "id": plan, "quota": {"limit": 5, "period": "WEEK"}})
+    alike("agw keys changed", "GET", "/apigateway/keys", fix=mine("keys"))
+    refused("agw plan missing key", "PUT", "/apigateway/usage-plans", {**plan_body, "id": plan, "keyIds": [key, "zzzz999"]}, status=404, code="KEY_NOT_FOUND")
+    refused("agw update missing key", "PUT", "/apigateway/keys", {"id": "zzzz999", "name": "x"}, status=404, code="KEY_NOT_FOUND")
+    refused("agw update missing plan", "PUT", "/apigateway/usage-plans", {"id": "zzzz999", "name": "x"}, status=404, code="PLAN_NOT_FOUND")
+    refused("agw missing key value", "GET", "/apigateway/keys/value?id=zzzz999", status=404, code="KEY_NOT_FOUND")
+    refused("agw missing usage", "GET", "/apigateway/usage-plans/usage?id=zzzz999", status=404, code="PLAN_NOT_FOUND")
+    refused("agw bad plan", "PUT", "/apigateway/usage-plans", {"name": "p", "quota": {"limit": 0, "period": "YEAR"}}, code="VALIDATION_FAILED")
+    refused("agw bad key", "PUT", "/apigateway/keys", {"name": " "}, code="VALIDATION_FAILED")
+    alike("agw delete plan", "DELETE", f"/apigateway/usage-plans?id={plan}", expect=204)
+    refused("agw delete plan again", "DELETE", f"/apigateway/usage-plans?id={plan}", status=404, code="PLAN_NOT_FOUND")
+    alike("agw delete key", "DELETE", f"/apigateway/keys?id={key}", expect=204)
+    refused("agw delete key again", "DELETE", f"/apigateway/keys?id={key}", status=404, code="KEY_NOT_FOUND")
+    alike("agw delete rest api", "DELETE", f"/apigateway/rest?id={rest}", expect=204)
+    refused("agw delete rest api again", "DELETE", f"/apigateway/rest?id={rest}", status=404, code="API_NOT_FOUND")
+    refused("agw missing rest api", "GET", rdetail, status=404, code="API_NOT_FOUND")
+
+    lam("DELETE", f"/2015-03-31/functions/{fn}")
+    iam_("DeleteRole", RoleName=fn)
+    idp("DeleteUserPool", UserPoolId=pool)
+    must("p23 function deleted", lam("GET", f"/2015-03-31/functions/{fn}/configuration")[0] == 404)
+
+
 def scenario(base, sfx, with_lambda=True):
     steps = []
 
@@ -1259,7 +1551,7 @@ def scenario(base, sfx, with_lambda=True):
     # PARITY_ONLY=epic22 runs one epic's steps alone, while developing it; the default runs them all.
     only = os.environ.get("PARITY_ONLY")
     if only:
-        {"epic21": epic21, "epic22": epic22}[only](base, sfx, step, must, steps)
+        {"epic21": epic21, "epic22": epic22, "epic23": epic23}[only](base, sfx, step, must, steps)
         return steps
 
     # --- S3
@@ -3010,6 +3302,10 @@ def scenario(base, sfx, with_lambda=True):
 
     # --- Epic 22: Auto Scaling.
     epic22(base, sfx, step, must, steps)
+
+    # --- Epic 23: API Gateway (its Lambda function runs: with_lambda says whether the emulator has room).
+    if with_lambda:
+        epic23(base, sfx, step, must, steps)
 
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
