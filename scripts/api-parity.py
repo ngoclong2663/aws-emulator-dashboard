@@ -85,7 +85,7 @@ def aws(service, method, path, body, target=None, xml=None):
         key = sign(key, part)
     signature = sign(key, f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{digest(canonical.encode())}").hex()
     headers = {
-        "Content-Type": "application/xml" if xml is not None else "application/x-www-form-urlencoded" if query else f"application/x-amz-json-{'1.0' if service == 'dynamodb' else '1.1'}" if target else "application/json",
+        "Content-Type": "application/xml" if xml is not None else "application/x-www-form-urlencoded" if query else f"application/x-amz-json-{'1.0' if service in ('dynamodb', 'states') else '1.1'}" if target else "application/json",
         **({"X-Amz-Target": target} if target else {}),
         "X-Amz-Date": stamp,
         "Authorization": f"AWS4-HMAC-SHA256 Credential={keys['aws_access_key_id']}/{scope}, SignedHeaders=host;x-amz-date, Signature={signature}",
@@ -1536,6 +1536,432 @@ def epic23(base, sfx, step, must, steps):
     must("p23 function deleted", lam("GET", f"/2015-03-31/functions/{fn}/configuration")[0] == 404)
 
 
+PY_STATES = zipped({"app.py": (
+    "def handler(e, c):\n"
+    "    print('ORDER', e)\n"
+    "    if isinstance(e, dict) and e.get('fail'):\n"
+    "        raise ValueError('bad order')\n"
+    "    return {'double': (e.get('n', 1) if isinstance(e, dict) else 1) * 2}\n"
+)})
+
+
+def epic24(base, sfx, step, must, steps):
+    """Epic 24: Step Functions. State machines (their states, role checks, versions, aliases and tags), Standard
+    executions with their steps and the reasons they ended (success, Retry then Catch, a role without
+    lambda:InvokeFunction), task tokens, stop and redrive, Express runs with their log lines, TestState, and the
+    definition editor's writes. Then Cognito: a user pool and what it holds, signing in (with its refusals and a
+    trigger), an identity pool and the credentials it gives, all made through the console.
+
+    Each API gets its own roles, Lambda function (one function serves every case, so the run keeps little emulator
+    memory), queue, log group and state machines (named with `sfx`), made straight in the emulator, except the Express
+    state machine, which the console creates. Executions are waited for in the emulator, the same way for both APIs.
+    Values are compared after `norm`: the suffix, task tokens (in the order first seen), times, UUIDs, the time a run
+    took, and the role session in an AccessDenied cause; a function's log is compared by whether there is one.
+    """
+    acc = "000000000000"
+    n = f"par24-{sfx}"
+    fn = f"{n}-fn"
+    role, bare = f"{n}-sfn", f"{n}-bare"
+    role_arn = f"arn:aws:iam::{acc}:role/{role}"
+    fn_arn = f"arn:aws:lambda:us-east-1:{acc}:function:{fn}"
+    group = f"/par24/{n}"
+    q = lambda arn: urllib.parse.quote(arn, safe="")
+    lam = lambda method, path, body=None: aws("lambda", method, path, body)
+    iam_ = lambda action, **x: aws("iam", "POST", "/", {"Action": action, "Version": "2010-05-08", **x})
+    sq = lambda action, **f: aws("sqs", "POST", "/", f, f"AmazonSQS.{action}")
+    lg = lambda action, **f: aws("logs", "POST", "/", f, f"Logs_20140328.{action}")
+    st = lambda action, **x: json.loads(aws("states", "POST", "/", x, f"AWSStepFunctions.{action}")[1] or "{}")
+    tokens = {}
+
+    def learn(value):
+        """Task tokens in a reply, in the order they come."""
+        if isinstance(value, dict):
+            for k, v in value.items():
+                if k == "tokens" and isinstance(v, list):
+                    for t in v:
+                        if isinstance(t, str) and t not in tokens:
+                            tokens[t] = f"TOKEN{len(tokens) + 1}"
+                learn(v)
+        elif isinstance(value, list):
+            for v in value:
+                learn(v)
+
+    def norm(value):
+        def walk(v):
+            if isinstance(v, dict):
+                # A start's log lines are compared; an execution's function log by whether there is one.
+                return {k: (bool(x) if k == "log" and isinstance(x, list) and "sync" not in v else walk(x)) for k, x in v.items()}
+            if isinstance(v, list):
+                return [walk(x) for x in v]
+            return v
+
+        text = json.dumps(walk(value), sort_keys=True).replace(sfx, "X")
+        for real, label in sorted(tokens.items(), key=lambda kv: -len(kv[0])):
+            text = text.replace(real, label)
+        text = re.sub(r'"ms": \d+', '"ms": 0', text)
+        text = re.sub(r"(Succeeded in )[\d.,]+ s", r"\1N s", text)
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", "TIME", text)
+        text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "UUID", text)
+        text = re.sub(r"(assumed-role/[^/\\\"]+/)[^ \\\"]+", r"\1SESSION", text)
+        return json.loads(text)
+
+    def alike(label, method, path, body=None, expect=200, fix=None):
+        status, got = call(base, method, path, body)
+        shown = fix(json.loads(json.dumps(got))) if fix and isinstance(got, (dict, list)) else got
+        learn(shown)
+        steps.append((label, status, norm(shown), True, expect))
+        return got if isinstance(got, dict) else {}
+
+    def refused(label, method, path, body=None, status=400, code=None):
+        got = alike(label, method, path, body, expect=status)
+        if code:
+            must(f"{label} code", (got.get("error") or {}).get("code") == code)
+        return got
+
+    def settle(arn, redriven=False, tries=180):
+        """Until the execution has ended (and, after a redrive, its second run too)."""
+        d = {}
+        for _ in range(tries):
+            d = st("DescribeExecution", executionArn=arn)
+            if d.get("status") not in (None, "RUNNING", "PENDING_REDRIVE") and (not redriven or d.get("redriveCount", 0) >= 1):
+                return d
+            time.sleep(0.5)
+        return d
+
+    def asking(arn, tries=120):
+        """Until the execution waits for its token: TaskScheduled seen, and no new event for a second and a half."""
+        count, still = -1, 0
+        for _ in range(tries):
+            events = st("GetExecutionHistory", executionArn=arn, maxResults=1000).get("events", [])
+            scheduled = any(e.get("type") == "TaskScheduled" for e in events)
+            still = still + 1 if scheduled and len(events) == count else 0
+            if still >= 3:
+                return True
+            count = len(events)
+            time.sleep(0.5)
+        return False
+
+    mine = lambda v: {**v, "machines": [m for m in v.get("machines", []) if sfx in m.get("name", "")]}
+    start = lambda label, body: alike(f"sfn start {label}", "POST", "/stepfunctions/executions", body).get("arn", "")
+    mdetail = lambda arn: f"/stepfunctions/state-machines/detail?arn={q(arn)}"
+    edetail = lambda arn: f"/stepfunctions/executions/detail?arn={q(arn)}"
+
+    # --- The function, its role and the state machines' roles, a queue and a log group, straight in the emulator.
+    trust = lambda service: json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": service}, "Action": "sts:AssumeRole"}]})
+    allow = lambda *actions: json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": list(actions), "Resource": "*"}]})
+    iam_("CreateRole", RoleName=fn, AssumeRolePolicyDocument=trust("lambda.amazonaws.com"))
+    iam_("AttachRolePolicy", RoleName=fn, PolicyArn="arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole")
+    for r in (role, bare):
+        must(f"p24 role {r.rsplit('-', 1)[1]} made", iam_("CreateRole", RoleName=r, AssumeRolePolicyDocument=trust("states.amazonaws.com"))[0] == 200)
+    iam_("PutRolePolicy", RoleName=role, PolicyName="base", PolicyDocument=allow("logs:*", "sqs:SendMessage"))
+    made = lam("POST", "/2015-03-31/functions", {"FunctionName": fn, "Runtime": "python3.12", "Handler": "app.handler", "Role": f"arn:aws:iam::{acc}:role/{fn}", "Code": {"ZipFile": base64.b64encode(PY_STATES).decode()}})
+    must("p24 function made", made[0] in (200, 201))
+    for _ in range(60):
+        if '"State": "Active"' in lam("GET", f"/2015-03-31/functions/{fn}/configuration")[1].replace('":"', '": "'):
+            break
+        time.sleep(0.5)
+    queue = json.loads(sq("CreateQueue", QueueName=f"{n}-asks")[1] or "{}").get("QueueUrl", "")
+    must("p24 queue made", bool(queue))
+    lg("CreateLogGroup", logGroupName=group)
+
+    # --- State machines: Retry and Catch around the function, one whose role may not call it, one that waits for a token.
+    std_def = {
+        "Comment": "parity",
+        "StartAt": "Double",
+        "TimeoutSeconds": 300,
+        "States": {
+            "Double": {
+                "Type": "Task",
+                "Resource": "arn:aws:states:::lambda:invoke",
+                "Parameters": {"FunctionName": fn, "Payload.$": "$"},
+                "ResultSelector": {"value.$": "$.Payload"},
+                "Retry": [{"ErrorEquals": ["ValueError"], "IntervalSeconds": 1, "MaxAttempts": 2, "BackoffRate": 1.5}],
+                "Catch": [{"ErrorEquals": ["States.ALL"], "Next": "Failed"}],
+                "Next": "Check",
+            },
+            "Check": {"Type": "Choice", "Choices": [{"Variable": "$.value.double", "NumericGreaterThan": 100, "Next": "Big"}], "Default": "Done"},
+            "Big": {"Type": "Pass", "Next": "Done"},
+            "Done": {"Type": "Succeed"},
+            "Failed": {"Type": "Fail", "Error": "OrderFailed", "Cause": "The order could not be doubled"},
+        },
+    }
+    std = st("CreateStateMachine", name=f"{n}-std", definition=json.dumps(std_def), roleArn=role_arn, type="STANDARD").get("stateMachineArn", "")
+    must("p24 std made", bool(std))
+    st("TagResource", resourceArn=std, tags=[{"key": "team", "value": "parity"}, {"key": "app", "value": "orders"}])
+    version = st("PublishStateMachineVersion", stateMachineArn=std).get("stateMachineVersionArn", "")
+    st("CreateStateMachineAlias", name="live", routingConfiguration=[{"stateMachineVersionArn": version, "weight": 100}])
+    denied_def = {"StartAt": "Call", "States": {"Call": {"Type": "Task", "Resource": fn_arn, "End": True}}}
+    denied = st("CreateStateMachine", name=f"{n}-denied", definition=json.dumps(denied_def), roleArn=f"arn:aws:iam::{acc}:role/{bare}", type="STANDARD").get("stateMachineArn", "")
+    ask = {"QueueUrl": queue, "MessageBody": {"token.$": "$$.Task.Token", "order.$": "$.order"}}
+    wait_def = {"StartAt": "Ask", "States": {"Ask": {"Type": "Task", "Resource": "arn:aws:states:::sqs:sendMessage.waitForTaskToken", "Parameters": ask, "TimeoutSeconds": 600, "Next": "Thanks"}, "Thanks": {"Type": "Pass", "End": True}}}
+    wait = st("CreateStateMachine", name=f"{n}-wait", definition=json.dumps(wait_def), roleArn=role_arn, type="STANDARD").get("stateMachineArn", "")
+    must("p24 machines made", bool(denied) and bool(wait))
+
+    alike("sfn machines", "GET", "/stepfunctions/state-machines", fix=mine)
+    alike("sfn machine before grant", "GET", mdetail(std))
+    iam_("PutRolePolicy", RoleName=role, PolicyName="invoke", PolicyDocument=allow("lambda:InvokeFunction"))
+    alike("sfn machine after grant", "GET", mdetail(std))
+    alike("sfn machine denied", "GET", mdetail(denied))
+    alike("sfn machine wait", "GET", mdetail(wait))
+
+    # --- Standard runs: success, a function that raises (Retry, then Catch), and a role without lambda:InvokeFunction.
+    ok = start("ok", {"arn": std, "input": '{"n": 21}', "name": "ok"})
+    boom = start("boom", {"arn": std, "input": '{"fail": true}', "name": "boom"})
+    no = start("denied", {"arn": denied, "name": "denied"})
+    for arn in (ok, boom, no):
+        settle(arn)
+    alike("sfn execution ok", "GET", edetail(ok))
+    got = alike("sfn execution boom", "GET", edetail(boom))
+    must("sfn execution boom has the function log", bool(got.get("log")))
+    alike("sfn execution denied", "GET", edetail(no))
+    alike("sfn machine with executions", "GET", mdetail(std))
+
+    # --- Task tokens: a run that waits, then success; another, then failure; an unknown token; a token used twice.
+    w1 = start("wait success", {"arn": wait, "input": '{"order": 7}', "name": "w1"})
+    must("sfn w1 asks", asking(w1))
+    got = alike("sfn execution waiting", "GET", edetail(w1))
+    token = ((got.get("waiting") or {}).get("tokens") or [""])[0]
+    must("sfn waiting token seen", bool(token))
+    alike("sfn token success", "POST", "/stepfunctions/task-token", {"outcome": "success", "token": token, "output": '{"approved": true}'}, expect=204)
+    settle(w1)
+    alike("sfn execution approved", "GET", edetail(w1))
+    alike("sfn token again", "POST", "/stepfunctions/task-token", {"outcome": "success", "token": token}, expect=None)
+    w2 = start("wait failure", {"arn": wait, "input": '{"order": 8}', "name": "w2"})
+    must("sfn w2 asks", asking(w2))
+    got = alike("sfn execution waiting again", "GET", edetail(w2))
+    token = ((got.get("waiting") or {}).get("tokens") or [""])[0]
+    alike("sfn token failure", "POST", "/stepfunctions/task-token", {"outcome": "failure", "token": token, "error": " Rejected ", "cause": "Out of stock"}, expect=204)
+    settle(w2)
+    alike("sfn execution rejected", "GET", edetail(w2))
+    # A callback that never comes: the task times out (TimeoutSeconds 1).
+    late_def = {"StartAt": "Ask", "States": {"Ask": {**wait_def["States"]["Ask"], "TimeoutSeconds": 1, "End": True}}}
+    del late_def["States"]["Ask"]["Next"]
+    late = st("CreateStateMachine", name=f"{n}-late", definition=json.dumps(late_def), roleArn=role_arn, type="STANDARD").get("stateMachineArn", "")
+    must("p24 late made", bool(late))
+    w0 = start("late callback", {"arn": late, "input": '{"order": 6}', "name": "w0"})
+    settle(w0)
+    alike("sfn execution callback timed out", "GET", edetail(w0))
+    refused("sfn token invalid", "POST", "/stepfunctions/task-token", {"outcome": "success", "token": "nope"}, code="TASK_TOKEN_INVALID")
+    refused("sfn bad token", "POST", "/stepfunctions/task-token", {"outcome": "maybe", "token": ""}, code="VALIDATION_FAILED")
+    refused("sfn bad token output", "POST", "/stepfunctions/task-token", {"outcome": "success", "token": " ", "output": "{"}, code="VALIDATION_FAILED")
+
+    # --- Stop and redrive.
+    w3 = start("wait stop", {"arn": wait, "input": '{"order": 9}', "name": "w3"})
+    must("sfn w3 asks", asking(w3))
+    alike("sfn stop", "POST", "/stepfunctions/executions/stop", {"arn": w3, "error": " Cancelled ", "cause": "By the parity check"}, expect=204)
+    settle(w3)
+    alike("sfn execution stopped", "GET", edetail(w3))
+    refused("sfn redrive succeeded", "POST", "/stepfunctions/executions/redrive", {"arn": ok}, status=409, code="EXECUTION_NOT_REDRIVABLE")
+    alike("sfn redrive denied", "POST", "/stepfunctions/executions/redrive", {"arn": no}, expect=204)
+    settle(no, redriven=True)
+    alike("sfn execution redriven", "GET", edetail(no))
+    refused("sfn bad stop", "POST", "/stepfunctions/executions/stop", {"arn": ok, "error": "e" * 300}, code="VALIDATION_FAILED")
+    refused("sfn bad redrive", "POST", "/stepfunctions/executions/redrive", None, code="VALIDATION_FAILED")
+
+    # --- Express: created by the console, then logging turned on; a synchronous run with its log lines.
+    exp_def = json.dumps({"StartAt": "Hello", "States": {"Hello": {"Type": "Pass", "Result": {"hello": "world"}, "Next": "Done"}, "Done": {"Type": "Succeed"}}})
+    body = {"name": f" {n}-exp ", "type": "EXPRESS", "definition": exp_def, "roleArn": role_arn, "logLevel": "OFF", "includeExecutionData": False, "logGroup": None}
+    exp = alike("sfn create express", "PUT", "/stepfunctions/state-machines", body).get("arn", "")
+    refused("sfn create express again", "PUT", "/stepfunctions/state-machines", {**body, "definition": exp_def.replace("world", "again")}, status=409, code="STATE_MACHINE_EXISTS")
+    bad_def = json.dumps({"StartAt": "A", "States": {"A": {"Type": "Pass", "Next": "Nope"}}})
+    refused("sfn invalid definition", "PUT", "/stepfunctions/state-machines", {**body, "name": f"{n}-bad", "definition": bad_def}, code="INVALID_DEFINITION")
+    refused("sfn bad machine", "PUT", "/stepfunctions/state-machines", {**body, "name": "a b", "definition": '{"StartAt": "A",}', "logLevel": "ALL"}, code="VALIDATION_FAILED")
+    refused("sfn machine without log group", "PUT", "/stepfunctions/state-machines", {**body, "logLevel": "ERROR"}, code="VALIDATION_FAILED")
+    alike("sfn update express logging", "PUT", "/stepfunctions/state-machines", {**body, "arn": exp, "logLevel": "ALL", "includeExecutionData": True, "logGroup": f" {group} "})
+    alike("sfn express machine", "GET", mdetail(exp))
+    got = alike("sfn start express", "POST", "/stepfunctions/executions", {"arn": exp, "input": '{"a": 1}'})
+    must("sfn express log lines", bool(got.get("log")))
+    alike("sfn start express failing", "POST", "/stepfunctions/executions", {"arn": exp, "input": "{}", "name": "a" * 81}, expect=400)
+
+    # --- TestState.
+    pass_state = json.dumps({"Type": "Pass", "Parameters": {"total.$": "States.MathAdd($.a, 1)"}, "Next": "After"})
+    alike("sfn test pass", "POST", "/stepfunctions/test-state", {"state": pass_state, "input": '{"a": 1}', "roleArn": role_arn})
+    alike("sfn test fail", "POST", "/stepfunctions/test-state", {"state": json.dumps({"Type": "Fail", "Error": "Nope", "Cause": "Testing"}), "roleArn": role_arn})
+    refused("sfn bad test state", "POST", "/stepfunctions/test-state", {"state": "[]", "input": 5, "roleArn": "x"}, code="VALIDATION_FAILED")
+
+    # --- Missing things, and bad requests.
+    missing = f"arn:aws:states:us-east-1:{acc}:stateMachine:{n}-none"
+    gone = f"arn:aws:states:us-east-1:{acc}:execution:{n}-std:none"
+    refused("sfn missing machine", "GET", mdetail(missing), status=404, code="STATE_MACHINE_NOT_FOUND")
+    refused("sfn start missing machine", "POST", "/stepfunctions/executions", {"arn": missing}, status=404, code="STATE_MACHINE_NOT_FOUND")
+    refused("sfn missing execution", "GET", edetail(gone), status=404, code="EXECUTION_NOT_FOUND")
+    refused("sfn stop missing execution", "POST", "/stepfunctions/executions/stop", {"arn": gone}, status=404, code="EXECUTION_NOT_FOUND")
+    refused("sfn redrive missing execution", "POST", "/stepfunctions/executions/redrive", {"arn": gone}, status=404, code="EXECUTION_NOT_FOUND")
+    refused("sfn bad machine query", "GET", "/stepfunctions/state-machines/detail?arn=nope", code="VALIDATION_FAILED")
+    refused("sfn bad start", "POST", "/stepfunctions/executions", {"arn": "x", "input": "{", "name": "a b"}, code="VALIDATION_FAILED")
+
+    # --- Cognito: a user pool with its clients, group, domain, resource server and users, made by the console;
+    # signing in (a password client, a secret client with the admin flow, a new password challenge, refusals,
+    # a trigger without and with permission), then an identity pool and the credentials it gives.
+    # Random IDs (pool, clients, the key's kid) are learned as labels; tokens, access keys and the claims
+    # that change with each sign-in are left out.
+    cg = "/cognito"
+    VOLATILE = ("exp", "iat", "auth_time", "jti", "origin_jti", "event_id")
+
+    def label(real, name):
+        if real and real not in tokens:
+            tokens[real] = name
+
+    def signed(v):
+        for key in ("idToken", "accessToken"):
+            if v.get(key):
+                v[key] = "JWT"
+        for key in ("id", "access"):
+            d = v.get(key)
+            if isinstance(d, dict):
+                label((d.get("header") or {}).get("kid"), "KID")
+                (d.get("header") or {}).pop("kid", None)
+                for c in VOLATILE:
+                    (d.get("claims") or {}).pop(c, None)
+        return v
+
+    def granted(v):
+        if v.get("accessKeyId"):
+            v["accessKeyId"] = "KEY"
+        return v
+
+    def made(label_, body, name, key="id"):
+        # Learned before the reply is compared, so both APIs' IDs read the same.
+        got = alike(label_, "PUT", f"{cg}/{'user-pools' if name == 'POOL' else 'clients'}", body, fix=lambda v: (label(v.get(key, ""), name), v)[1])
+        return got.get(key, "")
+
+    pool_body = {"name": f" {n}-pool ", "usernameAttributes": ["email"], "minLength": 8, "requireUppercase": False, "requireLowercase": True, "requireNumbers": True, "requireSymbols": False, "temporaryDays": 7, "adminCreateOnly": False, "deletionProtection": False, "triggers": []}
+    pool = made("cg create pool", pool_body, "POOL")
+    must("cg pool made", bool(pool))
+    client = lambda name, **x: {"poolId": pool, "name": name, "generateSecret": False, "flows": ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"], "oauthFlows": [], "scopes": [], "callbackUrls": [], "accessMinutes": 60, "idMinutes": 60, "refreshDays": 30, **x}
+    app = made("cg create app client", client("app"), "CLIENT_APP")
+    svc = made("cg create secret client", client("svc", generateSecret=True, flows=["ALLOW_ADMIN_USER_PASSWORD_AUTH"], accessMinutes=30, idMinutes=30, refreshDays=7), "CLIENT_SVC")
+    srp = made("cg create srp client", client("srp", flows=["ALLOW_USER_SRP_AUTH"]), "CLIENT_SRP")
+    alike("cg update app client", "PUT", f"{cg}/clients", client("app", id=app, callbackUrls=[" https://example.com/cb "], idMinutes=120))
+    group = {"poolId": pool, "name": "editors", "description": " Can edit ", "precedence": 1, "roleArn": None}
+    alike("cg create group", "PUT", f"{cg}/groups", group)
+    alike("cg update group", "PUT", f"{cg}/groups", {**group, "description": "Edits", "precedence": 2})
+    alike("cg domain", "PUT", f"{cg}/domain", {"poolId": pool, "domain": f"par24-{sfx}".lower()})
+    server = {"poolId": pool, "identifier": "https://api.example.com", "name": "orders", "scopes": [{"name": "read", "description": "Read orders"}]}
+    alike("cg resource server", "PUT", f"{cg}/resource-servers", server)
+    alike("cg resource server again", "PUT", f"{cg}/resource-servers", {**server, "scopes": [{"name": "read", "description": "Read"}, {"name": "write", "description": "Write"}]})
+    made("cg create m2m client", client("m2m", generateSecret=True, flows=[], oauthFlows=["client_credentials"], scopes=["https://api.example.com/read"]), "CLIENT_M2M")
+    user = lambda username, password, permanent, **x: {"poolId": pool, "username": username, "email": "", "emailVerified": True, "password": password, "permanent": permanent, **x}
+    alike("cg create user", "PUT", f"{cg}/users", user("ann@example.com", "goodpass12", True))
+    alike("cg create temporary user", "PUT", f"{cg}/users", user("tmp@example.com", "temppass12", False, emailVerified=False))
+    refused("cg weak password", "PUT", f"{cg}/users", user("weak@example.com", "short", True), code="PASSWORD_POLICY")
+    refused("cg user exists", "PUT", f"{cg}/users", user("ann@example.com", "goodpass12", True), status=409, code="USER_EXISTS")
+    alike("cg add to group", "POST", f"{cg}/users/action", {"poolId": pool, "username": "ann@example.com", "action": "add-to-group", "group": "editors"}, expect=204)
+    alike("cg users", "GET", f"{cg}/users?poolId={pool}")
+    alike("cg users filtered", "GET", f"{cg}/users?poolId={pool}&filter=%20ann%22")
+    alike("cg pools", "GET", f"{cg}/user-pools", fix=lambda v: {"pools": [p for p in v.get("pools", []) if sfx in p.get("name", "")]})
+    alike("cg pool", "GET", f"{cg}/user-pools/detail?id={pool}")
+
+    sign = lambda label_, client_id, username, password, **x: alike(f"cg sign in {label_}", "POST", f"{cg}/sign-in", {"poolId": pool, "clientId": client_id, "username": username, "password": password, **x}, fix=signed)
+    ann = sign("ok", app, "ann@example.com", "goodpass12")
+    id_token, access_token = ann.get("idToken", ""), ann.get("accessToken", "")
+    must("cg signed in", bool(id_token))
+    sign("secret client", svc, "ann@example.com", "goodpass12")
+    sign("wrong password", app, "ann@example.com", "wrongpass12")
+    sign("no user", app, "ghost@example.com", "wrongpass12")
+    sign("srp client", srp, "ann@example.com", "goodpass12")
+    sign("challenge", app, "tmp@example.com", "temppass12")
+    sign("weak new password", app, "tmp@example.com", "temppass12", newPassword="short")
+    sign("new password", app, "tmp@example.com", "temppass12", newPassword="newpass1234")
+    alike("cg disable", "POST", f"{cg}/users/action", {"poolId": pool, "username": "tmp@example.com", "action": "disable"}, expect=204)
+    sign("disabled", app, "tmp@example.com", "newpass1234")
+    alike("cg enable", "POST", f"{cg}/users/action", {"poolId": pool, "username": "tmp@example.com", "action": "enable"}, expect=204)
+    refused("cg sign in missing client", "POST", f"{cg}/sign-in", {"poolId": pool, "clientId": "nope123", "username": "a", "password": "b"}, status=404, code="CLIENT_NOT_FOUND")
+
+    # A trigger the function's policy doesn't allow, then allowed (twice: the second finds it there).
+    with_trigger = {**pool_body, "id": pool, "triggers": [{"name": "PreAuthentication", "functionArn": fn_arn}]}
+    alike("cg pool with trigger", "PUT", f"{cg}/user-pools", with_trigger)
+    alike("cg pool trigger not allowed", "GET", f"{cg}/user-pools/detail?id={pool}")
+    sign("trigger not allowed", app, "ann@example.com", "goodpass12")
+    alike("cg allow trigger", "POST", f"{cg}/trigger-permission", {"poolId": pool, "functionName": fn})
+    alike("cg allow trigger again", "POST", f"{cg}/trigger-permission", {"poolId": pool, "functionName": fn})
+    alike("cg pool trigger allowed", "GET", f"{cg}/user-pools/detail?id={pool}")
+    refused("cg allow missing function", "POST", f"{cg}/trigger-permission", {"poolId": pool, "functionName": f"{n}-none"}, status=404, code="FUNCTION_NOT_FOUND")
+    alike("cg pool without trigger", "PUT", f"{cg}/user-pools", {**pool_body, "id": pool, "name": f"{n}-pool"})
+
+    # --- Identity pools: no provider, then the provider without a role, then a role (whose policy uses the sub variable).
+    ids_body = {"name": f"par24 {sfx}", "allowUnauthenticated": False, "providers": [], "authenticatedRoleArn": None, "unauthenticatedRoleArn": None}
+    ids = alike("cg create identity pool", "PUT", f"{cg}/identity-pools", ids_body).get("id", "")
+    must("cg identity pool made", bool(ids))
+    creds = lambda label_, token: alike(f"cg credentials {label_}", "POST", f"{cg}/credentials", {"identityPoolId": ids, "idToken": token}, fix=granted)
+    creds("no provider", id_token)
+    trust = alike("cg identity pool", "GET", f"{cg}/identity-pools/detail?id={ids}").get("trustTemplate", "")
+    auth_role = f"{n}-auth"
+    iam_("CreateRole", RoleName=auth_role, AssumeRolePolicyDocument=trust)
+    own = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::uploads/${cognito-identity.amazonaws.com:sub}/*"}]}
+    iam_("PutRolePolicy", RoleName=auth_role, PolicyName="own-folder", PolicyDocument=json.dumps(own))
+    with_provider = {**ids_body, "id": ids, "providers": [{"poolId": pool, "clientId": app}]}
+    alike("cg identity pool provider", "PUT", f"{cg}/identity-pools", with_provider)
+    creds("no role", id_token)
+    alike("cg identity pool role", "PUT", f"{cg}/identity-pools", {**with_provider, "authenticatedRoleArn": f"arn:aws:iam::{acc}:role/{auth_role}"})
+    creds("granted", id_token)
+    creds("access token", access_token)
+    creds("not a token", "a.b.c")
+    alike("cg identity pool with role", "GET", f"{cg}/identity-pools/detail?id={ids}")
+    alike("cg identity pools", "GET", f"{cg}/identity-pools", fix=lambda v: {"pools": [p for p in v.get("pools", []) if sfx in p.get("name", "")]})
+    # Tag search reads Cognito's tags from Cognito (the tagging API leaves both pools out).
+    pool_arn = f"arn:aws:cognito-idp:us-east-1:{acc}:userpool/{pool}"
+    aws("cognito-idp", "POST", "/", {"ResourceArn": pool_arn, "Tags": {"par24": sfx}}, "AWSCognitoIdentityProviderService.TagResource")
+    aws("cognito-identity", "POST", "/", {"ResourceArn": f"arn:aws:cognito-identity:us-east-1:{acc}:identitypool/{ids}", "Tags": {"par24": sfx}}, "AWSCognitoIdentityService.TagResource")
+    got = alike("cg tag search", "GET", f"/tags/resources?key=par24&value={sfx}")
+    must("cg tag search finds both pools", len(got.get("resources") or []) == 2)
+
+    # --- Missing things, and bad requests.
+    refused("cg missing pool", "GET", f"{cg}/user-pools/detail?id=us-east-1_nope123", status=404, code="POOL_NOT_FOUND")
+    refused("cg missing pool users", "GET", f"{cg}/users?poolId=us-east-1_nope123", status=404, code="POOL_NOT_FOUND")
+    refused("cg missing identity pool", "GET", f"{cg}/identity-pools/detail?id=us-east-1:00000000-0000-0000-0000-000000000000", status=404, code="IDENTITY_POOL_NOT_FOUND")
+    refused("cg missing user", "POST", f"{cg}/users/action", {"poolId": pool, "username": "ghost@example.com", "action": "confirm"}, status=404, code="USER_NOT_FOUND")
+    refused("cg missing group", "DELETE", f"{cg}/groups?poolId={pool}&name=nobody", status=404, code="GROUP_NOT_FOUND")
+    refused("cg bad pool query", "GET", f"{cg}/user-pools/detail?id=nope", code="VALIDATION_FAILED")
+    refused("cg bad pool", "PUT", f"{cg}/user-pools", {**pool_body, "name": "a/b", "usernameAttributes": ["x"], "minLength": 5.5, "temporaryDays": 400, "triggers": [{"name": "PreSignUp", "functionArn": "x"}, {"name": "PreSignUp", "functionArn": fn_arn}]}, code="VALIDATION_FAILED")
+    refused("cg bad pool triggers", "PUT", f"{cg}/user-pools", {**pool_body, "triggers": [{"name": "PreSignUp", "functionArn": fn_arn}, {"name": "PreSignUp", "functionArn": fn_arn}]}, code="VALIDATION_FAILED")
+    refused("cg bad client", "PUT", f"{cg}/clients", client("", oauthFlows=["client_credentials", "code"], scopes=[" "], callbackUrls=["nope"], accessMinutes=2, refreshDays=4000), code="VALIDATION_FAILED")
+    refused("cg bad client flows", "PUT", f"{cg}/clients", client("ok", oauthFlows=["code"]), code="VALIDATION_FAILED")
+    refused("cg bad user", "PUT", f"{cg}/users", {"poolId": pool, "username": " ", "email": "nope", "emailVerified": "yes", "password": "", "permanent": True}, code="VALIDATION_FAILED")
+    refused("cg bad user email", "PUT", f"{cg}/users", {"poolId": pool, "username": "a", "email": 5, "emailVerified": True, "password": "p", "permanent": True}, code="VALIDATION_FAILED")
+    refused("cg bad action", "POST", f"{cg}/users/action", {"poolId": pool, "username": "a", "action": "promote"}, code="VALIDATION_FAILED")
+    refused("cg bad action group", "POST", f"{cg}/users/action", {"poolId": pool, "username": "a", "action": "add-to-group", "group": "a b"}, code="VALIDATION_FAILED")
+    refused("cg bad group", "PUT", f"{cg}/groups", {"poolId": pool, "name": "", "description": "d", "precedence": -1}, code="VALIDATION_FAILED")
+    refused("cg bad domain", "PUT", f"{cg}/domain", {"poolId": pool, "domain": "Bad_Domain"}, code="VALIDATION_FAILED")
+    refused("cg bad resource server", "PUT", f"{cg}/resource-servers", {"poolId": pool, "identifier": "a b", "name": "", "scopes": [{"name": "a/b", "description": ""}, 5]}, code="VALIDATION_FAILED")
+    refused("cg bad identity pool", "PUT", f"{cg}/identity-pools", {"name": "a-b", "allowUnauthenticated": 1, "providers": [{"poolId": "x", "clientId": "y z"}], "authenticatedRoleArn": "x"}, code="VALIDATION_FAILED")
+    refused("cg bad sign in", "POST", f"{cg}/sign-in", {"poolId": "x", "clientId": "a b", "username": "", "password": "", "newPassword": ""}, code="VALIDATION_FAILED")
+    refused("cg bad credentials", "POST", f"{cg}/credentials", {"identityPoolId": "x", "idToken": "abc"}, code="VALIDATION_FAILED")
+    refused("cg bad trigger permission", "POST", f"{cg}/trigger-permission", {"poolId": pool, "functionName": "a:b"}, code="VALIDATION_FAILED")
+    refused("cg bad body", "POST", f"{cg}/sign-in", None, code="VALIDATION_FAILED")
+
+    # --- Deletes, through the console.
+    alike("cg delete user", "DELETE", f"{cg}/users?poolId={pool}&username=tmp@example.com", expect=204)
+    alike("cg delete group", "DELETE", f"{cg}/groups?poolId={pool}&name=editors", expect=204)
+    alike("cg delete resource server", "DELETE", f"{cg}/resource-servers?poolId={pool}&identifier={q('https://api.example.com')}", expect=204)
+    alike("cg delete domain", "DELETE", f"{cg}/domain?poolId={pool}&domain=" + f"par24-{sfx}".lower(), expect=204)
+    alike("cg delete client", "DELETE", f"{cg}/clients?poolId={pool}&id={srp}", expect=204)
+    alike("cg delete identity pool", "DELETE", f"{cg}/identity-pools?id={q(ids)}", expect=204)
+    alike("cg delete pool", "DELETE", f"{cg}/user-pools?id={pool}", expect=204)
+    refused("cg pool deleted", "GET", f"{cg}/user-pools/detail?id={pool}", status=404, code="POOL_NOT_FOUND")
+    iam_("DeleteRolePolicy", RoleName=auth_role, PolicyName="own-folder")
+    iam_("DeleteRole", RoleName=auth_role)
+
+    # --- Deletes: the console's, then the rest straight in the emulator.
+    alike("sfn delete express", "DELETE", f"/stepfunctions/state-machines?arn={q(exp)}", expect=204)
+    alike("sfn express deleted", "GET", mdetail(exp), expect=None)
+    refused("sfn bad delete", "DELETE", "/stepfunctions/state-machines", code="VALIDATION_FAILED")
+    for arn in (std, denied, wait, late):
+        st("DeleteStateMachine", stateMachineArn=arn)
+    lam("DELETE", f"/2015-03-31/functions/{fn}")
+    iam_("DetachRolePolicy", RoleName=fn, PolicyArn="arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole")
+    iam_("DeleteRolePolicy", RoleName=role, PolicyName="base")
+    iam_("DeleteRolePolicy", RoleName=role, PolicyName="invoke")
+    for r in (fn, role, bare):
+        iam_("DeleteRole", RoleName=r)
+    sq("DeleteQueue", QueueUrl=queue)
+    for g in (group, f"/aws/lambda/{fn}"):
+        lg("DeleteLogGroup", logGroupName=g)
+    must("p24 function deleted", lam("GET", f"/2015-03-31/functions/{fn}/configuration")[0] == 404)
+    must("p24 roles deleted", all(iam_("GetRole", RoleName=r)[0] == 404 for r in (fn, role, bare)))
+
+
 def scenario(base, sfx, with_lambda=True):
     steps = []
 
@@ -1551,7 +1977,7 @@ def scenario(base, sfx, with_lambda=True):
     # PARITY_ONLY=epic22 runs one epic's steps alone, while developing it; the default runs them all.
     only = os.environ.get("PARITY_ONLY")
     if only:
-        {"epic21": epic21, "epic22": epic22, "epic23": epic23}[only](base, sfx, step, must, steps)
+        {"epic21": epic21, "epic22": epic22, "epic23": epic23, "epic24": epic24}[only](base, sfx, step, must, steps)
         return steps
 
     # --- S3
@@ -3307,6 +3733,10 @@ def scenario(base, sfx, with_lambda=True):
     if with_lambda:
         epic23(base, sfx, step, must, steps)
 
+    # --- Epic 24: Step Functions (its Lambda function runs too).
+    if with_lambda:
+        epic24(base, sfx, step, must, steps)
+
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
         return steps
@@ -3557,7 +3987,8 @@ def main():
     for (label, s1, p1, exact, expect), (_, s2, p2, _, _) in zip(results["next"], results["rust"]):
         same_status = s1 == s2
         same_shape = shape(p1) == shape(p2)
-        same_code = (p1 or {}).get("error", {}).get("code") == (p2 or {}).get("error", {}).get("code") if isinstance(p1, dict) and isinstance(p2, dict) else True
+        code = lambda p: p["error"].get("code") if isinstance(p, dict) and isinstance(p.get("error"), dict) else None
+        same_code = code(p1) == code(p2)
         same_values = not exact or p1 == p2
         expected = expect is None or s1 == s2 == expect
         ok = same_status and same_shape and same_code and same_values and expected
