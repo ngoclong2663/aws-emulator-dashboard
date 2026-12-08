@@ -51,6 +51,7 @@ impl TagsUseCases {
             zones,
             apis,
             cognito_pools,
+            trails,
             file_systems,
             streams,
         ) = tokio::try_join!(
@@ -63,6 +64,7 @@ impl TagsUseCases {
             self.store.zones(),
             self.store.apis(),
             self.store.cognito_pools(),
+            self.store.trails(),
             self.store.file_systems(),
             self.store.streams(),
         )?;
@@ -76,6 +78,7 @@ impl TagsUseCases {
             zones,
             apis,
             cognito_pools,
+            trails,
             file_systems,
             streams,
         ]);

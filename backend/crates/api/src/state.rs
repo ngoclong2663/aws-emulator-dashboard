@@ -1,7 +1,9 @@
 use apigateway::ApiGatewayState;
 use autoscaling::AutoScalingState;
+use awsconfig::ConfigState;
 use axum::extract::FromRef;
 use cloudfront::CloudFrontState;
+use cloudtrail::CloudTrailState;
 use cloudwatch::CloudWatchState;
 use cognito::CognitoState;
 use dynamodb::DynamoDbState;
@@ -53,6 +55,8 @@ pub struct AppState {
     pub apigateway: ApiGatewayState,
     pub stepfunctions: StepFunctionsState,
     pub cognito: CognitoState,
+    pub cloudtrail: CloudTrailState,
+    pub config: ConfigState,
     pub logs: LogsState,
 }
 
@@ -203,5 +207,17 @@ impl FromRef<AppState> for CognitoState {
 impl FromRef<AppState> for StepFunctionsState {
     fn from_ref(app: &AppState) -> Self {
         app.stepfunctions.clone()
+    }
+}
+
+impl FromRef<AppState> for CloudTrailState {
+    fn from_ref(app: &AppState) -> Self {
+        app.cloudtrail.clone()
+    }
+}
+
+impl FromRef<AppState> for ConfigState {
+    fn from_ref(app: &AppState) -> Self {
+        app.config.clone()
     }
 }

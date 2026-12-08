@@ -33,6 +33,8 @@ pub trait TagStore: Send + Sync + 'static {
     async fn apis(&self) -> R<Vec<Found>>;
     /// And Cognito's user pools and identity pools (measured).
     async fn cognito_pools(&self) -> R<Vec<Found>>;
+    /// And CloudTrail's trails, whose tags only CloudTrail reads.
+    async fn trails(&self) -> R<Vec<Found>>;
     /// And EFS file systems and Kinesis streams (measured).
     async fn file_systems(&self) -> R<Vec<Found>>;
     async fn streams(&self) -> R<Vec<Found>>;

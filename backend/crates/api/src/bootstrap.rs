@@ -7,9 +7,17 @@ use autoscaling::{
     AutoScalingState, AutoScalingUseCases,
     adapters::{AwsScalingStore, CloudWatchAlarms},
 };
+use awsconfig::{
+    ConfigState, ConfigUseCases,
+    adapters::{AwsConfigStore, AwsSettingsReader},
+};
 use cloudfront::{
     CloudFrontState, CloudFrontUseCases,
     adapters::{AwsDistributionStore, HttpsEdge},
+};
+use cloudtrail::{
+    CloudTrailState, CloudTrailUseCases,
+    adapters::{AwsAccountStore, AwsBucketStore, AwsTrailStore},
 };
 use cloudwatch::{
     CloudWatchState, CloudWatchUseCases,
@@ -144,6 +152,21 @@ pub fn build_state(config: &AppConfig) -> AppState {
                 Arc::new(AwsRoleStore::new(aws.clone())),
                 Arc::new(SfnLogStore::new(aws.clone())),
                 aws.settings().emulator_region.clone(),
+            ),
+        },
+        cloudtrail: CloudTrailState {
+            use_cases: CloudTrailUseCases::new(
+                Arc::new(AwsTrailStore::new(aws.clone())),
+                Arc::new(AwsBucketStore::new(aws.clone())),
+                Arc::new(AwsAccountStore::new(aws.clone())),
+            ),
+        },
+        config: ConfigState {
+            use_cases: ConfigUseCases::new(
+                Arc::new(AwsConfigStore::new(aws.clone())),
+                Arc::new(AwsSettingsReader::new(aws.clone())),
+                Arc::new(AwsBucketStore::new(aws.clone())),
+                Arc::new(AwsAccountStore::new(aws.clone())),
             ),
         },
         cognito: CognitoState {

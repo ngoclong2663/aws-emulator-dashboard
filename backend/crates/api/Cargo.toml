@@ -45,3 +45,5 @@ autoscaling = { workspace = true }
 apigateway = { workspace = true }
 stepfunctions = { workspace = true }
 cognito = { workspace = true }
+cloudtrail = { workspace = true }
+awsconfig = { workspace = true }

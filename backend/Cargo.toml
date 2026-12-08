@@ -72,6 +72,10 @@ aws-sdk-kms = "1"
 aws-sdk-sfn = "1"
 aws-sdk-cognitoidentityprovider = "1"
 aws-sdk-cognitoidentity = "1"
+aws-sdk-cloudtrail = "1"
+aws-sdk-config = "1"
+# Gunzips the log files a trail delivers (cloudtrail).
+flate2 = "1"
 aws-lc-rs = "1"
 base64 = "0.22"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
@@ -108,6 +112,8 @@ autoscaling = { path = "crates/autoscaling" }
 apigateway = { path = "crates/apigateway" }
 stepfunctions = { path = "crates/stepfunctions" }
 cognito = { path = "crates/cognito" }
+cloudtrail = { path = "crates/cloudtrail" }
+awsconfig = { path = "crates/awsconfig" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.
@@ -187,5 +193,13 @@ opt-level = 0
 debug = false
 
 [profile.dev.package.aws-sdk-cognitoidentity]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-cloudtrail]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-config]
 opt-level = 0
 debug = false

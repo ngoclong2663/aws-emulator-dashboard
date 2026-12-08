@@ -381,6 +381,40 @@ impl TagStore for AwsTagStore {
         Ok(user_pools.into_iter().chain(identity_pools).collect())
     }
 
+    async fn trails(&self) -> R<Vec<Found>> {
+        let c = self.clients().await?;
+        let out = c
+            .cloudtrail
+            .describe_trails()
+            .include_shadow_trails(false)
+            .send()
+            .await
+            .map_err(aws_failure)?;
+        let arns: Vec<String> = out
+            .trail_list()
+            .iter()
+            .filter_map(|t| t.trail_arn())
+            .filter(|a| !a.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let mut found = Vec::new();
+        for chunk in arns.chunks(20) {
+            let out = c
+                .cloudtrail
+                .list_tags()
+                .set_resource_id_list(Some(chunk.to_vec()))
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            found.extend(out.resource_tag_list().iter().map(|r| Found {
+                arn: owned(r.resource_id()),
+                tags: to_tags(r.tags_list().iter().map(|t| (Some(t.key()), t.value()))),
+                vpc_id: None,
+            }));
+        }
+        Ok(found)
+    }
+
     async fn file_systems(&self) -> R<Vec<Found>> {
         let c = self.clients().await?;
         let all = all!(c.efs.describe_file_systems());

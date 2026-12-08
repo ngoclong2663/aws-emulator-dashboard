@@ -36,8 +36,10 @@ dependencies = [
  "anyhow",
  "apigateway",
  "autoscaling",
+ "awsconfig",
  "axum",
  "cloudfront",
+ "cloudtrail",
  "cloudwatch",
  "cognito",
  "dynamodb",
@@ -352,6 +354,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-cloudtrail"
+version = "1.134.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ede563c8bc828e03a9d92a6d0130ee6cb2b940a5edf1406d0873c339eaaceb51"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-cloudwatch"
 version = "1.146.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -432,6 +457,29 @@ name = "aws-sdk-cognitoidentityprovider"
 version = "1.153.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e70b486143a5116e41595a522cdfd4082a18cb487da751685573297614621fe2"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-config"
+version = "1.136.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c488a3d012b8858b4fb95dd672295329f484e552f192b6edfab03b36f6c9b2b3"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -1356,6 +1404,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "awsconfig"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-config",
+ "aws-sdk-iam",
+ "aws-sdk-s3",
+ "aws-sdk-sqs",
+ "aws-sdk-sts",
+ "aws-smithy-runtime-api",
+ "aws-smithy-types",
+ "axum",
+ "cloudtrail",
+ "cloudwatch",
+ "futures",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "stepfunctions",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "axum"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1572,6 +1647,30 @@ dependencies = [
  "serde",
  "serde_json",
  "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "cloudtrail"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-cloudtrail",
+ "aws-sdk-s3",
+ "aws-sdk-sts",
+ "aws-smithy-types",
+ "axum",
+ "cloudwatch",
+ "flate2",
+ "futures",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "stepfunctions",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3919,10 +4018,12 @@ dependencies = [
  "aws-sdk-apigatewayv2",
  "aws-sdk-autoscaling",
  "aws-sdk-cloudfront",
+ "aws-sdk-cloudtrail",
  "aws-sdk-cloudwatch",
  "aws-sdk-cloudwatchlogs",
  "aws-sdk-cognitoidentity",
  "aws-sdk-cognitoidentityprovider",
+ "aws-sdk-config",
  "aws-sdk-dynamodb",
  "aws-sdk-ec2",
  "aws-sdk-efs",
@@ -4206,6 +4307,7 @@ dependencies = [
  "aws-sdk-apigatewayv2",
  "aws-sdk-autoscaling",
  "aws-sdk-cloudfront",
+ "aws-sdk-cloudtrail",
  "aws-sdk-cognitoidentity",
  "aws-sdk-cognitoidentityprovider",
  "aws-sdk-dynamodb",

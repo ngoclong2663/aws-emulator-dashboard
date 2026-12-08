@@ -58,6 +58,9 @@ pub struct Clients {
     pub cognito: aws_sdk_cognitoidentityprovider::Client,
     /// Cognito identity pools.
     pub identity: aws_sdk_cognitoidentity::Client,
+    pub cloudtrail: aws_sdk_cloudtrail::Client,
+    /// AWS Config.
+    pub config: aws_sdk_config::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -226,6 +229,8 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         sfn: aws_sdk_sfn::Client::from_conf(sfn),
         cognito: aws_sdk_cognitoidentityprovider::Client::new(&config),
         identity: aws_sdk_cognitoidentity::Client::new(&config),
+        cloudtrail: aws_sdk_cloudtrail::Client::new(&config),
+        config: aws_sdk_config::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }
