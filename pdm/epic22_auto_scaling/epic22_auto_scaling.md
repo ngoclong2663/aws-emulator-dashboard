@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-07) |
+| **Status** | M0–M4 built (2026-12-07) |
 | **Goal** | A developer or learner can see their Auto Scaling groups, find out why a group has the number of instances it has and what will change it, and try every way a group scales: by hand, by schedule, by an alarm, and by replacing an unhealthy instance |
 | **Depends on** | Epic 8 (EC2: instances and launch templates), Epic 9 (load balancers: a group's target groups), Epic 21 (CloudWatch: the alarms that drive policies, and the SQS metrics), Epic 5 (SQS: the backlog to scale on), Epic 12 (navigation), Epic 18 (unit 5 of the course) |
 | **Background** | The probe below and [docs/aws-emulator/autoscaling.md](../../docs/aws-emulator/autoscaling.md) |
@@ -38,7 +38,7 @@ The probe also found five places where the emulator differs from AWS, and the pa
 | A scale-in step policy on a "low" alarm took the group from 3 to 2, choosing an instance to terminate | M2 shows scale-in the same way |
 | **An alarm that stays in `ALARM` runs its Auto Scaling action only once.** On AWS, an alarm keeps running an Auto Scaling action once a minute while it stays in the state (["the alarm continues to invoke the action once per minute that the alarm remains in the new state"](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html)). Measured: 2.5 minutes in `ALARM` above the threshold, one scaling only | M2 says so next to an alarm that has been in `ALARM` for more than a period |
 | **`SetAlarmState` to `ALARM` changes nothing with a step policy**, though the alarm's history says "Successfully executed action". A step policy picks its step from the metric's value, and a manual state has none | M2 explains it; to try a policy, the page offers "Run this policy" (`ExecutePolicy`) instead |
-| `ExecutePolicy` works for simple (`ChangeInCapacity` +1), `ExactCapacity` (4 → 2) and `PercentChangeInCapacity` (+50% of 2 → 3). With `--honor-cooldown` during the cooldown it is refused: `ScalingActivityInProgress` | M2's "Run this policy" with the option and its refusal |
+| `ExecutePolicy` works for simple (`ChangeInCapacity` +1), `ExactCapacity` (4 → 2) and `PercentChangeInCapacity` (+50% of 2 → 3). With `--honor-cooldown` during the cooldown it is refused: `ScalingActivityInProgress`. A step policy needs a metric value and a breach threshold, and picks the step that holds their difference (measured during the build) | M2's "Run this policy" with the option and its refusal, and for a step policy the value and threshold |
 | **Target tracking scales on a custom metric**: target 10, value 40 at 2 instances → the high alarm (3 of 3 periods of 60 s) went to `ALARM` after about 2 minutes, and the group to 4, its maximum. Deleting the policy deletes its two alarms | M2 shows target tracking's alarms and the cap at the maximum |
 | **Target tracking on `ASGAverageCPUUtilization` never scales.** Its alarms are made, but they stay `INSUFFICIENT_DATA`: the emulator publishes `CPUUtilization` per instance (`InstanceId`), not per group (`AutoScalingGroupName`) | M2 says why; the designer's "Scale on CPU" makes this policy, so the doc and the lesson say so |
 | **Target tracking with metric math** (`CustomizedMetricSpecification.Metrics`) is stored and makes **no alarms**, so it never scales | M2 says why. The backlog Try it uses an alarm with metric math and a step policy instead, which works (next line) |
@@ -83,7 +83,7 @@ The probe also found five places where the emulator differs from AWS, and the pa
 | PUT, DELETE | `/autoscaling/lifecycle-hooks` (M3) | `PutLifecycleHook`, `DeleteLifecycleHook` |
 | POST | `/autoscaling/lifecycle-hooks/complete` (`{ group, hook, instanceId, result }`) | `CompleteLifecycleAction` |
 
-New error codes: `GROUP_NOT_FOUND`, `POLICY_NOT_FOUND`, `HOOK_NOT_FOUND` (404); `GROUP_EXISTS` (409); `SCALING_IN_PROGRESS` (409, AWS's `ScalingActivityInProgress`, such as running a policy during its cooldown or deleting a group with instances without force). Other refusals come as 400 `AWS_VALIDATION_ERROR` with AWS's message. Both APIs already have an Auto Scaling client (resources by tag): no new SDK.
+New error codes: `GROUP_NOT_FOUND`, `POLICY_NOT_FOUND`, `HOOK_NOT_FOUND`, `SCHEDULED_ACTION_NOT_FOUND` (404); `GROUP_EXISTS` (409); `SCALING_IN_PROGRESS` (409, AWS's `ScalingActivityInProgress`, such as running a policy during its cooldown or deleting a group with instances without force). Other refusals come as 400 `AWS_VALIDATION_ERROR` with AWS's message. Both APIs already have an Auto Scaling client (resources by tag): no new SDK.
 
 ## Build plan
 1. M0 doc.
@@ -100,3 +100,11 @@ New error codes: `GROUP_NOT_FOUND`, `POLICY_NOT_FOUND`, `HOOK_NOT_FOUND` (404); 
 | M2: Act and explain | AS-2, AS-3 | A group scaled by an alarm shows which alarm and policy did it; a CPU target tracking policy says why it will never act; a replaced instance and a completed hook show in the history |
 | M3: Change state | AS-4 | A group, a policy, a scheduled action and a hook can be made from the console |
 | M4: The course | – | Unit 5 has Try it steps on these pages, run on the emulator |
+
+## What was built (2026-12-07)
+- **M0:** `docs/aws-emulator/autoscaling.md` now holds scaling from alarms, the rest of the lifecycle, the differences from AWS and the console pages. Found during the build: `ExecutePolicy` on a step policy needs a metric value and a breach threshold and picks the right step; `SetInstanceHealth` respects the grace period; `ExitStandby` raises desired capacity by one, after `EnteringStandby`.
+- **M1–M3:** `/ec2/auto-scaling-groups` (list, create) and `/ec2/auto-scaling-groups/view?name=` (why it has its capacity, instances and their actions, what will scale it, scheduled actions, lifecycle hooks, instance refreshes, warm pool, activity, details, tags; edit, desired capacity, processes, delete). Group, policy (target tracking on a predefined or custom metric, step with steps, simple with cooldown), scheduled action (once or cron with a time zone) and hook forms. Explanations are written by the API (`explain` on the group and on each policy), so both APIs say the same. The group's details include `vpcId` (from its subnets), for the edit form. Navigation under EC2, home count, tag page links, and the alarm page links an Auto Scaling action to its group.
+- Not built: ALB requests per target in the policy form (it needs the load balancer's resource label), warm pool editing, predictive scaling.
+- **M4:** unit 5 Try its in `auto-scaling-groups.md` (replace an instance marked unhealthy while a launch hook holds the new one; grace period 0, since the emulator respects it) and `scaling-policies.md` (backlog per instance: an alarm with metric math and a step policy, and the missing repeat). Both were run on the emulator with the lessons' own steps.
+- **Rust:** crate `backend/crates/autoscaling`, parity steps in `scripts/api-parity.py` (`epic22`).
+
