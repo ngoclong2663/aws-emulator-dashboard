@@ -3,6 +3,8 @@ import "server-only";
 import { GetRestApisCommand } from "@aws-sdk/client-api-gateway";
 import { GetApisCommand } from "@aws-sdk/client-apigatewayv2";
 import { paginateDescribeAutoScalingGroups } from "@aws-sdk/client-auto-scaling";
+import { DescribeIdentityPoolCommand, ListIdentityPoolsCommand } from "@aws-sdk/client-cognito-identity";
+import { DescribeUserPoolCommand, ListUserPoolsCommand } from "@aws-sdk/client-cognito-identity-provider";
 import { ListTagsForResourceCommand as ListDistributionTags, paginateListDistributions } from "@aws-sdk/client-cloudfront";
 import {
   paginateDescribeInstances,
@@ -19,6 +21,7 @@ import { ListTagsForStreamCommand, paginateListStreams, type Tag as StreamTag } 
 import { DescribeKeyCommand } from "@aws-sdk/client-kms";
 import { paginateDescribeDBClusters, paginateDescribeDBInstances } from "@aws-sdk/client-rds";
 import { paginateGetResources } from "@aws-sdk/client-resource-groups-tagging-api";
+import { GetCallerIdentityCommand } from "@aws-sdk/client-sts";
 import { ListTagsForResourcesCommand, paginateListHostedZones } from "@aws-sdk/client-route-53";
 
 import type { TTaggedResource, TTagSummary } from "@/features/tags/types";
@@ -122,6 +125,34 @@ async function fromApiGateway(): Promise<TFound[]> {
   ];
 }
 
+/** The emulator's tagging API leaves out Cognito's user pools and identity pools, which have tags (measured): read them from Cognito. */
+async function fromCognito(): Promise<TFound[]> {
+  const { cognito, identity, sts, config } = await getClients();
+  const pools = [];
+  let NextToken: string | undefined;
+  do {
+    const out = await cognito.send(new ListUserPoolsCommand({ MaxResults: 60, NextToken }));
+    pools.push(...(out.UserPools ?? []));
+    NextToken = out.NextToken;
+  } while (NextToken);
+  const ids = [];
+  let next: string | undefined;
+  do {
+    const out = await identity.send(new ListIdentityPoolsCommand({ MaxResults: 60, NextToken: next }));
+    ids.push(...(out.IdentityPools ?? []));
+    next = out.NextToken;
+  } while (next);
+  const account = ids.length ? ((await sts.send(new GetCallerIdentityCommand({}))).Account ?? "") : "";
+  const [userPools, identityPools] = await Promise.all([
+    Promise.all(pools.map(async (p) => (await cognito.send(new DescribeUserPoolCommand({ UserPoolId: p.Id }))).UserPool)),
+    Promise.all(ids.map((p) => identity.send(new DescribeIdentityPoolCommand({ IdentityPoolId: p.IdentityPoolId })))),
+  ]);
+  return [
+    ...userPools.map((p) => ({ arn: p?.Arn ?? "", tags: p?.UserPoolTags ?? {} })),
+    ...identityPools.map((p) => ({ arn: `arn:aws:cognito-identity:${config.region}:${account}:identitypool/${p.IdentityPoolId}`, tags: p.IdentityPoolTags ?? {} })),
+  ];
+}
+
 /** The emulator's tagging API leaves out EFS file systems and Kinesis streams, which have tags (measured): read from each service too. */
 async function fromEfs(): Promise<TFound[]> {
   const { efs: client } = await getClients();
@@ -148,7 +179,7 @@ async function fromKinesis(): Promise<TFound[]> {
 
 /** Every tagged resource, once each. */
 async function everything(): Promise<TFound[]> {
-  const lists = await Promise.all([fromTaggingApi(), fromRds(), fromElastiCache(), fromIam(), fromAutoScaling(), fromCloudFront(), fromRoute53(), fromApiGateway(), fromEfs(), fromKinesis()]);
+  const lists = await Promise.all([fromTaggingApi(), fromRds(), fromElastiCache(), fromIam(), fromAutoScaling(), fromCloudFront(), fromRoute53(), fromApiGateway(), fromCognito(), fromEfs(), fromKinesis()]);
   const byArn = new Map<string, TFound>();
   for (const found of lists.flat()) {
     if (!found.arn || Object.keys(found.tags).length === 0) continue;

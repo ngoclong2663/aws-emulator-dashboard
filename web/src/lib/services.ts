@@ -19,12 +19,14 @@ import {
   SquareFunctionIcon,
   Table2Icon,
   TagsIcon,
+  UserRoundKeyIcon,
   UsersIcon,
   WaypointsIcon,
   WebhookIcon,
+  WorkflowIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "apigateway", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "cloudwatch", "iam", "resources", "designer", "course"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "apigateway", "stepfunctions", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "cloudwatch", "iam", "cognito", "resources", "designer", "course"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Analytics" | "Security and identity" | "Management";
@@ -277,6 +279,17 @@ export const SERVICES: Record<TServiceId, TService> = {
     ],
     keywords: "api gateway apigateway http rest endpoint route integration lambda proxy authorizer jwt cognito cors stage deployment throttling 429 api key usage plan quota execute-api",
   },
+  stepfunctions: {
+    id: "stepfunctions",
+    name: "Step Functions",
+    title: "Step Functions",
+    description: "State machines: run one and follow each step, see why an execution failed or what it waits for, and answer a task token",
+    category: "Application integration",
+    icon: WorkflowIcon,
+    href: "/stepfunctions",
+    sections: [{ links: [{ label: "State machines", href: "/stepfunctions" }] }],
+    keywords: "step functions stepfunctions sfn state machine workflow execution standard express task retry catch choice parallel map wait task token callback waitfortasktoken redrive amazon states language asl",
+  },
   eventbridge: {
     id: "eventbridge",
     name: "EventBridge",
@@ -367,6 +380,24 @@ export const SERVICES: Record<TServiceId, TService> = {
       },
     ],
     keywords: "identity access management permission access key",
+  },
+  cognito: {
+    id: "cognito",
+    name: "Cognito",
+    title: "Cognito",
+    description: "User pools and identity pools: sign a user in and read their tokens, get AWS credentials for them, and see why either is refused",
+    category: "Security and identity",
+    icon: UserRoundKeyIcon,
+    href: "/cognito",
+    sections: [
+      {
+        links: [
+          { label: "User pools", href: "/cognito" },
+          { label: "Identity pools", href: "/cognito/identity-pools" },
+        ],
+      },
+    ],
+    keywords: "cognito user pool identity pool sign in sign up login jwt token id token access token refresh app client group trigger domain oauth resource server scope federated credentials authenticated role",
   },
   resources: {
     id: "resources",

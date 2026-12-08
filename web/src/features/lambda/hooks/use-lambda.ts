@@ -7,7 +7,8 @@ import type { TFunctionDetails } from "../types";
 /** While a function is being created or changed, its page looks every second. */
 const settling = (f: TFunctionDetails | undefined) => Boolean(f && (f.state === "Pending" || f.lastUpdateStatus === "InProgress"));
 
-export const useFunctions = () => useQuery({ queryKey: lambdaKeys.functions(), queryFn: fetchFunctions });
+/** `fresh`: read the list again on mount, for a picker in a dialog. */
+export const useFunctions = (fresh = false) => useQuery({ queryKey: lambdaKeys.functions(), queryFn: fetchFunctions, refetchOnMount: fresh ? "always" : true });
 export const useFunction = (name: string) =>
   useQuery({ queryKey: lambdaKeys.function(name), queryFn: () => fetchFunction(name), enabled: Boolean(name), refetchInterval: (q) => (settling(q.state.data) ? 1_000 : false) });
 export const useLog = (name: string) => useQuery({ queryKey: lambdaKeys.log(name), queryFn: () => fetchLog(name), enabled: Boolean(name) });

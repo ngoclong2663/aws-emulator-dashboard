@@ -184,6 +184,12 @@ importers:
       '@aws-sdk/client-cloudwatch-logs':
         specifier: ^3.1181.0
         version: 3.1181.0
+      '@aws-sdk/client-cognito-identity':
+        specifier: ^3.1185.0
+        version: 3.1185.0
+      '@aws-sdk/client-cognito-identity-provider':
+        specifier: ^3.1185.0
+        version: 3.1185.0
       '@aws-sdk/client-dynamodb':
         specifier: ^3.1178.0
         version: 3.1178.0
@@ -235,6 +241,9 @@ importers:
       '@aws-sdk/client-secrets-manager':
         specifier: ^3.1179.0
         version: 3.1179.0
+      '@aws-sdk/client-sfn':
+        specifier: ^3.1185.0
+        version: 3.1185.0
       '@aws-sdk/client-sns':
         specifier: ^3.1179.0
         version: 3.1179.0
@@ -370,6 +379,14 @@ packages:
     resolution: {integrity: sha512-rvn+OMM9EbILjmBQxY0piO6hrS1Ttq8FxQJ3cGXb34pTjaoULjGB3AFW6inicjV8w4jYJqrRXO39E6QTMbLUig==}
     engines: {node: '>=20.0.0'}
 
+  '@aws-sdk/client-cognito-identity-provider@3.1185.0':
+    resolution: {integrity: sha512-3c5bw/D3tyaBcCB7sYbIUfs9MvKGuUOcXYa8Zylm1EqjwkF8MIWsIn/AHmqC9dGBwtz51tH2ojcaq4FUWohC7A==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-cognito-identity@3.1185.0':
+    resolution: {integrity: sha512-Z/yDs5rWM7zLUuaR4n6QiiSiwhhoBjlZv54HXaB0c+jA7JgjHez1m5lF9bVzfUqMiDuyh0kbrM5DP+BtJrq0fQ==}
+    engines: {node: '>=20.0.0'}
+
   '@aws-sdk/client-dynamodb@3.1178.0':
     resolution: {integrity: sha512-KlFTh6re8fSdsVIUqN/nt4b70zqmzQtKIaTkWrf0CEqQLNw3VL98mAl8q8qB8popE6gGUmU5RUIeWYBZj3RCkQ==}
     engines: {node: '>=20.0.0'}
@@ -436,6 +453,10 @@ packages:
 
   '@aws-sdk/client-secrets-manager@3.1179.0':
     resolution: {integrity: sha512-cTiffOMy2sEoSdx5FLJYhEaz/kHJ5RXM0KztxRl5TG0GXBt+6cbUgxzKlkub4H3cv9izsrreuDV6Io/mMixUqw==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-sfn@3.1185.0':
+    resolution: {integrity: sha512-8MBrVd3zhQOh9UxC3yM/VWylNSZBcQRthXASSI9RkIToEQsPNqX8hmgjGveQcwfz0vD6lOePJv5xHAYYkhQhSQ==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-sns@3.1179.0':
@@ -3826,6 +3847,28 @@ snapshots:
       '@smithy/types': 4.20.0
       tslib: 2.9.1
 
+  '@aws-sdk/client-cognito-identity-provider@3.1185.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.3
+      '@aws-sdk/credential-provider-node': 3.972.101
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-cognito-identity@3.1185.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.3
+      '@aws-sdk/credential-provider-node': 3.972.101
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.9.1
+
   '@aws-sdk/client-dynamodb@3.1178.0':
     dependencies:
       '@aws-sdk/core': 3.981.2
@@ -4020,6 +4063,17 @@ snapshots:
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-sfn@3.1185.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.3
+      '@aws-sdk/credential-provider-node': 3.972.101
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
       tslib: 2.9.1
 
   '@aws-sdk/client-sns@3.1179.0':

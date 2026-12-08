@@ -6,6 +6,8 @@ const SERVICE_LABELS: Record<string, string> = {
   autoscaling: "EC2 Auto Scaling",
   cloudfront: "CloudFront",
   cloudwatch: "CloudWatch",
+  "cognito-idp": "Cognito",
+  "cognito-identity": "Cognito",
   dynamodb: "DynamoDB",
   ec2: "EC2",
   elasticache: "ElastiCache",
@@ -24,6 +26,7 @@ const SERVICE_LABELS: Record<string, string> = {
   sns: "SNS",
   sqs: "SQS",
   ssm: "Parameter Store",
+  states: "Step Functions",
 };
 
 /** In EC2's ARNs, but shown under VPC in the console. */
@@ -53,6 +56,9 @@ const TYPE_LABELS: Record<string, string> = {
   stream: "Data stream",
   key: "Key",
   "log-group": "Log group",
+  stateMachine: "State machine",
+  userpool: "User pool",
+  identitypool: "Identity pool",
 };
 
 /** "security-group" → "Security group". */
@@ -131,6 +137,12 @@ export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn
       return `/apigateway/http?id=${enc(id)}`;
     case "apigateway:restapi":
       return `/apigateway/rest?id=${enc(id)}`;
+    case "cognito-idp:userpool":
+      return `/cognito/pool?id=${enc(id)}`;
+    case "cognito-identity:identitypool":
+      return `/cognito/identity-pool?id=${enc(id)}`;
+    case "states:stateMachine":
+      return `/stepfunctions/machine?arn=${enc(arn)}`;
     case "kinesis:stream":
       return `/kinesis/stream?name=${enc(id)}`;
     case "kms:key":

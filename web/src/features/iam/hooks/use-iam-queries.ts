@@ -7,7 +7,8 @@ import type { TPolicyScope } from "../types";
 
 export const useUsers = () => useQuery({ queryKey: iamKeys.users(), queryFn: fetchUsers });
 export const useUser = (name: string) => useQuery({ queryKey: iamKeys.user(name), queryFn: () => fetchUser(name) });
-export const useRoles = () => useQuery({ queryKey: iamKeys.roles(), queryFn: fetchRoles });
+/** `fresh`: read the list again on mount, for a picker in a dialog (the role may have just been made elsewhere). */
+export const useRoles = (fresh = false) => useQuery({ queryKey: iamKeys.roles(), queryFn: fetchRoles, refetchOnMount: fresh ? "always" : true });
 export const useRole = (name: string) => useQuery({ queryKey: iamKeys.role(name), queryFn: () => fetchRole(name) });
 export const usePolicies = (scope: TPolicyScope, enabled = true) =>
   useQuery({ queryKey: iamKeys.policies(scope), queryFn: () => fetchPolicies(scope), enabled, staleTime: scope === "aws" ? 5 * 60_000 : 5_000 });

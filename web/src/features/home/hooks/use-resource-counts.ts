@@ -9,6 +9,8 @@ import { fetchDistributions } from "@/features/cloudfront/api/cloudfront-api";
 import { fetchAlarms, fetchLogGroups } from "@/features/cloudwatch/api/cloudwatch-api";
 import { cloudwatchKeys } from "@/features/cloudwatch/query-keys";
 import { cloudfrontKeys } from "@/features/cloudfront/query-keys";
+import { fetchPools } from "@/features/cognito/api/cognito-api";
+import { cognitoKeys } from "@/features/cognito/query-keys";
 import { fetchTables } from "@/features/dynamodb/api/dynamodb-api";
 import { dynamodbKeys } from "@/features/dynamodb/query-keys";
 import { fetchInstances } from "@/features/ec2/api/ec2-api";
@@ -41,6 +43,8 @@ import { fetchQueues } from "@/features/sqs/api/sqs-api";
 import { sqsKeys } from "@/features/sqs/query-keys";
 import { fetchParameters } from "@/features/ssm/api/ssm-api";
 import { ssmKeys } from "@/features/ssm/query-keys";
+import { fetchMachines } from "@/features/stepfunctions/api/stepfunctions-api";
+import { stepfunctionsKeys } from "@/features/stepfunctions/query-keys";
 import { fetchVpcs } from "@/features/vpc/api/vpc-api";
 import { vpcKeys } from "@/features/vpc/query-keys";
 import { ApiClientError } from "@/lib/api-client";
@@ -64,6 +68,7 @@ const SOURCES: TSource[] = [
   source("ec2", "Auto Scaling groups", "/ec2/auto-scaling-groups", autoscalingKeys.groups(), fetchGroups, (d) => d.groups.length),
   source("lambda", "Functions", "/lambda/functions", lambdaKeys.functions(), fetchFunctions, (d) => d.functions.length),
   source("apigateway", "APIs", "/apigateway", apigatewayKeys.apis(), fetchApis, (d) => d.apis.filter((a) => a.kind !== "websocket").length),
+  source("stepfunctions", "State machines", "/stepfunctions", stepfunctionsKeys.machines(), fetchMachines, (d) => d.machines.length),
   source("vpc", "VPCs", "/vpc", vpcKeys.list(), fetchVpcs, (d) => d.vpcs.length),
   source("route53", "Hosted zones", "/route53", route53Keys.zones(), fetchZones, (d) => d.zones.length),
   source("cloudfront", "Distributions", "/cloudfront", cloudfrontKeys.distributions(), fetchDistributions, (d) => d.distributions.length),
@@ -82,6 +87,7 @@ const SOURCES: TSource[] = [
   source("cloudwatch", "Log groups", "/cloudwatch/log-groups", cloudwatchKeys.groups(), fetchLogGroups, (d) => d.groups.length),
   source("iam", "Users", "/iam/users", iamKeys.users(), fetchUsers, (d) => d.users.length),
   source("iam", "Roles", "/iam/roles", iamKeys.roles(), fetchRoles, (d) => d.roles.length),
+  source("cognito", "User pools", "/cognito", cognitoKeys.pools(), fetchPools, (d) => d.pools.length),
 ];
 
 export function useResourceCounts() {

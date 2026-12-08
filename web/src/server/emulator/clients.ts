@@ -9,6 +9,8 @@ import { AutoScalingClient } from "@aws-sdk/client-auto-scaling";
 import { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
 import { CloudWatchLogsClient } from "@aws-sdk/client-cloudwatch-logs";
+import { CognitoIdentityClient } from "@aws-sdk/client-cognito-identity";
+import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { EC2Client } from "@aws-sdk/client-ec2";
 import { ElasticLoadBalancingV2Client } from "@aws-sdk/client-elastic-load-balancing-v2";
@@ -25,6 +27,7 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { ResourceGroupsTaggingAPIClient } from "@aws-sdk/client-resource-groups-tagging-api";
 import { SchedulerClient } from "@aws-sdk/client-scheduler";
 import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import { SFNClient } from "@aws-sdk/client-sfn";
 import { SNSClient } from "@aws-sdk/client-sns";
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { SSMClient } from "@aws-sdk/client-ssm";
@@ -57,6 +60,9 @@ type TClients = {
   restapi: APIGatewayClient;
   kinesis: KinesisClient;
   kms: KMSClient;
+  sfn: SFNClient;
+  cognito: CognitoIdentityProviderClient;
+  identity: CognitoIdentityClient;
   elasticache: ElastiCacheClient;
   eventbridge: EventBridgeClient;
   scheduler: SchedulerClient;
@@ -68,7 +74,7 @@ type TClients = {
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 12;
+const CLIENTS_VERSION = 14;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -135,7 +141,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.restapi, cached?.kinesis, cached?.kms]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.restapi, cached?.kinesis, cached?.kms, cached?.sfn, cached?.cognito, cached?.identity]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -169,6 +175,10 @@ export async function getClients(): Promise<TClients> {
     restapi: new APIGatewayClient(base),
     kinesis: new KinesisClient(base),
     kms: new KMSClient(base),
+    // StartSyncExecution and TestState would go to "sync-127.0.0.1" without this.
+    sfn: new SFNClient({ ...base, disableHostPrefix: true }),
+    cognito: new CognitoIdentityProviderClient(base),
+    identity: new CognitoIdentityClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

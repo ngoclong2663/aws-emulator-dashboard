@@ -34,7 +34,8 @@ export const useMetricData = (body: TMetricDataBody | null) =>
 export const useAlarms = () => useQuery({ queryKey: cloudwatchKeys.alarms(), queryFn: fetchAlarms, refetchInterval: ALARM_POLL_MS });
 export const useAlarm = (name: string) => useQuery({ queryKey: cloudwatchKeys.alarm(name), queryFn: () => fetchAlarm(name), enabled: Boolean(name), refetchInterval: ALARM_POLL_MS });
 export const useDashboards = () => useQuery({ queryKey: cloudwatchKeys.dashboards(), queryFn: fetchDashboards });
-export const useLogGroups = () => useQuery({ queryKey: cloudwatchKeys.groups(), queryFn: fetchLogGroups });
+/** `fresh`: read the list again on mount, for a picker in a dialog. */
+export const useLogGroups = (fresh = false) => useQuery({ queryKey: cloudwatchKeys.groups(), queryFn: fetchLogGroups, refetchOnMount: fresh ? "always" : true });
 export const useLogGroup = (name: string) => useQuery({ queryKey: cloudwatchKeys.group(name), queryFn: () => fetchLogGroup(name), enabled: Boolean(name) });
 export const useLogEvents = (group: string, stream: string) => useQuery({ queryKey: cloudwatchKeys.events(group, stream), queryFn: () => fetchLogEvents(group, stream), enabled: Boolean(group && stream) });
 
