@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-08) |
+| **Status** | M0–M4 built (2026-12-08) |
 | **Goal** | A developer or learner can query files in S3 with SQL, see what each query scanned and what it would cost on AWS, and find out why a query failed; see the Glue Data Catalog's databases, tables and partitions; back up and restore a DynamoDB table with AWS Backup, and find out why a backup or restore failed |
 | **Depends on** | Epic 1 (S3: the lake's files, query results), Epic 2 (DynamoDB: what Backup restores), Epic 3 (IAM: the backup role), Epic 12 (navigation), Epic 18 (units 14 and 15 of the course) |
 | **Background** | The probe below (scratchpad `probe26/`, emulator 1.0.635); new `docs/aws-emulator/athena.md`, `docs/aws-emulator/glue.md` and `docs/aws-emulator/backup.md` (M0) |
@@ -97,31 +97,32 @@ The probe also found where the emulator differs from AWS, and the pages must say
 ## API contract (Next.js and Rust, at parity)
 | Method | Path | AWS operations |
 |---|---|---|
-| GET | `/athena/catalog` | Glue `GetDatabases`, `GetTables` (names, columns, partition keys) |
-| GET | `/athena/tables/detail?database=&name=` | Glue `GetTable`, `GetPartitions`; S3 `ListObjectsV2` under the location |
+| GET | `/glue/catalog` | Glue `GetDatabases`, `GetTables` (names, columns, partition keys) |
+| GET | `/glue/tables/detail?database=&name=` | Glue `GetTable`, `GetPartitions`; S3 `ListObjectsV2` under the location, `GetObject` (the first 1 KB of a file, for the header check); the verdict and checks |
 | POST | `/athena/queries` (`{ sql, database, workgroup, outputLocation }`) | `StartQueryExecution` |
 | GET | `/athena/queries?workgroup=&next=` | `ListQueryExecutions`, `BatchGetQueryExecution` (50 a page) |
 | GET | `/athena/queries/detail?id=&next=` | `GetQueryExecution`, `GetQueryResults` (500 rows a page); the verdict, cost and "scan less" checks (Glue `GetTable` for the tables it read) |
 | POST | `/athena/queries/stop` (`{ id }`) | `StopQueryExecution` |
 | GET, PUT, DELETE | `/athena/workgroups` (M3) | `ListWorkGroups`, `GetWorkGroup`, `CreateWorkGroup`, `UpdateWorkGroup`, `DeleteWorkGroup` |
 | GET, PUT, DELETE | `/athena/saved-queries` (M3) | `ListNamedQueries`, `BatchGetNamedQuery`, `CreateNamedQuery`, `DeleteNamedQuery` |
-| POST | `/athena/partitions/load` (`{ database, table }`), `/athena/results/cleanup` (`{ workgroup, olderThanDays }`) (M3) | `StartQueryExecution` (`MSCK REPAIR TABLE`); S3 `ListObjectsV2`, `DeleteObjects` |
-| PUT, DELETE | `/glue/databases`, DELETE `/glue/tables` (M3) | `CreateDatabase`, `DeleteDatabase`, `DeleteTable` |
+| POST | `/athena/partitions/load` (`{ database, table, workgroup }`), `/athena/results/cleanup` (`{ workgroup }`) (M3) | `StartQueryExecution` (`MSCK REPAIR TABLE`, waiting for it to end); S3 `ListObjectsV2`, `DeleteObjects` (only `<query id>.csv`, `.csv.metadata` and `.txt` under the output location) |
+| PUT, DELETE | `/glue/databases` (`{ name, description }`, `?name=`), DELETE `/glue/tables?database=&name=` (M3) | `CreateDatabase`, `DeleteDatabase`, `DeleteTable` |
 | GET | `/backup/vaults`, `/backup/vaults/detail?name=` | `ListBackupVaults`, `DescribeBackupVault`, `ListRecoveryPointsByBackupVault`, `GetBackupVaultAccessPolicy` |
-| PUT, DELETE, POST | `/backup/vaults`, `/backup/vaults/lock` (M3) | `CreateBackupVault`, `DeleteBackupVault`, `PutBackupVaultLockConfiguration`, `DeleteBackupVaultLockConfiguration` |
-| GET | `/backup/plans`, `/backup/plans/detail?id=` | `ListBackupPlans`, `GetBackupPlan`, `ListBackupSelections`, `GetBackupSelection`; resources matching each selection's tags (tagging API) |
-| PUT, DELETE | `/backup/plans`, `/backup/selections` (M3) | `CreateBackupPlan`, `UpdateBackupPlan`, `DeleteBackupPlan`, `CreateBackupSelection`, `DeleteBackupSelection` |
+| PUT, DELETE, POST | `/backup/vaults` (`{ name }`, `?name=`), `/backup/vaults/lock` (`{ name, remove, minDays, maxDays, changeableDays }`) (M3) | `CreateBackupVault`, `DeleteBackupVault`, `PutBackupVaultLockConfiguration`, `DeleteBackupVaultLockConfiguration` |
+| DELETE | `/backup/recovery-points?vault=&arn=` (M3) | `DeleteRecoveryPoint` |
+| GET | `/backup/plans`, `/backup/plans/detail?id=` | `ListBackupPlans`, `GetBackupPlan`, `ListBackupSelections`, `GetBackupSelection`; the resources each selection picks (read as for `/backup/resources`), and checks |
+| PUT, DELETE | `/backup/plans` (one rule; `id` to update; deleting removes the selections first), `/backup/selections` (`{ planId, name, roleArn, tagKey, tagValue, resources }`, `?planId=&id=`) (M3) | `CreateBackupPlan`, `UpdateBackupPlan`, `DeleteBackupPlan`, `CreateBackupSelection`, `DeleteBackupSelection` |
 | GET | `/backup/jobs?kind=backup\|restore\|copy`, `/backup/jobs/detail?kind=&id=` | `ListBackupJobs`, `ListRestoreJobs`, `ListCopyJobs`, `DescribeBackupJob`, `DescribeRestoreJob`, `DescribeCopyJob`; the verdict (IAM `ListAttachedRolePolicies` for the role) |
 | GET | `/backup/resources` | The resources a backup can protect, read from DynamoDB, S3, EC2 and EFS (`ListProtectedResources` is NotImplemented), with whether the emulator restores their type |
 | POST | `/backup/jobs` (`{ vault, resourceArn, roleArn }`), `/backup/restores` (`{ recoveryPointArn, roleArn, tableName }`), `/backup/copies` (`{ recoveryPointArn, sourceVault, targetVault, roleArn }`) (M3) | `StartBackupJob`, `GetRecoveryPointRestoreMetadata`, `StartRestoreJob`, `StartCopyJob` |
 
 New error codes:
-- 404: `QUERY_NOT_FOUND`, `TABLE_NOT_FOUND`, `DATABASE_NOT_FOUND`, `WORKGROUP_NOT_FOUND`, `VAULT_NOT_FOUND`, `PLAN_NOT_FOUND`, `JOB_NOT_FOUND`, `RECOVERY_POINT_NOT_FOUND`.
-- 409: `WORKGROUP_EXISTS`, `VAULT_EXISTS`, `VAULT_NOT_EMPTY`, `VAULT_LOCKED`.
-- 400: `NO_OUTPUT_LOCATION`, `SQL_REFUSED` (a statement refused at start, with the engine's message). Other refusals come as 400 `AWS_VALIDATION_ERROR` with AWS's message.
+- 404: `QUERY_NOT_FOUND`, `TABLE_NOT_FOUND`, `DATABASE_NOT_FOUND`, `WORKGROUP_NOT_FOUND`, `SAVED_QUERY_NOT_FOUND`, `VAULT_NOT_FOUND` (the emulator answers `AccessDeniedException` "Insufficient privileges" for a missing vault), `PLAN_NOT_FOUND`, `SELECTION_NOT_FOUND`, `JOB_NOT_FOUND`, `RECOVERY_POINT_NOT_FOUND`.
+- 409: `WORKGROUP_EXISTS`, `DATABASE_EXISTS`, `VAULT_EXISTS`, `VAULT_NOT_EMPTY`, `VAULT_LOCKED`, `PLAN_HAS_SELECTIONS`.
+- 400: `NO_OUTPUT_LOCATION`, `SQL_REFUSED` (a statement refused at start, with the engine's message), `PRIMARY_WORKGROUP` (it can't be deleted). Other refusals come as 400 `AWS_VALIDATION_ERROR` with AWS's message.
 
 **SDKs:**
-- Next.js: `@aws-sdk/client-athena`, `@aws-sdk/client-glue`, `@aws-sdk/client-backup`.
+- Next.js: `@aws-sdk/client-athena`, `@aws-sdk/client-glue`, `@aws-sdk/client-backup`, and `@aws-sdk/core` for `AwsJson1_1Protocol`: the Athena client (3.1185) sends REST-JSON, which the emulator doesn't answer, so the console sets it back to JSON 1.1.
 - Rust: `aws-sdk-athena`, `aws-sdk-glue`, `aws-sdk-backup`. Three new SDK crates (Glue's is large): build once with `-j 1`, with the test servers stopped, and add them to the `opt-level = 0` profile list.
 
 ## Build plan
@@ -138,6 +139,21 @@ New error codes:
    - an S3 restore, a restore onto an existing table name;
    - deleting a recovery point in a locked vault, deleting a non-empty vault.
 5. Browser tests, design checks, docs and navigation (epic 12's steps). Test on a separate emulator; keep each test's output bucket under 1,000 objects.
+
+## What was built (2026-12-08)
+- **M0:** `docs/aws-emulator/athena.md`, `glue.md` and `backup.md`, with Terraform measured (bucket, workgroup with an enforced output location, Glue database and table, named query, DynamoDB table, Backup role, vault, plan and selection: 14 resources, re-planned with no changes). The build found two more facts: **Athena's JavaScript SDK (3.1185) and Rust crate (1.134) send REST-JSON**, which the emulator doesn't answer (the console sets the JS client back to JSON 1.1 and pins `aws-sdk-athena` 1.133); and a missing saved query or backup plan comes back as `InvalidRequestException` "NamedQuery: … does not exist" and `InvalidParameterValueException` "… does not name a backup plan", mapped to `SAVED_QUERY_NOT_FOUND` and `PLAN_NOT_FOUND`.
+- **M1–M3:**
+  - Athena pages: `/athena` (the query editor: database, workgroup and its output location, the database's tables with their columns, Preview; run with ⌘/Ctrl + Enter, save; a result location field when the workgroup has none); `/athena/query?id=` (the result, SQL and details, cancel, open in editor); `/athena/history`, `/athena/saved`, `/athena/workgroups` (create, edit, delete, clean up result files).
+  - Glue pages: `/glue` (databases and their tables; create and delete databases; Query); `/glue/table?database=&name=` (can it be queried, columns, partitions and unloaded folders, files, details, properties, DDL; Load partitions, Query table, Delete).
+  - Backup pages: `/backup` (jobs by kind), `/backup/job?kind=&id=` (why it failed, with Attach the policy and Back up again), `/backup/resources` (Back up now), `/backup/vaults` and `/backup/vault?name=` (recovery points with Restore, Copy and Delete; Vault Lock; access policy), `/backup/plans` and `/backup/plan?id=` (what it protects, rules, resource assignments by tag or ARN).
+  - Explanations are written by the API: a query's verdict, cost on AWS and "scan less" checks from the tables it read, and why it failed (the database that has the missing table, the columns that exist, the 10,000-row limit, a statement the engine can't run); a table's checks from its files (location, format, compression, an unskipped header, unloaded partitions, bucket fill); a backup or restore job's verdict from its role (trust, managed policy, the action refused) and message; a plan's checks (missing vault, schedules that never run here, what each assignment picks now).
+  - Every case in step 4 of the build plan gave its result and named its cause, through the pages or the API.
+  - Navigation (Athena and Glue Data Catalog under Analytics after Kinesis, AWS Backup under Storage after DynamoDB in the favorites order), home counts for workgroups, catalog tables and vaults, *Resources by tag* links Glue databases.
+- Not built: Spark notebooks, federated queries, prepared statements, capacity reservations; Glue crawlers, jobs and table editing (tables are made with DDL); Backup Audit Manager, restore testing, legal holds, vault access policy editing, plans with more than one rule, restores of other types than DynamoDB (the emulator performs none).
+- **M4:** a Try it in unit 14's `data-lakes.md` (a 10,000-row CSV scans 111.9 KB; a missing column is explained; CTAS to partitioned Parquet scans 2.3 KB, and a partition filter 801 bytes) and one in unit 15's `aws-backup.md` (a backup with a role without permissions fails and names `dynamodb:CreateBackup`; the policy is attached from the page; a lost item comes back in a restore to a new table; a locked vault refuses to delete the recovery point).
+
+  Both were run on the emulator with the lessons' own steps.
+- **Rust:** crates `backend/crates/athena`, `glue` and `backup`, parity steps in `scripts/api-parity.py` (`epic26`: 271 steps, 0 mismatches). The browser tests and both Try its pass against the Rust API too.
 
 ## Milestones
 | Milestone | Stories | Done when |
