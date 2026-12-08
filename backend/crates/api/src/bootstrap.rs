@@ -2,6 +2,10 @@
 
 use std::sync::Arc;
 
+use autoscaling::{
+    AutoScalingState, AutoScalingUseCases,
+    adapters::{AwsScalingStore, CloudWatchAlarms},
+};
 use cloudfront::{
     CloudFrontState, CloudFrontUseCases,
     adapters::{AwsDistributionStore, HttpsEdge},
@@ -53,6 +57,10 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let network_store = Arc::new(AwsNetworkStore::new(aws.clone()));
     let secret_store = Arc::new(AwsSecretStore::new(aws.clone()));
     let sns = SnsUseCases::new(Arc::new(AwsTopicStore::new(aws.clone())));
+    let cloudwatch = CloudWatchUseCases::new(
+        Arc::new(AwsMetricStore::new(aws.clone())),
+        Arc::new(SnsTopicLookup::new(sns.clone())),
+    );
 
     AppState {
         s3: S3State {
@@ -102,11 +110,14 @@ pub fn build_state(config: &AppConfig) -> AppState {
                 aws.settings().emulator_region.clone(),
             ),
         },
-        cloudwatch: CloudWatchState {
-            use_cases: CloudWatchUseCases::new(
-                Arc::new(AwsMetricStore::new(aws.clone())),
-                Arc::new(SnsTopicLookup::new(sns.clone())),
+        autoscaling: AutoScalingState {
+            use_cases: AutoScalingUseCases::new(
+                Arc::new(AwsScalingStore::new(aws.clone())),
+                Arc::new(CloudWatchAlarms::new(cloudwatch.clone(), aws.clone())),
             ),
+        },
+        cloudwatch: CloudWatchState {
+            use_cases: cloudwatch,
         },
         logs: LogsState {
             use_cases: LogsUseCases::new(Arc::new(AwsLogStore::new(aws.clone()))),

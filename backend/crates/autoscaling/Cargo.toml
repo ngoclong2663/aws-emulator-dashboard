@@ -1,0 +1,22 @@
+[package]
+name = "autoscaling"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared = { workspace = true }
+cloudwatch = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+regex = { workspace = true }
+aws-smithy-types = { workspace = true }
+aws-sdk-autoscaling = { workspace = true }
+aws-sdk-cloudwatch = { workspace = true }
+aws-sdk-ec2 = { workspace = true }

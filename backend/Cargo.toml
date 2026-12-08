@@ -93,6 +93,7 @@ route53 = { path = "crates/route53" }
 cloudfront = { path = "crates/cloudfront" }
 cloudwatch = { path = "crates/cloudwatch" }
 logs = { path = "crates/logs" }
+autoscaling = { path = "crates/autoscaling" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.

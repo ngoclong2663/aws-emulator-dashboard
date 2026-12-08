@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use shared::zod::js_trim;
 
-use super::{ActionKind, Dimension};
+use super::{ActionKind, Alarm, AlarmKind, AlarmState, Dimension};
 
 /// A namespace's metrics are listed up to this many; the emulator keeps at most 20,000 in all.
 pub const METRICS_MAX: usize = 500;
@@ -132,6 +132,73 @@ pub fn metric_key(namespace: &str, name: &str, dimensions: &[Dimension]) -> Stri
     format!("{namespace}\u{0}{name}\u{0}{}", dims.join(","))
 }
 
+/// A comparison operator as a symbol.
+pub fn compare_symbol(op: &str) -> Option<&'static str> {
+    Some(match op {
+        "GreaterThanThreshold" => ">",
+        "GreaterThanOrEqualToThreshold" => ">=",
+        "LessThanThreshold" => "<",
+        "LessThanOrEqualToThreshold" => "<=",
+        _ => return None,
+    })
+}
+
+/// A state as the console names it.
+pub fn state_text(state: AlarmState) -> &'static str {
+    match state {
+        AlarmState::Alarm => "In alarm",
+        AlarmState::Ok => "OK",
+        AlarmState::InsufficientData => "Insufficient data",
+    }
+}
+
+/// "Env=prod, App=web".
+pub fn dimensions_text(dimensions: &[Dimension]) -> String {
+    let parts: Vec<String> = dimensions
+        .iter()
+        .map(|d| format!("{}={}", d.name, d.value))
+        .collect();
+    parts.join(", ")
+}
+
+/// "10 s", "1 min", "1.5 min", "1 h".
+pub fn period_text(seconds: i32) -> String {
+    let s = f64::from(seconds);
+    if seconds < 60 {
+        format!("{} s", js_text(s))
+    } else if seconds < 3600 {
+        format!("{} min", js_text(s / 60.0))
+    } else {
+        format!("{} h", js_text(s / 3600.0))
+    }
+}
+
+/// "Sum of Orders > 10 for 2 of 3 periods of 1 min", the composite rule, or "Metric math"; as
+/// `conditionText` in `web/src/features/cloudwatch/lib/cloudwatch.ts`.
+pub fn condition_text(a: &Alarm) -> String {
+    if a.kind == AlarmKind::Composite {
+        return a.rule.clone().unwrap_or_default();
+    }
+    let Some(m) = &a.metric else {
+        return "Metric math".to_owned();
+    };
+    let n = a.evaluation_periods.unwrap_or(1);
+    let d = a.datapoints_to_alarm.unwrap_or(n);
+    let comparison = a.comparison.as_deref();
+    let symbol = comparison
+        .and_then(compare_symbol)
+        .or(comparison)
+        .unwrap_or("null");
+    let threshold = a.threshold.map_or_else(|| "null".to_owned(), js_text);
+    format!(
+        "{} of {} {symbol} {threshold} for {d} of {n} period{} of {}",
+        m.stat,
+        m.name,
+        if n == 1 { "" } else { "s" },
+        period_text(m.period)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,5 +246,63 @@ mod tests {
         assert_eq!(js_text(1e-7), "1e-7");
         assert_eq!(js_text(1.5e21), "1.5e+21");
         assert_eq!(js_text(123456789012.0), "123456789012");
+    }
+
+    #[test]
+    fn writes_a_condition() {
+        assert_eq!(period_text(10), "10 s");
+        assert_eq!(period_text(90), "1.5 min");
+        assert_eq!(period_text(3600), "1 h");
+        assert_eq!(
+            state_text(AlarmState::InsufficientData),
+            "Insufficient data"
+        );
+        let d = |n: &str, v: &str| Dimension {
+            name: n.into(),
+            value: v.into(),
+        };
+        assert_eq!(dimensions_text(&[d("A", "1"), d("B", "2")]), "A=1, B=2");
+        let mut a = Alarm {
+            name: "a".into(),
+            arn: String::new(),
+            kind: AlarmKind::Metric,
+            state: AlarmState::Ok,
+            reason: String::new(),
+            updated_at: None,
+            metric: Some(super::super::AlarmMetric {
+                namespace: "N".into(),
+                name: "Orders".into(),
+                dimensions: vec![],
+                stat: "Sum".into(),
+                period: 60,
+            }),
+            comparison: Some("GreaterThanThreshold".into()),
+            threshold: Some(10.5),
+            evaluation_periods: Some(3),
+            datapoints_to_alarm: Some(2),
+            treat_missing: None,
+            rule: None,
+            actions_enabled: true,
+            alarm_actions: vec![],
+            ok_actions: vec![],
+            insufficient_actions: vec![],
+        };
+        assert_eq!(
+            condition_text(&a),
+            "Sum of Orders > 10.5 for 2 of 3 periods of 1 min"
+        );
+        a.evaluation_periods = Some(1);
+        a.datapoints_to_alarm = None;
+        a.comparison = None;
+        a.threshold = None;
+        assert_eq!(
+            condition_text(&a),
+            "Sum of Orders null null for 1 of 1 period of 1 min"
+        );
+        a.metric = None;
+        assert_eq!(condition_text(&a), "Metric math");
+        a.kind = AlarmKind::Composite;
+        a.rule = Some("ALARM(x)".into());
+        assert_eq!(condition_text(&a), "ALARM(x)");
     }
 }

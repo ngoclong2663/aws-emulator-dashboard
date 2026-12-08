@@ -41,3 +41,4 @@ route53 = { workspace = true }
 cloudfront = { workspace = true }
 cloudwatch = { workspace = true }
 logs = { workspace = true }
+autoscaling = { workspace = true }

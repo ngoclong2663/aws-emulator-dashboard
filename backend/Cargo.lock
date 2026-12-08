@@ -34,6 +34,7 @@ name = "api"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "autoscaling",
  "axum",
  "cloudfront",
  "cloudwatch",
@@ -107,6 +108,27 @@ name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+
+[[package]]
+name = "autoscaling"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-autoscaling",
+ "aws-sdk-cloudwatch",
+ "aws-sdk-ec2",
+ "aws-smithy-types",
+ "axum",
+ "cloudwatch",
+ "futures",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "aws-config"
