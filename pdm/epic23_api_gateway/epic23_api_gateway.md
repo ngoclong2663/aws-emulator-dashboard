@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-08) |
+| **Status** | M0–M4 built (2026-12-08) |
 | **Goal** | A developer or learner can see their HTTP and REST APIs, send a request to one from the console and find out what decided the answer (route, authorizer, throttle, API key, permission, function), and change the parts that the exam asks about: routes, integrations, authorizers, stages, throttling, API keys and usage plans |
 | **Depends on** | Epic 14 (Lambda: the functions behind a route, and their permissions), Epic 21 (CloudWatch: access logs), Epic 16 (resources by tag already reads HTTP APIs), Epic 17 (the designer's API kind), Epic 12 (navigation), Epic 18 (unit 10 of the course) |
 | **Background** | The probe below and [docs/aws-emulator/apigateway.md](../../docs/aws-emulator/apigateway.md) |
@@ -87,7 +87,8 @@ The probe also found three places where the emulator differs from AWS, and the p
 | GET | `/apigateway/http/detail?id=` | `GetApi`, `GetRoutes`, `GetIntegrations`, `GetAuthorizers`, `GetStages`, `GetDeployments` |
 | GET | `/apigateway/rest/detail?id=` | `GetRestApi`, `GetResources` (with methods), `GetAuthorizers`, `GetStages`, `GetDeployments`, `GetUsagePlans` (for its stages) |
 | POST | `/apigateway/request` (`{ id, kind, stage, method, path, query, headers, body }`) | An HTTPS call to the emulator's main port; then the reads the explanation needs: the API's detail, `GetPolicy` (Lambda), `GetUsagePlans`, `GetApiKeys`, `FilterLogEvents` (the function's log) |
-| PUT, DELETE | `/apigateway/http` (M3) | `CreateApi`, `UpdateApi` (CORS), `DeleteApi` |
+| PUT, DELETE | `/apigateway/http` (M3) | `CreateApi`, `CreateStage` (`$default`, auto deploy), `UpdateApi` (CORS), `DeleteCorsConfiguration`, `DeleteApi` |
+| DELETE | `/apigateway/rest` (M3) | `DeleteRestApi` |
 | PUT, DELETE | `/apigateway/http/routes` (M3) | `CreateRoute`, `UpdateRoute` (authorization, scopes), `DeleteRoute` |
 | PUT, DELETE | `/apigateway/http/integrations` (M3) | `CreateIntegration`, `UpdateIntegration`, `DeleteIntegration` |
 | PUT, DELETE | `/apigateway/http/authorizers` (M3) | `CreateAuthorizer`, `UpdateAuthorizer`, `DeleteAuthorizer` |
@@ -95,8 +96,9 @@ The probe also found three places where the emulator differs from AWS, and the p
 | POST | `/apigateway/deploy` (`{ id, kind, stage }`, M3) | `CreateDeployment` (both APIs) |
 | POST | `/apigateway/permission` (`{ id, functionName }`, M3) | `AddPermission` (Lambda) |
 | PUT | `/apigateway/rest/stages` (M3; method throttling) | `UpdateStage` (patch operations) |
-| GET, PUT, DELETE | `/apigateway/keys` (M3; `GET ?id=` gives the value) | `GetApiKeys`, `GetApiKey`, `CreateApiKey`, `UpdateApiKey`, `DeleteApiKey` |
-| GET, PUT, DELETE | `/apigateway/usage-plans` (M3), and `GET /apigateway/usage-plans/usage?id=` | `GetUsagePlans`, `CreateUsagePlan`, `UpdateUsagePlan`, `CreateUsagePlanKey`, `DeleteUsagePlanKey`, `DeleteUsagePlan`, `GetUsage` |
+| GET, PUT, DELETE | `/apigateway/keys` (M3) | `GetApiKeys`, `GetUsagePlans` (each key's plans), `CreateApiKey`, `UpdateApiKey`, `DeleteApiKey` |
+| GET | `/apigateway/keys/value?id=` (M3; the value, on request) | `GetApiKey` (`includeValue`) |
+| GET, PUT, DELETE | `/apigateway/usage-plans` (M3), and `GET /apigateway/usage-plans/usage?id=` | `GetUsagePlans`, `CreateUsagePlan`, `UpdateUsagePlan`, `CreateUsagePlanKey`, `DeleteUsagePlanKey`, `DeleteUsagePlan` (after removing its API stages, which the emulator requires), `GetUsage` (seven days) |
 
 New error codes:
 - 404: `API_NOT_FOUND`, `ROUTE_NOT_FOUND`, `INTEGRATION_NOT_FOUND`, `AUTHORIZER_NOT_FOUND`, `STAGE_NOT_FOUND`, `KEY_NOT_FOUND`, `PLAN_NOT_FOUND`.
@@ -126,6 +128,31 @@ New error codes:
    - a deny in the resource policy;
    - CORS from another origin.
 5. Browser tests, design checks, docs and navigation (epic 12's steps). Test on a separate emulator: every function that was called keeps memory in it (lambda.md).
+
+## What was built (2026-12-08)
+- **M0:** `docs/aws-emulator/apigateway.md` now covers HTTP and REST APIs: the main-port URL, routes, integrations, authorizers, stages, throttling, CORS, access logs, deployments, API keys and usage plans, the error texts, six differences from AWS, the console pages and the practical rules. Found during the build:
+  - a Lambda authorizer's function is called without a permission (AWS answers 500);
+  - a REST method throttle of 0 doesn't throttle (rate 1, burst 1 does);
+  - `GetUsage` counts only the calls that got through;
+  - `DeleteUsagePlan` is refused while the plan has API stages;
+  - the authorizer runs before throttling (401 before 429);
+  - turning on "API key required" waits for a deployment, and `GetDeployment` with `embed=apisummary` tells what a stage serves;
+  - stage variables are replaced as a whole, and `DefaultRouteSettings` with only `DetailedMetricsEnabled: false` clears an HTTP stage's throttle.
+- **M1–M3:**
+  - Pages: `/apigateway` (both kinds; create and delete HTTP APIs); `/apigateway/http?id=` (send a request, routes, integrations, authorizers, stages, deployments, functions it calls, details); `/apigateway/rest?id=` (send a request, resources and methods, stages with method throttling and deploy, usage plans, authorizers, resource policy, functions it calls, details); `/apigateway/api-keys` and `/apigateway/usage-plans` (with seven days of usage).
+  - The explanation is written by the API, in the order the emulator runs the checks. Each check passes, fails or informs, and the verdict is the failed check that names the reply's status.
+    - HTTP: stage, CORS, route, authorizer, throttling, integration and permission, the function's log, CORS origin.
+    - REST: stage, method and deployment, resource policy, API key and quota (as deployed), throttling, authorizer, integration.
+    - Where the emulator differs (JWT signatures, an authorizer's permission, routes newer than a named stage's deployment, a REST throttle of 0, an HTTP proxy to an outside URL), the check says so.
+  - Navigation (API Gateway after Lambda; APIs, then REST APIs: API keys and Usage plans), home count, and *Resources by tag* now reads REST APIs too and links to both pages.
+  - Every case in step 4 of the build plan gave its status and named its cause, through the console or the request API.
+- Not built: editing a REST API's resources, methods, authorizers or resource policy (use the CLI, Terraform or OpenAPI import); IAM authorization; WebSocket APIs (listed only); custom domains.
+- **M4:** unit 10 Try its in `api-gateway.md`:
+  - an HTTP API in front of `course-hello`: 500 without the permission, allow it, 200, then a stage throttle of 1 a second (`200 429 429 429 429`) and a route limit of 0 that replaces it;
+  - a REST API (made with the CLI) whose method needs an API key: 403, then a key in a usage plan with a quota of 3 a day: 200 three times, then 429, and its usage.
+
+  Both were run on the emulator with the lesson's own steps.
+- **Rust:** crate `backend/crates/apigateway`, parity steps in `scripts/api-parity.py` (`epic23`).
 
 ## Milestones
 | Milestone | Stories | Done when |
