@@ -32,6 +32,7 @@ AWS Emulator is the official AWS tool that answers AWS API calls on your own mac
 | 22 | [Auto Scaling pages](epic22_auto_scaling/epic22_auto_scaling.md) | M0–M4 built | See groups with their instances, policies, schedule, hooks and history; why a group has its capacity and what will change it; scale by hand, run a policy, replace an instance, complete a hook, refresh; Try it steps in unit 5 |
 | 23 | [API Gateway pages](epic23_api_gateway/epic23_api_gateway.md) | M0–M4 built | See HTTP and REST APIs; send a request and find out what decided the answer (route, authorizer, throttle, API key, permission, function); build an HTTP API in front of a function; protect a REST API with keys and a usage plan; Try it steps in unit 10 |
 | 24 | [Step Functions and Cognito pages](epic24_stepfunctions_cognito/epic24_stepfunctions_cognito.md) | M0–M4 built | See state machines and follow an execution step by step; find out why it failed or what it waits for, and answer a task token; see user pools and identity pools; sign a user in, read the tokens, get AWS credentials, and find out why either is refused; Try it steps in unit 10 |
+| 25 | [CloudTrail and Config pages](epic25_cloudtrail_config/epic25_cloudtrail_config.md) | Planned | See every API call with who made it and whether it was refused; see trails and their files, and why one delivers nothing; see Config's rules, compliance and resource histories, and why a resource is non-compliant or a rule has no answer; Try it steps in unit 13 |
 
 ## Terraform
 Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console shows the result: see [docs/aws-emulator/terraform.md](../docs/aws-emulator/terraform.md) and `make tf-apply`. Provider 6.x hangs on S3 buckets (S3 Control).
@@ -43,6 +44,9 @@ Terraform (AWS provider **5.x**) applies cleanly to the emulator and the console
 | [OpenSearch](../docs/aws-emulator/opensearch.md) | Domains are faithful (84%), but the search engine is an imitation with wrong answers, and Terraform waits 10 minutes per domain. Use a real container for search |
 | [DocumentDB](../docs/aws-emulator/documentdb.md) | Not planned: clusters work, but data is an imitation that is often silently wrong. Use a real MongoDB container. The RDS pages already list its clusters |
 | ECS / EKS | Control plane only: ECS containers never run; EKS has no Kubernetes API server |
+| CloudFormation | Faithful (2026-12-08): a stack with a bucket, a queue and a table created all three for real, with outputs; a bad property rolled back with the service's own error in the stack events; change sets show the action and replacement. A candidate for a "why did my stack fail?" page |
+| Athena and Glue | Faithful (2026-12-08): `CREATE EXTERNAL TABLE` over a CSV in S3, then a `SELECT … WHERE … ORDER BY` returned the right rows and bytes scanned; the table is in Glue's catalog. A candidate for unit 14's data lake lesson |
+| AWS Backup | The backup role is enforced (2026-12-08): a job without `dynamodb:CreateBackup` failed with AWS's AccessDenied message. A successful backup and restore isn't measured yet. A candidate for unit 15 |
 
 ## Architecture decisions
 
