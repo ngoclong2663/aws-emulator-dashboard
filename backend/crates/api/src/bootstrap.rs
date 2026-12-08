@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use apigateway::{ApiGatewayState, ApiGatewayUseCases};
 use autoscaling::{
     AutoScalingState, AutoScalingUseCases,
     adapters::{AwsScalingStore, CloudWatchAlarms},
@@ -114,6 +115,15 @@ pub fn build_state(config: &AppConfig) -> AppState {
             use_cases: AutoScalingUseCases::new(
                 Arc::new(AwsScalingStore::new(aws.clone())),
                 Arc::new(CloudWatchAlarms::new(cloudwatch.clone(), aws.clone())),
+            ),
+        },
+        apigateway: ApiGatewayState {
+            use_cases: ApiGatewayUseCases::new(
+                Arc::new(apigateway::adapters::AwsGatewayStore::new(aws.clone())),
+                Arc::new(apigateway::adapters::AwsFunctionStore::new(aws.clone())),
+                Arc::new(apigateway::adapters::HttpsInvoker::new(aws.clone())),
+                aws.settings().endpoint_url(),
+                aws.settings().emulator_region.clone(),
             ),
         },
         cloudwatch: CloudWatchState {

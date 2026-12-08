@@ -41,5 +41,6 @@ aws-sdk-sns = { workspace = true }
 aws-sdk-cloudfront = { workspace = true }
 aws-sdk-route53 = { workspace = true }
 aws-sdk-apigatewayv2 = { workspace = true }
+aws-sdk-apigateway = { workspace = true }
 aws-sdk-kinesis = { workspace = true }
 aws-sdk-kms = { workspace = true }

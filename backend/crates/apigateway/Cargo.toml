@@ -1,0 +1,29 @@
+[package]
+name = "apigateway"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared = { workspace = true }
+lambda = { workspace = true }
+cloudwatch = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+regex = { workspace = true }
+form_urlencoded = { workspace = true }
+aws-smithy-types = { workspace = true }
+aws-sdk-apigateway = { workspace = true }
+aws-sdk-apigatewayv2 = { workspace = true }
+aws-sdk-lambda = { workspace = true }
+aws-sdk-cloudwatchlogs = { workspace = true }
+url = { workspace = true }
+httparse = { workspace = true }
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }

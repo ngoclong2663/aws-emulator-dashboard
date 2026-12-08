@@ -34,6 +34,7 @@ name = "api"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "apigateway",
  "autoscaling",
  "axum",
  "cloudfront",
@@ -66,6 +67,34 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "vpc",
+]
+
+[[package]]
+name = "apigateway"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-apigateway",
+ "aws-sdk-apigatewayv2",
+ "aws-sdk-cloudwatchlogs",
+ "aws-sdk-lambda",
+ "aws-smithy-types",
+ "axum",
+ "cloudwatch",
+ "form_urlencoded",
+ "futures",
+ "httparse",
+ "lambda",
+ "regex",
+ "rustls 0.23.46",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls 0.26.6",
+ "tracing",
+ "url",
 ]
 
 [[package]]
@@ -220,6 +249,30 @@ dependencies = [
  "pin-project-lite",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "aws-sdk-apigateway"
+version = "1.129.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6456da5dcb8b9e3de04566417c78344d3ffcbd0b1565d4ba5a3097c302979dbe"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "http 1.5.0",
+ "regex-lite",
+ "tracing",
 ]
 
 [[package]]
@@ -3762,6 +3815,7 @@ dependencies = [
  "anyhow",
  "aws-config",
  "aws-credential-types",
+ "aws-sdk-apigateway",
  "aws-sdk-apigatewayv2",
  "aws-sdk-autoscaling",
  "aws-sdk-cloudfront",

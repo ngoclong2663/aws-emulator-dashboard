@@ -1,3 +1,4 @@
+use apigateway::ApiGatewayState;
 use autoscaling::AutoScalingState;
 use axum::extract::FromRef;
 use cloudfront::CloudFrontState;
@@ -47,6 +48,7 @@ pub struct AppState {
     pub cloudfront: CloudFrontState,
     pub cloudwatch: CloudWatchState,
     pub autoscaling: AutoScalingState,
+    pub apigateway: ApiGatewayState,
     pub logs: LogsState,
 }
 
@@ -179,5 +181,11 @@ impl FromRef<AppState> for LogsState {
 impl FromRef<AppState> for AutoScalingState {
     fn from_ref(app: &AppState) -> Self {
         app.autoscaling.clone()
+    }
+}
+
+impl FromRef<AppState> for ApiGatewayState {
+    fn from_ref(app: &AppState) -> Self {
+        app.apigateway.clone()
     }
 }

@@ -66,9 +66,15 @@ aws-sdk-sns = "1"
 aws-sdk-cloudfront = "1"
 aws-sdk-route53 = "1"
 aws-sdk-apigatewayv2 = "1"
+aws-sdk-apigateway = "1"
 aws-sdk-kinesis = "1"
 aws-sdk-kms = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# A plain HTTP/1.1 client for the calls the console sends to an API (apigateway).
+url = "2"
+httparse = "1"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
 
 # Workspace crates
 shared = { path = "crates/shared" }
@@ -94,6 +100,7 @@ cloudfront = { path = "crates/cloudfront" }
 cloudwatch = { path = "crates/cloudwatch" }
 logs = { path = "crates/logs" }
 autoscaling = { path = "crates/autoscaling" }
+apigateway = { path = "crates/apigateway" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.
@@ -145,6 +152,10 @@ opt-level = 0
 debug = false
 
 [profile.dev.package.aws-sdk-apigatewayv2]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-apigateway]
 opt-level = 0
 debug = false
 

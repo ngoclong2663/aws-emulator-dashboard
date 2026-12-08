@@ -42,3 +42,4 @@ cloudfront = { workspace = true }
 cloudwatch = { workspace = true }
 logs = { workspace = true }
 autoscaling = { workspace = true }
+apigateway = { workspace = true }

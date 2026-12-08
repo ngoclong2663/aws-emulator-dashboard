@@ -248,6 +248,32 @@ impl TagStore for AwsTagStore {
                 .filter(|t| !t.is_empty())
                 .map(str::to_owned);
             if token.is_none() {
+                break;
+            }
+        }
+        // REST APIs carry their tags too; the tagging API finds neither kind.
+        let mut position: Option<String> = None;
+        loop {
+            let out = c
+                .restapi
+                .get_rest_apis()
+                .set_position(position)
+                .limit(500)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            found.extend(out.items().iter().map(|a| {
+                Found {
+                    arn: format!("arn:aws:apigateway:{region}::/restapis/{}", owned(a.id())),
+                    tags: a
+                        .tags()
+                        .map(|t| t.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                        .unwrap_or_default(),
+                    vpc_id: None,
+                }
+            }));
+            position = out.position().filter(|t| !t.is_empty()).map(str::to_owned);
+            if position.is_none() {
                 return Ok(found);
             }
         }

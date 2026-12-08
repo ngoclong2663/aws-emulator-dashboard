@@ -39,6 +39,13 @@ pub fn parse_arn(arn: &str) -> ArnParts {
         let id = rest.split('/').next().unwrap_or_default().to_owned();
         return part("api", id);
     }
+    // A REST API: arn:aws:apigateway:<region>::/restapis/<id>.
+    if service == "apigateway"
+        && let Some(rest) = resource.strip_prefix("/restapis/")
+    {
+        let id = rest.split('/').next().unwrap_or_default().to_owned();
+        return part("restapi", id);
+    }
     let Some(cut) = resource.find(['/', ':']) else {
         return part(&resource, resource.clone());
     };
@@ -241,6 +248,10 @@ mod tests {
         assert_eq!(
             parts("arn:aws:apigateway:us-east-1::/apis/a1b2c3/stages/$default"),
             t("apigateway", "api", "a1b2c3")
+        );
+        assert_eq!(
+            parts("arn:aws:apigateway:us-east-1::/restapis/r1s2t3"),
+            t("apigateway", "restapi", "r1s2t3")
         );
         assert_eq!(
             parts("arn:aws:cloudfront::0:distribution/E1"),
