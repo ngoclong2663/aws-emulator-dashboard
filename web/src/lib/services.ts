@@ -1,9 +1,11 @@
 import {
   BlocksIcon,
   ChartLineIcon,
+  ClipboardCheckIcon,
   CylinderIcon,
   DatabaseIcon,
   DraftingCompassIcon,
+  FootprintsIcon,
   GlobeIcon,
   GraduationCapIcon,
   ActivityIcon,
@@ -26,7 +28,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "apigateway", "stepfunctions", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "cloudwatch", "iam", "cognito", "resources", "designer", "course"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "apigateway", "stepfunctions", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "cloudwatch", "cloudtrail", "config", "iam", "cognito", "resources", "designer", "course"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Analytics" | "Security and identity" | "Management";
@@ -348,6 +350,43 @@ export const SERVICES: Record<TServiceId, TService> = {
       },
     ],
     keywords: "cloudwatch monitoring metrics alarm alarms composite threshold missing data notification logs log group metric filter retention insights dashboard",
+  },
+  cloudtrail: {
+    id: "cloudtrail",
+    name: "CloudTrail",
+    title: "CloudTrail",
+    description: "Every API call, who made it and whether it was refused; trails that deliver them to S3",
+    category: "Management",
+    icon: FootprintsIcon,
+    href: "/cloudtrail",
+    sections: [
+      {
+        links: [
+          { label: "Event history", href: "/cloudtrail" },
+          { label: "Trails", href: "/cloudtrail/trails" },
+        ],
+      },
+    ],
+    keywords: "cloudtrail audit api call event history who did trail log files bucket policy management event data event access denied lookup",
+  },
+  config: {
+    id: "config",
+    name: "Config",
+    title: "AWS Config",
+    description: "Rules and compliance, and each recorded resource's history",
+    category: "Management",
+    icon: ClipboardCheckIcon,
+    href: "/config",
+    sections: [
+      {
+        links: [
+          { label: "Rules", href: "/config" },
+          { label: "Resources", href: "/config/resources" },
+          { label: "Settings", href: "/config/settings" },
+        ],
+      },
+    ],
+    keywords: "aws config compliance compliant non-compliant rule managed rule recorder delivery channel configuration history audit governance versioning encryption required tags",
   },
   ssm: {
     id: "ssm",

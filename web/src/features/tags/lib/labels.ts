@@ -5,6 +5,7 @@ const SERVICE_LABELS: Record<string, string> = {
   apigateway: "API Gateway",
   autoscaling: "EC2 Auto Scaling",
   cloudfront: "CloudFront",
+  cloudtrail: "CloudTrail",
   cloudwatch: "CloudWatch",
   "cognito-idp": "Cognito",
   "cognito-identity": "Cognito",
@@ -59,6 +60,7 @@ const TYPE_LABELS: Record<string, string> = {
   stateMachine: "State machine",
   userpool: "User pool",
   identitypool: "Identity pool",
+  trail: "Trail",
 };
 
 /** "security-group" → "Security group". */
@@ -137,6 +139,8 @@ export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn
       return `/apigateway/http?id=${enc(id)}`;
     case "apigateway:restapi":
       return `/apigateway/rest?id=${enc(id)}`;
+    case "cloudtrail:trail":
+      return `/cloudtrail/trail?name=${enc(id)}`;
     case "cognito-idp:userpool":
       return `/cognito/pool?id=${enc(id)}`;
     case "cognito-identity:identitypool":

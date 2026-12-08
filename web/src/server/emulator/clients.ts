@@ -6,11 +6,13 @@ import { Agent } from "node:https";
 import { APIGatewayClient } from "@aws-sdk/client-api-gateway";
 import { ApiGatewayV2Client } from "@aws-sdk/client-apigatewayv2";
 import { AutoScalingClient } from "@aws-sdk/client-auto-scaling";
+import { CloudTrailClient } from "@aws-sdk/client-cloudtrail";
 import { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
 import { CloudWatchLogsClient } from "@aws-sdk/client-cloudwatch-logs";
 import { CognitoIdentityClient } from "@aws-sdk/client-cognito-identity";
 import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
+import { ConfigServiceClient } from "@aws-sdk/client-config-service";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { EC2Client } from "@aws-sdk/client-ec2";
 import { ElasticLoadBalancingV2Client } from "@aws-sdk/client-elastic-load-balancing-v2";
@@ -63,6 +65,8 @@ type TClients = {
   sfn: SFNClient;
   cognito: CognitoIdentityProviderClient;
   identity: CognitoIdentityClient;
+  cloudtrail: CloudTrailClient;
+  configservice: ConfigServiceClient;
   elasticache: ElastiCacheClient;
   eventbridge: EventBridgeClient;
   scheduler: SchedulerClient;
@@ -74,7 +78,7 @@ type TClients = {
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 14;
+const CLIENTS_VERSION = 15;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -141,7 +145,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.restapi, cached?.kinesis, cached?.kms, cached?.sfn, cached?.cognito, cached?.identity]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.restapi, cached?.kinesis, cached?.kms, cached?.sfn, cached?.cognito, cached?.identity, cached?.cloudtrail, cached?.configservice]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -179,6 +183,8 @@ export async function getClients(): Promise<TClients> {
     sfn: new SFNClient({ ...base, disableHostPrefix: true }),
     cognito: new CognitoIdentityProviderClient(base),
     identity: new CognitoIdentityClient(base),
+    cloudtrail: new CloudTrailClient(base),
+    configservice: new ConfigServiceClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

@@ -9,8 +9,12 @@ import { fetchDistributions } from "@/features/cloudfront/api/cloudfront-api";
 import { fetchAlarms, fetchLogGroups } from "@/features/cloudwatch/api/cloudwatch-api";
 import { cloudwatchKeys } from "@/features/cloudwatch/query-keys";
 import { cloudfrontKeys } from "@/features/cloudfront/query-keys";
+import { fetchTrails } from "@/features/cloudtrail/api/cloudtrail-api";
+import { cloudtrailKeys } from "@/features/cloudtrail/query-keys";
 import { fetchPools } from "@/features/cognito/api/cognito-api";
 import { cognitoKeys } from "@/features/cognito/query-keys";
+import { fetchRules as fetchConfigRules } from "@/features/config/api/config-api";
+import { configKeys } from "@/features/config/query-keys";
 import { fetchTables } from "@/features/dynamodb/api/dynamodb-api";
 import { dynamodbKeys } from "@/features/dynamodb/query-keys";
 import { fetchInstances } from "@/features/ec2/api/ec2-api";
@@ -85,6 +89,8 @@ const SOURCES: TSource[] = [
   source("ssm", "Parameters", "/ssm", ssmKeys.list(), fetchParameters, (d) => d.parameters.length),
   source("cloudwatch", "Alarms", "/cloudwatch", cloudwatchKeys.alarms(), fetchAlarms, (d) => d.alarms.length),
   source("cloudwatch", "Log groups", "/cloudwatch/log-groups", cloudwatchKeys.groups(), fetchLogGroups, (d) => d.groups.length),
+  source("cloudtrail", "Trails", "/cloudtrail/trails", cloudtrailKeys.trails(), fetchTrails, (d) => d.trails.length),
+  source("config", "Config rules", "/config", configKeys.rules(), fetchConfigRules, (d) => d.rules.length),
   source("iam", "Users", "/iam/users", iamKeys.users(), fetchUsers, (d) => d.users.length),
   source("iam", "Roles", "/iam/roles", iamKeys.roles(), fetchRoles, (d) => d.roles.length),
   source("cognito", "User pools", "/cognito", cognitoKeys.pools(), fetchPools, (d) => d.pools.length),

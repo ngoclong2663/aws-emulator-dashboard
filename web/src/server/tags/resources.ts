@@ -3,6 +3,7 @@ import "server-only";
 import { GetRestApisCommand } from "@aws-sdk/client-api-gateway";
 import { GetApisCommand } from "@aws-sdk/client-apigatewayv2";
 import { paginateDescribeAutoScalingGroups } from "@aws-sdk/client-auto-scaling";
+import { DescribeTrailsCommand, ListTagsCommand as ListTrailTags } from "@aws-sdk/client-cloudtrail";
 import { DescribeIdentityPoolCommand, ListIdentityPoolsCommand } from "@aws-sdk/client-cognito-identity";
 import { DescribeUserPoolCommand, ListUserPoolsCommand } from "@aws-sdk/client-cognito-identity-provider";
 import { ListTagsForResourceCommand as ListDistributionTags, paginateListDistributions } from "@aws-sdk/client-cloudfront";
@@ -153,6 +154,18 @@ async function fromCognito(): Promise<TFound[]> {
   ];
 }
 
+/** The emulator's tagging API leaves out CloudTrail trails, which have tags (measured): read them from CloudTrail, 20 at a time. */
+async function fromCloudTrail(): Promise<TFound[]> {
+  const { cloudtrail } = await getClients();
+  const arns = ((await cloudtrail.send(new DescribeTrailsCommand({ includeShadowTrails: false }))).trailList ?? []).map((t) => t.TrailARN ?? "").filter(Boolean);
+  const found: TFound[] = [];
+  for (let i = 0; i < arns.length; i += 20) {
+    const out = await cloudtrail.send(new ListTrailTags({ ResourceIdList: arns.slice(i, i + 20) }));
+    for (const r of out.ResourceTagList ?? []) found.push({ arn: r.ResourceId ?? "", tags: Object.fromEntries((r.TagsList ?? []).map((t) => [t.Key ?? "", t.Value ?? ""])) });
+  }
+  return found;
+}
+
 /** The emulator's tagging API leaves out EFS file systems and Kinesis streams, which have tags (measured): read from each service too. */
 async function fromEfs(): Promise<TFound[]> {
   const { efs: client } = await getClients();
@@ -179,7 +192,7 @@ async function fromKinesis(): Promise<TFound[]> {
 
 /** Every tagged resource, once each. */
 async function everything(): Promise<TFound[]> {
-  const lists = await Promise.all([fromTaggingApi(), fromRds(), fromElastiCache(), fromIam(), fromAutoScaling(), fromCloudFront(), fromRoute53(), fromApiGateway(), fromCognito(), fromEfs(), fromKinesis()]);
+  const lists = await Promise.all([fromTaggingApi(), fromRds(), fromElastiCache(), fromIam(), fromAutoScaling(), fromCloudFront(), fromRoute53(), fromApiGateway(), fromCognito(), fromCloudTrail(), fromEfs(), fromKinesis()]);
   const byArn = new Map<string, TFound>();
   for (const found of lists.flat()) {
     if (!found.arn || Object.keys(found.tags).length === 0) continue;
