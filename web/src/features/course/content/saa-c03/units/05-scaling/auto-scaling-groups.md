@@ -50,6 +50,25 @@ A **lifecycle hook** pauses an instance as it launches (`Pending:Wait`) or termi
 
 An EventBridge rule (or SNS or SQS) usually receives the hook's notification and starts a Lambda function or an SSM document.
 
+```tryit
+{
+  "title": "A group that replaces an unhealthy instance, held by a launch hook",
+  "href": "/ec2/auto-scaling-groups",
+  "steps": [
+    {
+      "text": "Make a network in two zones and a launch template:",
+      "code": "VPC=$(aws ec2 create-vpc --cidr-block 10.50.0.0/16 --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=course-asg}]' --query Vpc.VpcId --output text)\naws ec2 create-subnet --vpc-id $VPC --cidr-block 10.50.1.0/24 --availability-zone us-east-1a\naws ec2 create-subnet --vpc-id $VPC --cidr-block 10.50.2.0/24 --availability-zone us-east-1b\nAMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)\naws ec2 create-launch-template --launch-template-name course-web --launch-template-data \"{\\\"ImageId\\\":\\\"$AMI\\\",\\\"InstanceType\\\":\\\"t3.micro\\\"}\""
+    },
+    "Choose **Create Auto Scaling group**: name `course-web`, launch template `course-web`, VPC `course-asg`, tick both subnets, minimum `2`, desired `2`, maximum `4`, and grace period `0` so that health counts at once (with the default 300 s, the next steps are refused for five minutes). The group's page opens. Within seconds **Why it has 2 instances** says 2 instances in service, one in each zone.",
+    "Under **Lifecycle hooks**, choose **Create hook**: name `course-launch`, **Launching**, heartbeat timeout `300`, default result **Continue**.",
+    "In **Instances**, choose **Mark unhealthy** on one instance. **Activity** shows it taken out of service \"in response to a user health-check\", and a new instance launched to replace it.",
+    "The new instance stays in **Pending:Wait**, and **Why it has 2 instances** says it waits for `course-launch`: complete the lifecycle action, or CONTINUE applies after 300 s. On AWS, your code would now install or register something.",
+    "Choose **Complete hook** on that instance, keep **Continue** and press **Complete**. It goes to **InService**, and the group is back to 2 healthy instances."
+  ],
+  "note": "The emulator never boots the instances, so nothing fails on its own: marking an instance unhealthy stands in for a failed status check. The hook has no notification target here; on AWS an EventBridge rule on the hook's event would start the code that completes it."
+}
+```
+
 ## Warm pools
 
 A **warm pool** keeps pre-initialized instances next to the group, **stopped** (cheapest: you pay only for their volumes), **hibernated** (memory kept) or running. On scale-out, the group takes instances from the pool, which takes far less time than launching and configuring a new one. It's the answer for applications with long boot or warm-up times that still need to scale quickly.
