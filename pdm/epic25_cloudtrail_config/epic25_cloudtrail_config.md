@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-08) |
+| **Status** | M0–M4 built (2026-12-08) |
 | **Goal** | A developer or learner can see every API call made to the emulator (who, when, what, and whether it was refused), see their trails and find out why one delivers no files, and see AWS Config's rules and recorded resources and find out why a resource is or isn't compliant, or why a rule has no answer |
 | **Depends on** | Epic 1 (S3: the trail and delivery bucket, its policy), Epic 3 (IAM: Config's role, the identity in each event), Epic 13 (EventBridge: rules on "AWS API Call via CloudTrail"), Epic 5 (SQS: the resources Config records), Epic 12 (navigation), Epic 18 (unit 13 of the course) |
 | **Background** | The probe below (scratchpad `probe25/`, emulator 1.0.635); new `docs/aws-emulator/cloudtrail.md` and `docs/aws-emulator/config.md` (M0) |
@@ -64,6 +64,11 @@ The probe also found where the emulator differs from AWS, and the pages must say
 | `PutDeliveryChannel` on a bucket without a policy: `InsufficientDeliveryPolicyException` "Insufficient delivery policy to s3 bucket: p25-trail, unable to get s3 bucket acl."; `StartConfigurationRecorder` without a channel: `NoAvailableDeliveryChannelException` "Delivery channel is not available to start configuration recorder." | M2 names them; M3 adds the bucket policy for `config.amazonaws.com` |
 | Managed rules: `S3_BUCKET_VERSIONING_ENABLED` (COMPLIANT and NON_COMPLIANT per bucket, and it followed `PutBucketVersioning` after `StartConfigRulesEvaluation`), `S3_BUCKET_SERVER_SIDE_ENCRYPTION_ENABLED` (COMPLIANT), `REQUIRED_TAGS` with `tag1Key` (NON_COMPLIANT), `IAM_PASSWORD_POLICY` (NON_COMPLIANT). `INCOMING_SSH_DISABLED`, `DYNAMODB_PITR_ENABLED`, `ENCRYPTED_VOLUMES`, `RDS_STORAGE_ENCRYPTED`, `CLOUD_TRAIL_ENABLED`, `S3_BUCKET_PUBLIC_READ_PROHIBITED`, `ROOT_ACCOUNT_MFA_ENABLED`: INSUFFICIENT_DATA, with no error in `DescribeConfigRuleEvaluationStatus` | M3 offers the rules that answer here, and marks the others "no answer in the emulator"; M2 explains INSUFFICIENT_DATA |
 | Config records only `AWS::S3::Bucket` and `AWS::SQS::Queue` (`GetDiscoveredResourceCounts` with `allSupported`); `GetResourceConfigHistory` gives `ResourceDiscovered`, then `OK` items | M1's resources page lists what's recorded and says which types aren't |
+| Found in the build: **the history keeps about the newest 20,000 events**, and **the Config recorder's own reads fill it**: about twice a second it lists buckets, queues and instances and reads every bucket (versioning, encryption, tags) and queue (attributes, tags), 63 calls a second with 8 buckets and 3 queues, credited to `emulator` with an `aws-sdk-rust … os/linux` user agent | M1 marks the emulator's own calls and filters to writes by default; the notices and the course say to stop the recorder |
+| Found in the build: the recorder records a resource only when it's **created or changed while it records**; buckets that existed when it started stayed unrecorded | The Config Try it makes its bucket after setting Config up; the notice says so |
+| Found in the build: `CreateTrail` with a key prefix needs `s3:PutObject` on `<prefix>/AWSLogs/<account>/*`; the `x-amz-acl` condition isn't required; the policy is checked only when the trail is created or updated | The policy check and "Add the policy" use the prefix |
+| Found in the build: `PutConfigurationRecorder` accepts a role that doesn't exist (the channel then fails with "unable to assume role"); a delivery channel on a missing bucket is accepted; `GetDiscoveredResourceCounts` is 0 while the recorder is stopped, while `ListDiscoveredResources` keeps the resources | Settings checks the role's trust and the bucket itself; counts come from `ListDiscoveredResources` |
+| Found in the build: **the tagging API returns neither trails nor Config rules** | *Resources by tag* reads trails from CloudTrail (`ListTags`) |
 | Not measured: Terraform for both services, multi-region trails, log file validation, CloudWatch Logs delivery of a trail, KMS-encrypted trails, Config aggregators, custom rules | Measure in M0 what M3 or M4 needs (Terraform and log file validation at least) |
 
 ## Scope
@@ -93,11 +98,12 @@ The probe also found where the emulator differs from AWS, and the pages must say
 | GET | `/config/status` | `DescribeConfigurationRecorders`, `DescribeConfigurationRecorderStatus`, `DescribeDeliveryChannels`, `GetDiscoveredResourceCounts` |
 | GET | `/config/rules`, `/config/rules/detail?name=` | `DescribeConfigRules`, `DescribeComplianceByConfigRule`, `DescribeConfigRuleEvaluationStatus`, `GetComplianceDetailsByConfigRule`; the explanation per resource |
 | GET | `/config/resources?type=`, `/config/resources/detail?type=&id=` | `ListDiscoveredResources`, `GetResourceConfigHistory`, `GetComplianceDetailsByResource` |
-| PUT, POST | `/config/recorder`, `/config/recorder/start`, `/config/recorder/stop` (M3) | `PutConfigurationRecorder`, `PutDeliveryChannel`, `StartConfigurationRecorder`, `StopConfigurationRecorder` |
+| PUT | `/config/setup` (`{ roleArn, bucket, prefix, start }`, M3) | `PutConfigurationRecorder` (the existing recorder's name, or `default`), `PutDeliveryChannel`, then `StartConfigurationRecorder` when `start` |
+| POST | `/config/recorder/start`, `/config/recorder/stop` (M3) | `StartConfigurationRecorder`, `StopConfigurationRecorder` |
 | PUT, DELETE, POST | `/config/rules`, `/config/rules/evaluate` (M3) | `PutConfigRule`, `DeleteConfigRule`, `StartConfigRulesEvaluation` |
 
 New error codes:
-- 404: `TRAIL_NOT_FOUND`, `EVENT_NOT_FOUND`, `RULE_NOT_FOUND`, `RECORDER_NOT_FOUND`, `BUCKET_NOT_FOUND`.
+- 404: `TRAIL_NOT_FOUND`, `EVENT_NOT_FOUND`, `RULE_NOT_FOUND`, `RECORDER_NOT_FOUND`, `RESOURCE_NOT_FOUND` (a resource Config never recorded), `BUCKET_NOT_FOUND`.
 - 409: `TRAIL_EXISTS`.
 - 400: `BUCKET_POLICY_MISSING` (with the statements it needs in `details`), `NO_DELIVERY_CHANNEL`. Other refusals come as 400 `AWS_VALIDATION_ERROR` with AWS's message.
 
@@ -121,6 +127,22 @@ New error codes:
    - a rule on a type the emulator doesn't record;
    - a refused call (S3) and its event.
 5. Browser tests, design checks, docs and navigation (epic 12's steps). Test on a separate emulator.
+
+## What was built (2026-12-08)
+- **M0:** `docs/aws-emulator/cloudtrail.md` and `docs/aws-emulator/config.md`, with Terraform measured for both services (a trail with its bucket and policy; the recorder, delivery channel, recorder status, role and two rules: 11 resources, applied in about 5 seconds, re-planned with no changes). What the build found is in the facts table above.
+- **M1–M3:**
+  - CloudTrail pages: `/cloudtrail` (event history: filters by name, user or session, service, writes or reads, time range, failed calls only; who made each call, the resource it touched, the result); `/cloudtrail/event?id=` (what happened in one sentence, with checks, the details, request, response and the whole record); `/cloudtrail/trails` (create, with the bucket policy fix in the dialog); `/cloudtrail/trail?name=` (is it delivering, with a check for each statement of the bucket's policy and the fix; the events it records, with S3 data events per bucket; the newest log files and their calls; start and stop logging, edit, delete).
+  - Config pages: `/config` (rules with compliance; add a managed rule, evaluate); `/config/rule?name=` (is it compliant, with the resources that break it and why; results; evaluate, edit, delete); `/config/resources` and `/config/resource?type=&id=` (recorded resources, their rule results and configuration history); `/config/settings` (the recorder, role, channel and bucket policy checked; set up in one form, with the policy fix; start and stop recording).
+  - Explanations are written by the API: an event's verdict and checks (who, with the emulator's crediting of other IAM users; the result; the kind of event; the missing source IP); a trail's delivery verdict from its status, bucket and policy; a rule's verdict, with a reason per resource read from the resource itself (Config gives none); Config's setup verdict.
+  - Every case in step 4 of the build plan gave its result and named its cause, through the pages or the API.
+  - Navigation (CloudTrail and AWS Config under Management, after CloudWatch), home counts for trails and Config rules, *Resources by tag* finds trails.
+- Not built: CloudTrail Lake, Insights, CloudWatch Logs delivery of a trail, advanced event selectors (shown, not edited), organization trails; Config aggregators, conformance packs, remediation, custom rules, deleting the recorder or channel from the console.
+- **M4:** two Try its in unit 13's `audit-config.md`:
+  - a session of a role deletes a queue and event history names it; a trail is refused for its bucket policy, fixed from the dialog, and delivers files within seconds;
+  - Config is set up (refused for its bucket policy, then fixed), a versioning rule finds a new bucket Noncompliant, and after `PutBucketVersioning` and an evaluation, Compliant, with the bucket's configuration history.
+
+  Both were run on the emulator with the lesson's own steps.
+- **Rust:** crates `backend/crates/cloudtrail` and `backend/crates/awsconfig` (not `config`, which clashes with the api crate's own module), trails in the tags crate, parity steps in `scripts/api-parity.py` (`epic25`: 116 steps, 0 mismatches). The browser tests and both Try its pass against the Rust API too.
 
 ## Milestones
 | Milestone | Stories | Done when |
