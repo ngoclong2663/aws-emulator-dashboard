@@ -2,8 +2,12 @@ import { useQueries } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
 import { fetchApis } from "@/features/apigateway/api/apigateway-api";
+import { fetchWorkgroups } from "@/features/athena/api/athena-api";
+import { athenaKeys } from "@/features/athena/query-keys";
 import { apigatewayKeys } from "@/features/apigateway/query-keys";
 import { fetchGroups } from "@/features/autoscaling/api/autoscaling-api";
+import { fetchVaults } from "@/features/backup/api/backup-api";
+import { backupKeys } from "@/features/backup/query-keys";
 import { autoscalingKeys } from "@/features/autoscaling/query-keys";
 import { fetchDistributions } from "@/features/cloudfront/api/cloudfront-api";
 import { fetchAlarms, fetchLogGroups } from "@/features/cloudwatch/api/cloudwatch-api";
@@ -20,6 +24,8 @@ import { dynamodbKeys } from "@/features/dynamodb/query-keys";
 import { fetchInstances } from "@/features/ec2/api/ec2-api";
 import { ec2Keys } from "@/features/ec2/query-keys";
 import { fetchCaches } from "@/features/elasticache/api/elasticache-api";
+import { fetchCatalog } from "@/features/glue/api/glue-api";
+import { glueKeys } from "@/features/glue/query-keys";
 import { cacheKeys } from "@/features/elasticache/query-keys";
 import { fetchLoadBalancers } from "@/features/elb/api/elb-api";
 import { elbKeys } from "@/features/elb/query-keys";
@@ -67,6 +73,7 @@ function source<TData>(service: TServiceId, label: string, href: string, queryKe
  */
 const SOURCES: TSource[] = [
   source("s3", "Buckets", "/s3", s3Keys.buckets(), fetchBuckets, (d) => d.buckets.length),
+  source("backup", "Backup vaults", "/backup/vaults", backupKeys.vaults(), fetchVaults, (d) => d.vaults.length),
   source("ec2", "Instances", "/ec2/instances", ec2Keys.instances(), fetchInstances, (d) => d.instances.filter((i) => i.state !== "terminated").length),
   source("ec2", "Load balancers", "/ec2/load-balancers", elbKeys.loadBalancers(), fetchLoadBalancers, (d) => d.loadBalancers.length),
   source("ec2", "Auto Scaling groups", "/ec2/auto-scaling-groups", autoscalingKeys.groups(), fetchGroups, (d) => d.groups.length),
@@ -84,6 +91,8 @@ const SOURCES: TSource[] = [
   source("eventbridge", "Event rules", "/eventbridge/rules", eventKeys.rules(), fetchRules, (d) => d.rules.length),
   source("eventbridge", "Schedules", "/eventbridge/schedules", eventKeys.schedules(), fetchSchedules, (d) => d.schedules.length),
   source("kinesis", "Data streams", "/kinesis", kinesisKeys.streams(), fetchStreams, (d) => d.streams.length),
+  source("athena", "Workgroups", "/athena/workgroups", athenaKeys.workgroups(), fetchWorkgroups, (d) => d.workgroups.length),
+  source("glue", "Catalog tables", "/glue", glueKeys.catalog(), fetchCatalog, (d) => d.databases.reduce((n, db) => n + db.tables.length, 0)),
   source("secrets", "Secrets", "/secrets", secretKeys.list(false), () => fetchSecrets(false), (d) => d.secrets.length),
   source("kms", "Customer managed keys", "/kms", kmsKeys.keys(), fetchKeys, (d) => d.keys.filter((k) => k.manager === "CUSTOMER" && k.state !== "PendingDeletion").length),
   source("ssm", "Parameters", "/ssm", ssmKeys.list(), fetchParameters, (d) => d.parameters.length),

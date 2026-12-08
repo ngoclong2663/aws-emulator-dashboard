@@ -11,10 +11,13 @@ const SERVICE_LABELS: Record<string, string> = {
   "cognito-identity": "Cognito",
   dynamodb: "DynamoDB",
   ec2: "EC2",
+  backup: "Backup",
   elasticache: "ElastiCache",
   elasticfilesystem: "EFS",
   elasticloadbalancing: "Load balancing",
   events: "EventBridge",
+  glue: "Glue",
+  athena: "Athena",
   iam: "IAM",
   kinesis: "Kinesis",
   kms: "KMS",
@@ -139,6 +142,12 @@ export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn
       return `/apigateway/http?id=${enc(id)}`;
     case "apigateway:restapi":
       return `/apigateway/rest?id=${enc(id)}`;
+    case "glue:database":
+      return `/glue#db-${enc(id)}`;
+    case "athena:workgroup":
+      return "/athena/workgroups";
+    case "backup:backup-vault":
+      return `/backup/vault?name=${enc(id)}`;
     case "cloudtrail:trail":
       return `/cloudtrail/trail?name=${enc(id)}`;
     case "cognito-idp:userpool":

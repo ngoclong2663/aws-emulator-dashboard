@@ -6,6 +6,9 @@ import { Agent } from "node:https";
 import { APIGatewayClient } from "@aws-sdk/client-api-gateway";
 import { ApiGatewayV2Client } from "@aws-sdk/client-apigatewayv2";
 import { AutoScalingClient } from "@aws-sdk/client-auto-scaling";
+import { AthenaClient } from "@aws-sdk/client-athena";
+import { AwsJson1_1Protocol } from "@aws-sdk/core/protocols";
+import { BackupClient } from "@aws-sdk/client-backup";
 import { CloudTrailClient } from "@aws-sdk/client-cloudtrail";
 import { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
@@ -17,6 +20,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { EC2Client } from "@aws-sdk/client-ec2";
 import { ElasticLoadBalancingV2Client } from "@aws-sdk/client-elastic-load-balancing-v2";
 import { EFSClient } from "@aws-sdk/client-efs";
+import { GlueClient } from "@aws-sdk/client-glue";
 import { ElastiCacheClient } from "@aws-sdk/client-elasticache";
 import { EventBridgeClient } from "@aws-sdk/client-eventbridge";
 import { IAMClient } from "@aws-sdk/client-iam";
@@ -67,6 +71,9 @@ type TClients = {
   identity: CognitoIdentityClient;
   cloudtrail: CloudTrailClient;
   configservice: ConfigServiceClient;
+  athena: AthenaClient;
+  glue: GlueClient;
+  backup: BackupClient;
   elasticache: ElastiCacheClient;
   eventbridge: EventBridgeClient;
   scheduler: SchedulerClient;
@@ -78,7 +85,7 @@ type TClients = {
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 15;
+const CLIENTS_VERSION = 17;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -145,7 +152,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.restapi, cached?.kinesis, cached?.kms, cached?.sfn, cached?.cognito, cached?.identity, cached?.cloudtrail, cached?.configservice]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.restapi, cached?.kinesis, cached?.kms, cached?.sfn, cached?.cognito, cached?.identity, cached?.cloudtrail, cached?.configservice, cached?.athena, cached?.glue, cached?.backup]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -185,6 +192,10 @@ export async function getClients(): Promise<TClients> {
     identity: new CognitoIdentityClient(base),
     cloudtrail: new CloudTrailClient(base),
     configservice: new ConfigServiceClient(base),
+    // Athena's SDK sends REST-JSON since 2026; the emulator answers only JSON 1.1 (X-Amz-Target).
+    athena: new AthenaClient({ ...base, protocol: AwsJson1_1Protocol }),
+    glue: new GlueClient(base),
+    backup: new BackupClient(base),
   };
   store.__emulatorClients = clients;
   return clients;

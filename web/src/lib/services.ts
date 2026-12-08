@@ -9,13 +9,16 @@ import {
   GlobeIcon,
   GraduationCapIcon,
   ActivityIcon,
+  ArchiveRestoreIcon,
   KeyRoundIcon,
+  LibraryBigIcon,
   LockKeyholeIcon,
   type LucideIcon,
   MegaphoneIcon,
   MemoryStickIcon,
   NetworkIcon,
   ServerIcon,
+  SearchCodeIcon,
   SignpostIcon,
   SlidersHorizontalIcon,
   SquareFunctionIcon,
@@ -28,7 +31,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "apigateway", "stepfunctions", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "cloudwatch", "cloudtrail", "config", "iam", "cognito", "resources", "designer", "course"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "apigateway", "stepfunctions", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "backup", "sqs", "sns", "eventbridge", "kinesis", "athena", "glue", "secrets", "kms", "ssm", "cloudwatch", "cloudtrail", "config", "iam", "cognito", "resources", "designer", "course"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Analytics" | "Security and identity" | "Management";
@@ -64,6 +67,26 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/s3",
     sections: [{ links: [{ label: "Buckets", href: "/s3" }] }],
     keywords: "simple storage service object file upload",
+  },
+  backup: {
+    id: "backup",
+    name: "Backup",
+    title: "AWS Backup",
+    description: "Back up and restore DynamoDB tables; vaults, Vault Lock and plans",
+    category: "Storage",
+    icon: ArchiveRestoreIcon,
+    href: "/backup",
+    sections: [
+      {
+        links: [
+          { label: "Jobs", href: "/backup" },
+          { label: "Protected resources", href: "/backup/resources" },
+          { label: "Backup vaults", href: "/backup/vaults" },
+          { label: "Backup plans", href: "/backup/plans" },
+        ],
+      },
+    ],
+    keywords: "aws backup restore recovery point vault lock compliance governance plan rule schedule selection disaster recovery dr rpo rto dynamodb copy cross-region",
   },
   ec2: {
     id: "ec2",
@@ -231,6 +254,37 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/kinesis",
     sections: [{ links: [{ label: "Data streams", href: "/kinesis" }] }],
     keywords: "kinesis stream shard record partition key replay sequence clickstream",
+  },
+  athena: {
+    id: "athena",
+    name: "Athena",
+    title: "Amazon Athena",
+    description: "SQL on files in S3: what each query scanned, what it would cost, and why it failed",
+    category: "Analytics",
+    icon: SearchCodeIcon,
+    href: "/athena",
+    sections: [
+      {
+        links: [
+          { label: "Query editor", href: "/athena" },
+          { label: "Recent queries", href: "/athena/history" },
+          { label: "Saved queries", href: "/athena/saved" },
+          { label: "Workgroups", href: "/athena/workgroups" },
+        ],
+      },
+    ],
+    keywords: "athena sql query s3 data lake presto trino scan cost bytes scanned partition parquet csv ctas unload workgroup output location msck repair",
+  },
+  glue: {
+    id: "glue",
+    name: "Glue Data Catalog",
+    title: "AWS Glue Data Catalog",
+    description: "Databases and tables over S3 files: format, columns, partitions and files",
+    category: "Analytics",
+    icon: LibraryBigIcon,
+    href: "/glue",
+    sections: [{ links: [{ label: "Databases and tables", href: "/glue" }] }],
+    keywords: "glue data catalog database table schema serde partition hive metastore crawler parquet csv json location data lake",
   },
   kms: {
     id: "kms",
