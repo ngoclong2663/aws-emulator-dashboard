@@ -40,6 +40,39 @@ Vault Lock has been assessed for use under regulations such as SEC 17a-4, CFTC a
 
 It's the AWS Backup counterpart of S3 Object Lock (unit 8).
 
+```tryit
+{
+  "title": "Back up a table, lose an item, get it back",
+  "href": "/backup",
+  "steps": [
+    {
+      "text": "Make a table with three orders, and a role that AWS Backup may assume but that has no permissions yet:",
+      "code": "aws dynamodb create-table --table-name course-orders --billing-mode PAY_PER_REQUEST \\\n  --attribute-definitions AttributeName=id,AttributeType=S --key-schema AttributeName=id,KeyType=HASH > /dev/null\naws dynamodb wait table-exists --table-name course-orders\nfor i in 1 2 3; do aws dynamodb put-item --table-name course-orders --item \"{\\\"id\\\":{\\\"S\\\":\\\"o$i\\\"}}\"; done\naws iam create-role --role-name course-backup --assume-role-policy-document \\\n  '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"backup.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}]}' > /dev/null"
+    },
+    "Open **AWS Backup**, then **Backup vaults**, and choose **Create vault**. Name it `course-vault`. A vault holds recovery points, encrypted with a KMS key.",
+    "Open **Protected resources** and choose **Back up now** on `course-orders`. Pick the vault `course-vault` and the role `course-backup`, and start the backup. The job's page opens, and the job fails: **Why did it fail?** says the role may not call `dynamodb:CreateBackup`, because it doesn't have `AWSBackupServiceRolePolicyForBackup`. AWS Backup does the work as the role you give it.",
+    "Press **Attach the policy**, then **Back up again**. This time the job completes, and the recovery point is in `course-vault`.",
+    {
+      "text": "Lose an order:",
+      "code": "aws dynamodb delete-item --table-name course-orders --key '{\"id\":{\"S\":\"o2\"}}'"
+    },
+    "Open `course-vault` and choose **Restore** on the recovery point of `course-orders`. Keep the name `course-orders-restored`, pick the role `course-backup`, and restore. A restore always makes a new table; the original isn't touched. The job's page notes that on AWS the role also needs `AWSBackupServiceRolePolicyForRestores`, which the emulator doesn't check.",
+    {
+      "text": "The new table has all three orders, `o2` included:",
+      "code": "aws dynamodb scan --table-name course-orders-restored --query 'Items[].id.S'"
+    },
+    "Restore the same recovery point to `course-orders-restored` again: the job fails, and its page says why. The name is taken, and a restore never overwrites a table.",
+    "Back in `course-vault`, choose **Lock vault** under **Vault Lock** and keep a minimum retention of 1 day, in governance mode. Then **Delete** the recovery point: AWS Backup refuses, because the vault is locked and the recovery point is younger than a day. In compliance mode, after the grace period, nobody could remove the lock, not even the root user.",
+    "Press **Remove lock** (only governance mode allows it), delete the recovery point, then delete the vault with **Delete** at the top of its page.",
+    {
+      "text": "Delete the tables and the role:",
+      "code": "aws dynamodb delete-table --table-name course-orders > /dev/null\naws dynamodb delete-table --table-name course-orders-restored > /dev/null\naws iam detach-role-policy --role-name course-backup \\\n  --policy-arn arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup\naws iam delete-role --role-name course-backup"
+    }
+  ],
+  "note": "The emulator backs up and restores DynamoDB tables for real and checks the backup role's permissions, but not its trust policy or a restore's role. S3, EBS and EFS backups complete with 0 bytes and can't be restored here. A backup plan's schedule never starts a job in the emulator: its page shows which resources the plan's tags pick, but back up on demand to make recovery points."
+}
+```
+
 ## Choosing
 
 | Requirement | Choose |

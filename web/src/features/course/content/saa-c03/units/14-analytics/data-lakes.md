@@ -50,3 +50,36 @@ Typical uses: ad hoc analysis of logs (CloudTrail, VPC Flow Logs, ELB and CloudF
 **Trap:** "Query data in S3 occasionally with SQL, no infrastructure, pay per query" is Athena. Loading the data into Redshift first adds a cluster and a copy that the question didn't ask for.
 
 **Trap:** "Athena queries on CSV logs are slow and expensive" is solved by converting to Parquet and partitioning, not by a bigger service.
+
+```tryit
+{
+  "title": "Query a CSV in S3, then make the same query scan 100 times less",
+  "href": "/athena",
+  "steps": [
+    {
+      "text": "Make 10,000 sales as a CSV file with a header line, and put it in a new bucket under `raw/sales/`:",
+      "code": "seq 1 10000 | awk 'BEGIN{print \"id,region,amount\"} {split(\"us eu ap\",r,\" \"); print $1\",\"r[$1%3+1]\",\"($1%250)+1}' > sales.csv\naws s3 mb s3://course-lake\naws s3 cp sales.csv s3://course-lake/raw/sales/sales.csv"
+    },
+    "Open **Athena**, then **Workgroups**, and choose **Create workgroup**. Name it `course-lake` and set **Query result location** to `s3://course-lake/results/`. Every query writes its result there as a CSV file; without a location, Athena refuses to run the query.",
+    "Open **Query editor** and pick the workgroup `course-lake`. Run `CREATE DATABASE course_lake`. The result says it was free: Athena doesn't charge for DDL statements.",
+    {
+      "text": "Pick the database `course_lake` and run this statement (copy it into the editor). It stores no data: the table is a description in the Glue Data Catalog of the files under the location.",
+      "code": "CREATE EXTERNAL TABLE sales (id int, region string, amount int) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' LOCATION 's3://course-lake/raw/sales/' TBLPROPERTIES ('skip.header.line.count'='1')"
+    },
+    "Run `SELECT region, sum(amount) AS total FROM sales GROUP BY region`. Three rows come back, and the result says it scanned about 112 KB: the whole file, although the query uses only two of the three columns. A CSV file is read whole. On AWS this costs the 10 MB minimum, $0.000048; at 1 TB of CSV it would cost $5 every time.",
+    "Run `SELECT sum(price) FROM sales`. The query fails, and the result says why: no table it reads has a column `price`, and it lists the columns `sales` has. A failed query isn't charged.",
+    {
+      "text": "Convert the table to Parquet, partitioned by region, with one statement (CREATE TABLE AS SELECT). Athena writes the new files under `curated/sales_pq/`, one folder per region:",
+      "code": "CREATE TABLE sales_pq WITH (format = 'PARQUET', external_location = 's3://course-lake/curated/sales_pq/', partitioned_by = ARRAY['region']) AS SELECT id, amount, region FROM sales"
+    },
+    "Run `SELECT region, sum(amount) AS total FROM sales_pq GROUP BY region`. The same three rows, but about 2 KB scanned: Parquet is columnar, so the query read only the `amount` column. The checks also say the table is partitioned but the query doesn't filter on the partition key.",
+    "Run `SELECT sum(amount) FROM sales_pq WHERE region = 'eu'`. It scanned less than 1 KB: the filter on the partition key made Athena read only the `region=eu` folder. Columnar, partitioned and compressed data is how Athena gets cheaper and faster.",
+    "Under **Tables**, open `sales_pq` and choose **Details**. The **Glue Data Catalog** page shows its three partitions, the Parquet files under each folder, and the checks that say whether the table can be queried.",
+    {
+      "text": "Delete the workgroup with **Delete** on the **Workgroups** page (its query history goes with it). Then delete the database, its tables and the bucket:",
+      "code": "aws glue delete-database --name course_lake\naws s3 rb s3://course-lake --force"
+    }
+  ],
+  "note": "The emulator runs Athena with its own engine, not Trino: these statements give the same rows as on AWS, but a few others (`ALTER TABLE … ADD PARTITION`) fail, and it keeps at most 10,000 result rows per query. Crawlers find no tables in the emulator, so this Try it defines the table with DDL; on AWS, a crawler would infer the same table from the files. The bytes scanned differ a little from AWS, because each engine reads Parquet in its own way."
+}
+```
