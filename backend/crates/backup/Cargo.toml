@@ -1,0 +1,27 @@
+[package]
+name = "backup"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared = { workspace = true }
+cloudtrail = { workspace = true }
+cloudwatch = { workspace = true }
+stepfunctions = { workspace = true }
+glue = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+regex = { workspace = true }
+percent-encoding = { workspace = true }
+aws-smithy-types = { workspace = true }
+aws-sdk-backup = { workspace = true }
+aws-sdk-iam = { workspace = true }
+aws-sdk-dynamodb = { workspace = true }
+aws-sdk-s3 = { workspace = true }
+aws-sdk-ec2 = { workspace = true }
+aws-sdk-efs = { workspace = true }

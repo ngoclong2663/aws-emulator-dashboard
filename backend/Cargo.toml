@@ -74,6 +74,11 @@ aws-sdk-cognitoidentityprovider = "1"
 aws-sdk-cognitoidentity = "1"
 aws-sdk-cloudtrail = "1"
 aws-sdk-config = "1"
+# Pinned: from 1.134 the crate speaks REST-JSON, and the emulator answers Athena only in AWS JSON 1.1
+# (X-Amz-Target: AmazonAthena.*). 1.133 is the last release whose default protocol is JSON 1.1.
+aws-sdk-athena = "=1.133.0"
+aws-sdk-glue = "1"
+aws-sdk-backup = "1"
 # Gunzips the log files a trail delivers (cloudtrail).
 flate2 = "1"
 aws-lc-rs = "1"
@@ -114,6 +119,9 @@ stepfunctions = { path = "crates/stepfunctions" }
 cognito = { path = "crates/cognito" }
 cloudtrail = { path = "crates/cloudtrail" }
 awsconfig = { path = "crates/awsconfig" }
+glue = { path = "crates/glue" }
+athena = { path = "crates/athena" }
+backup = { path = "crates/backup" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.
@@ -201,5 +209,18 @@ opt-level = 0
 debug = false
 
 [profile.dev.package.aws-sdk-config]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-athena]
+opt-level = 0
+debug = false
+
+# Glue is one of the largest SDKs.
+[profile.dev.package.aws-sdk-glue]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-backup]
 opt-level = 0
 debug = false

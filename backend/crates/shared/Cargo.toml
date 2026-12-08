@@ -49,4 +49,7 @@ aws-sdk-cognitoidentityprovider = { workspace = true }
 aws-sdk-cognitoidentity = { workspace = true }
 aws-sdk-cloudtrail = { workspace = true }
 aws-sdk-config = { workspace = true }
+aws-sdk-athena = { workspace = true }
+aws-sdk-glue = { workspace = true }
+aws-sdk-backup = { workspace = true }
 aws-smithy-types = { workspace = true }

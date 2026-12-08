@@ -49,6 +49,9 @@ pub fn build(state: AppState, config: &AppConfig) -> anyhow::Result<Router> {
         .nest("/cognito", cognito::router())
         .nest("/cloudtrail", cloudtrail::router())
         .nest("/config", awsconfig::router())
+        .nest("/glue", glue::router())
+        .nest("/athena", athena::router())
+        .nest("/backup", backup::router())
         .nest("/cost", tags::cost_router());
 
     // Protects the emulator (2 GiB of memory) from runaway loops: 100 requests/s per client, bursts of 300.

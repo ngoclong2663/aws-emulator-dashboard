@@ -35,9 +35,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "apigateway",
+ "athena",
  "autoscaling",
  "awsconfig",
  "axum",
+ "backup",
  "cloudfront",
  "cloudtrail",
  "cloudwatch",
@@ -48,6 +50,7 @@ dependencies = [
  "elb",
  "events",
  "figment",
+ "glue",
  "iam",
  "kinesis",
  "kms",
@@ -119,6 +122,26 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "athena"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-athena",
+ "aws-smithy-types",
+ "axum",
+ "cloudtrail",
+ "cloudwatch",
+ "glue",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "stepfunctions",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -304,6 +327,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-athena"
+version = "1.133.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01086f9d9f86731250ca36c8cb2a3fade37f8f28ecf02962a5968dd07f8a04fd"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-autoscaling"
 version = "1.146.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -325,6 +371,29 @@ dependencies = [
  "aws-types",
  "fastrand",
  "http 1.5.0",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-backup"
+version = "1.139.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ee7278e317531d9bb6323e36d0cbf887d24e9a2fc39c07b1c906f1b12dd2224"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
  "regex-lite",
  "tracing",
 ]
@@ -631,6 +700,29 @@ name = "aws-sdk-eventbridge"
 version = "1.131.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d42ee3736284fd1f737d730a401831e4f32cc4018db933e3a928a292e911253b"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-glue"
+version = "1.191.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7446279dc8e37bc91a86113e8755b39a3995bdaec5b60638e11e81ed8326c715"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -1493,6 +1585,32 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "backup"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-backup",
+ "aws-sdk-dynamodb",
+ "aws-sdk-ec2",
+ "aws-sdk-efs",
+ "aws-sdk-iam",
+ "aws-sdk-s3",
+ "aws-smithy-types",
+ "axum",
+ "cloudtrail",
+ "cloudwatch",
+ "glue",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "stepfunctions",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2363,6 +2481,28 @@ dependencies = [
  "r-efi 6.0.0",
  "rand_core 0.10.1",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "glue"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-glue",
+ "aws-sdk-s3",
+ "aws-smithy-runtime-api",
+ "aws-smithy-types",
+ "axum",
+ "cloudtrail",
+ "cloudwatch",
+ "futures",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "stepfunctions",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -4016,7 +4156,9 @@ dependencies = [
  "aws-credential-types",
  "aws-sdk-apigateway",
  "aws-sdk-apigatewayv2",
+ "aws-sdk-athena",
  "aws-sdk-autoscaling",
+ "aws-sdk-backup",
  "aws-sdk-cloudfront",
  "aws-sdk-cloudtrail",
  "aws-sdk-cloudwatch",
@@ -4030,6 +4172,7 @@ dependencies = [
  "aws-sdk-elasticache",
  "aws-sdk-elasticloadbalancingv2",
  "aws-sdk-eventbridge",
+ "aws-sdk-glue",
  "aws-sdk-iam",
  "aws-sdk-kinesis",
  "aws-sdk-kms",

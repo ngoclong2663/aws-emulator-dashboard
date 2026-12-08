@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use apigateway::{ApiGatewayState, ApiGatewayUseCases};
+use athena::{AthenaState, AthenaUseCases, adapters::AwsQueryStore};
 use autoscaling::{
     AutoScalingState, AutoScalingUseCases,
     adapters::{AwsScalingStore, CloudWatchAlarms},
@@ -10,6 +11,10 @@ use autoscaling::{
 use awsconfig::{
     ConfigState, ConfigUseCases,
     adapters::{AwsConfigStore, AwsSettingsReader},
+};
+use backup::{
+    BackupState, BackupUseCases,
+    adapters::{AwsBackupStore, AwsResourceReader, AwsRoleReader},
 };
 use cloudfront::{
     CloudFrontState, CloudFrontUseCases,
@@ -36,6 +41,10 @@ use ec2::{Ec2State, Ec2UseCases, adapters::AwsComputeStore};
 use elasticache::{ElastiCacheState, ElastiCacheUseCases, adapters::AwsCacheStore};
 use elb::{ElbState, ElbUseCases, adapters::AwsBalancerStore};
 use events::{EventsState, EventsUseCases, adapters::AwsEventStore};
+use glue::{
+    GlueState, GlueUseCases,
+    adapters::{AwsCatalogStore, AwsFileStore},
+};
 use iam::{IamState, IamUseCases, adapters::AwsIdentityStore};
 use kinesis::{KinesisState, KinesisUseCases, adapters::AwsStreamStore};
 use kms::{KmsState, KmsUseCases, adapters::AwsKeyStore};
@@ -65,6 +74,10 @@ pub fn build_state(config: &AppConfig) -> AppState {
     let aws = AwsClients::new(config.emulator.clone());
 
     // Adapters
+    let glue = GlueUseCases::new(
+        Arc::new(AwsCatalogStore::new(aws.clone())),
+        Arc::new(AwsFileStore::new(aws.clone())),
+    );
     let object_store = Arc::new(AwsS3Store::new(aws.clone()));
     let table_store = Arc::new(AwsTableStore::new(aws.clone()));
     let identity_store = Arc::new(AwsIdentityStore::new(aws.clone()));
@@ -167,6 +180,21 @@ pub fn build_state(config: &AppConfig) -> AppState {
                 Arc::new(AwsSettingsReader::new(aws.clone())),
                 Arc::new(AwsBucketStore::new(aws.clone())),
                 Arc::new(AwsAccountStore::new(aws.clone())),
+            ),
+        },
+        glue: GlueState {
+            use_cases: glue.clone(),
+        },
+        athena: AthenaState {
+            use_cases: AthenaUseCases::new(Arc::new(AwsQueryStore::new(aws.clone())), glue),
+        },
+        backup: BackupState {
+            use_cases: BackupUseCases::new(
+                Arc::new(AwsBackupStore::new(aws.clone())),
+                Arc::new(AwsRoleReader::new(aws.clone())),
+                Arc::new(AwsResourceReader::new(aws.clone())),
+                Arc::new(AwsAccountStore::new(aws.clone())),
+                aws.settings().emulator_region.clone(),
             ),
         },
         cognito: CognitoState {

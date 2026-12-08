@@ -47,3 +47,6 @@ stepfunctions = { workspace = true }
 cognito = { workspace = true }
 cloudtrail = { workspace = true }
 awsconfig = { workspace = true }
+glue = { workspace = true }
+athena = { workspace = true }
+backup = { workspace = true }

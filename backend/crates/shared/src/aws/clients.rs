@@ -61,6 +61,12 @@ pub struct Clients {
     pub cloudtrail: aws_sdk_cloudtrail::Client,
     /// AWS Config.
     pub config: aws_sdk_config::Client,
+    /// Athena, in AWS JSON 1.1: the emulator answers nothing else (the crate is pinned for it).
+    pub athena: aws_sdk_athena::Client,
+    /// The Glue Data Catalog.
+    pub glue: aws_sdk_glue::Client,
+    /// AWS Backup.
+    pub backup: aws_sdk_backup::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -231,6 +237,9 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         identity: aws_sdk_cognitoidentity::Client::new(&config),
         cloudtrail: aws_sdk_cloudtrail::Client::new(&config),
         config: aws_sdk_config::Client::new(&config),
+        athena: aws_sdk_athena::Client::new(&config),
+        glue: aws_sdk_glue::Client::new(&config),
+        backup: aws_sdk_backup::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

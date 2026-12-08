@@ -1,7 +1,9 @@
 use apigateway::ApiGatewayState;
+use athena::AthenaState;
 use autoscaling::AutoScalingState;
 use awsconfig::ConfigState;
 use axum::extract::FromRef;
+use backup::BackupState;
 use cloudfront::CloudFrontState;
 use cloudtrail::CloudTrailState;
 use cloudwatch::CloudWatchState;
@@ -11,6 +13,7 @@ use ec2::Ec2State;
 use elasticache::ElastiCacheState;
 use elb::ElbState;
 use events::EventsState;
+use glue::GlueState;
 use iam::IamState;
 use kinesis::KinesisState;
 use kms::KmsState;
@@ -57,6 +60,9 @@ pub struct AppState {
     pub cognito: CognitoState,
     pub cloudtrail: CloudTrailState,
     pub config: ConfigState,
+    pub glue: GlueState,
+    pub athena: AthenaState,
+    pub backup: BackupState,
     pub logs: LogsState,
 }
 
@@ -219,5 +225,23 @@ impl FromRef<AppState> for CloudTrailState {
 impl FromRef<AppState> for ConfigState {
     fn from_ref(app: &AppState) -> Self {
         app.config.clone()
+    }
+}
+
+impl FromRef<AppState> for GlueState {
+    fn from_ref(app: &AppState) -> Self {
+        app.glue.clone()
+    }
+}
+
+impl FromRef<AppState> for AthenaState {
+    fn from_ref(app: &AppState) -> Self {
+        app.athena.clone()
+    }
+}
+
+impl FromRef<AppState> for BackupState {
+    fn from_ref(app: &AppState) -> Self {
+        app.backup.clone()
     }
 }
