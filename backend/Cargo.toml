@@ -69,6 +69,11 @@ aws-sdk-apigatewayv2 = "1"
 aws-sdk-apigateway = "1"
 aws-sdk-kinesis = "1"
 aws-sdk-kms = "1"
+aws-sdk-sfn = "1"
+aws-sdk-cognitoidentityprovider = "1"
+aws-sdk-cognitoidentity = "1"
+aws-lc-rs = "1"
+base64 = "0.22"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # A plain HTTP/1.1 client for the calls the console sends to an API (apigateway).
 url = "2"
@@ -101,6 +106,8 @@ cloudwatch = { path = "crates/cloudwatch" }
 logs = { path = "crates/logs" }
 autoscaling = { path = "crates/autoscaling" }
 apigateway = { path = "crates/apigateway" }
+stepfunctions = { path = "crates/stepfunctions" }
+cognito = { path = "crates/cognito" }
 
 [profile.dev]
 # Faster builds of the many AWS SDK crates; our own code stays debuggable.
@@ -168,5 +175,17 @@ opt-level = 0
 debug = false
 
 [profile.dev.package.aws-sdk-kms]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-sfn]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-cognitoidentityprovider]
+opt-level = 0
+debug = false
+
+[profile.dev.package.aws-sdk-cognitoidentity]
 opt-level = 0
 debug = false

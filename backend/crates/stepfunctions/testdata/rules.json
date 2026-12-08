@@ -1,0 +1,3461 @@
+{
+ "taskInfo": [
+  {
+   "resource": "arn:aws:lambda:us-east-1:000000000000:function:direct",
+   "params": null,
+   "out": {
+    "target": "Lambda function direct",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "lambda:InvokeFunction",
+      "resource": "arn:aws:lambda:us-east-1:000000000000:function:direct"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:lambda:us-east-1:000000000000:function:direct:live",
+   "params": null,
+   "out": {
+    "target": "Lambda function direct",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "lambda:InvokeFunction",
+      "resource": "arn:aws:lambda:us-east-1:000000000000:function:direct"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::lambda:invoke",
+   "params": {
+    "FunctionName": "plain"
+   },
+   "out": {
+    "target": "Lambda function plain",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "lambda:InvokeFunction",
+      "resource": "arn:aws:lambda:us-east-1:000000000000:function:plain"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::lambda:invoke",
+   "params": {
+    "FunctionName": "arn:aws:lambda:us-east-1:000000000000:function:arnfn:3"
+   },
+   "out": {
+    "target": "Lambda function arnfn",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "lambda:InvokeFunction",
+      "resource": "arn:aws:lambda:us-east-1:000000000000:function:arnfn"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::lambda:invoke",
+   "params": {
+    "FunctionName": "000000000000:function:partial:v1"
+   },
+   "out": {
+    "target": "Lambda function partial",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "lambda:InvokeFunction",
+      "resource": "arn:aws:lambda:us-east-1:000000000000:function:partial"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::lambda:invoke",
+   "params": {
+    "FunctionName.$": "$.fn"
+   },
+   "out": {
+    "target": "a Lambda function chosen at run time",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "lambda:InvokeFunction",
+      "resource": "*"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+   "params": {
+    "FunctionName": "cb"
+   },
+   "out": {
+    "target": "Lambda function cb",
+    "waitsForToken": true,
+    "needs": [
+     {
+      "action": "lambda:InvokeFunction",
+      "resource": "arn:aws:lambda:us-east-1:000000000000:function:cb"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::sqs:sendMessage",
+   "params": {
+    "QueueUrl": "https://sqs.us-east-1.amazonaws.com/000000000000/jobs"
+   },
+   "out": {
+    "target": "SQS queue jobs",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "sqs:SendMessage",
+      "resource": "arn:aws:sqs:us-east-1:000000000000:jobs"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::sqs:sendMessage.waitForTaskToken",
+   "params": {
+    "QueueUrl": "http://127.0.0.1:9397/000000000000/q2/"
+   },
+   "out": {
+    "target": "SQS queue q2",
+    "waitsForToken": true,
+    "needs": [
+     {
+      "action": "sqs:SendMessage",
+      "resource": "arn:aws:sqs:us-east-1:000000000000:q2"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::sqs:sendMessage",
+   "params": {
+    "QueueUrl": "not a url"
+   },
+   "out": {
+    "target": "an SQS queue chosen at run time",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "sqs:SendMessage",
+      "resource": "*"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::sqs:sendMessage",
+   "params": {},
+   "out": {
+    "target": "an SQS queue chosen at run time",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "sqs:SendMessage",
+      "resource": "*"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::sns:publish",
+   "params": {
+    "TopicArn": "arn:aws:sns:us-east-1:000000000000:alerts"
+   },
+   "out": {
+    "target": "SNS topic alerts",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "sns:Publish",
+      "resource": "arn:aws:sns:us-east-1:000000000000:alerts"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::sns:publish",
+   "params": null,
+   "out": {
+    "target": "an SNS topic chosen at run time",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "sns:Publish",
+      "resource": "*"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::dynamodb:putItem",
+   "params": {
+    "TableName": "orders"
+   },
+   "out": {
+    "target": "DynamoDB table orders",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "dynamodb:PutItem",
+      "resource": "arn:aws:dynamodb:us-east-1:000000000000:table/orders"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::dynamodb:getItem",
+   "params": [],
+   "out": {
+    "target": "a DynamoDB table chosen at run time",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "dynamodb:GetItem",
+      "resource": "*"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::events:putEvents",
+   "params": {},
+   "out": {
+    "target": "EventBridge",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "events:PutEvents",
+      "resource": "arn:aws:events:us-east-1:000000000000:event-bus/default"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::states:startExecution.sync:2",
+   "params": {
+    "StateMachineArn": "arn:aws:states:us-east-1:000000000000:stateMachine:child"
+   },
+   "out": {
+    "target": "state machine child",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "states:StartExecution",
+      "resource": "arn:aws:states:us-east-1:000000000000:stateMachine:child"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::states:startExecution.sync",
+   "params": {},
+   "out": {
+    "target": "a state machine chosen at run time",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "states:StartExecution",
+      "resource": "*"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::aws-sdk:s3:listBuckets",
+   "params": {},
+   "out": {
+    "target": "s3 ListBuckets",
+    "waitsForToken": false,
+    "needs": [
+     {
+      "action": "s3:ListBuckets",
+      "resource": "*"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::aws-sdk:dynamodb:describeTable.waitForTaskToken",
+   "params": {},
+   "out": {
+    "target": "dynamodb DescribeTable",
+    "waitsForToken": true,
+    "needs": [
+     {
+      "action": "dynamodb:DescribeTable",
+      "resource": "*"
+     }
+    ]
+   }
+  },
+  {
+   "resource": "arn:aws:states:::ecs:runTask.sync",
+   "params": {},
+   "out": {
+    "target": "ecs:runTask",
+    "waitsForToken": false,
+    "needs": []
+   }
+  },
+  {
+   "resource": "arn:aws:states:::glue:startJobRun",
+   "params": {},
+   "out": {
+    "target": "glue:startJobRun",
+    "waitsForToken": false,
+    "needs": []
+   }
+  },
+  {
+   "resource": "arn:aws:states:::sqs:send-message",
+   "params": {},
+   "out": {
+    "target": "sqs:send-message",
+    "waitsForToken": false,
+    "needs": []
+   }
+  },
+  {
+   "resource": "arn:aws:lambda:us-east-1:12345:function:short",
+   "params": null,
+   "out": {
+    "target": null,
+    "waitsForToken": false,
+    "needs": []
+   }
+  },
+  {
+   "resource": "something else",
+   "params": null,
+   "out": {
+    "target": null,
+    "waitsForToken": false,
+    "needs": []
+   }
+  }
+ ],
+ "parse": [
+  {
+   "definition": "{\"Comment\":\"everything\",\"StartAt\":\"Start\",\"TimeoutSeconds\":3600,\"States\":{\"10\":{\"Type\":\"Pass\",\"Next\":\"Done\"},\"Orphan\":{\"Type\":\"Pass\",\"End\":true},\"Start\":{\"Type\":\"Pass\",\"Next\":\"Choose\"},\"Choose\":{\"Type\":\"Choice\",\"Choices\":[{\"Variable\":\"$.x\",\"NumericEquals\":1,\"Next\":\"Call\"},{\"Variable\":\"$.x\",\"NumericEquals\":2,\"Next\":\"Fan\"},{\"Variable\":\"$.x\",\"NumericEquals\":3,\"Next\":\"Call\"}],\"Default\":\"Loop\"},\"Call\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::lambda:invoke\",\"Parameters\":{\"FunctionName\":\"worker\",\"Payload.$\":\"$\"},\"TimeoutSeconds\":1500,\"Retry\":[{\"ErrorEquals\":[\"Boom\",\"Lambda.ServiceException\"],\"MaxAttempts\":1,\"IntervalSeconds\":1,\"BackoffRate\":1.5},{\"ErrorEquals\":[]},\"bad\",{\"ErrorEquals\":[\"States.ALL\"],\"MaxAttempts\":0,\"IntervalSeconds\":2.5}],\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"Oops\"},{\"ErrorEquals\":[\"X\"]},\"bad\"],\"Next\":\"Done\"},\"Fan\":{\"Type\":\"Parallel\",\"Branches\":[{\"StartAt\":\"A1\",\"States\":{\"A1\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sns:publish\",\"Parameters\":{\"TopicArn\":\"arn:aws:sns:us-east-1:000000000000:t\"},\"Next\":\"A2\"},\"A2\":{\"Type\":\"Succeed\"}}},{\"StartAt\":\"B1\",\"States\":{\"B1\":{\"Type\":\"Wait\",\"Seconds\":1,\"End\":true},\"Bx\":{\"Type\":\"Fail\"}}},\"not a branch\"],\"Next\":\"Done\"},\"Loop\":{\"Type\":\"Map\",\"ItemProcessor\":{\"StartAt\":\"Each\",\"States\":{\"Each\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::dynamodb:putItem\",\"Arguments\":{\"TableName\":\"t1\"},\"End\":true}}},\"Next\":\"Old\"},\"Old\":{\"Type\":\"Map\",\"Iterator\":{\"StartAt\":\"It\",\"States\":{\"It\":{\"Type\":\"Pass\",\"End\":true}}},\"Next\":\"Done\"},\"Oops\":{\"Type\":\"Fail\",\"Error\":\"E\",\"Cause\":\"c\"},\"Done\":{\"Type\":\"Succeed\"},\"Broken\":\"not a state\",\"NoType\":{\"Next\":\"Done\"}}}",
+   "out": {
+    "startAt": "Start",
+    "timeoutSeconds": 3600,
+    "states": [
+     {
+      "name": "Start",
+      "type": "Pass",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "Choose"
+      ],
+      "end": false,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Choose",
+      "type": "Choice",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "Call",
+       "Fan",
+       "Loop"
+      ],
+      "end": false,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Call",
+      "type": "Task",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "Done",
+       "Oops"
+      ],
+      "end": false,
+      "unreachable": false,
+      "resource": "arn:aws:states:::lambda:invoke",
+      "target": "Lambda function worker",
+      "waitsForToken": false,
+      "retry": [
+       "Boom, Lambda.ServiceException: up to 1 more attempt, 1 second apart, ×1.5",
+       "no errors: up to 3 more attempts, 1 second apart, ×2",
+       "States.ALL: up to 0 more attempts, 2.5 seconds apart, ×2"
+      ],
+      "catches": [
+       {
+        "errors": [
+         "States.ALL"
+        ],
+        "next": "Oops"
+       }
+      ],
+      "timeoutSeconds": 1500
+     },
+     {
+      "name": "Done",
+      "type": "Succeed",
+      "depth": 0,
+      "parent": null,
+      "next": [],
+      "end": true,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Oops",
+      "type": "Fail",
+      "depth": 0,
+      "parent": null,
+      "next": [],
+      "end": true,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Fan",
+      "type": "Parallel",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "Done"
+      ],
+      "end": false,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "A1",
+      "type": "Task",
+      "depth": 1,
+      "parent": "Fan",
+      "next": [
+       "A2"
+      ],
+      "end": false,
+      "unreachable": false,
+      "resource": "arn:aws:states:::sns:publish",
+      "target": "SNS topic t",
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "A2",
+      "type": "Succeed",
+      "depth": 1,
+      "parent": "Fan",
+      "next": [],
+      "end": true,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "B1",
+      "type": "Wait",
+      "depth": 1,
+      "parent": "Fan",
+      "next": [],
+      "end": true,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Bx",
+      "type": "Fail",
+      "depth": 1,
+      "parent": "Fan",
+      "next": [],
+      "end": true,
+      "unreachable": true,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Loop",
+      "type": "Map",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "Old"
+      ],
+      "end": false,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Each",
+      "type": "Task",
+      "depth": 1,
+      "parent": "Loop",
+      "next": [],
+      "end": true,
+      "unreachable": false,
+      "resource": "arn:aws:states:::dynamodb:putItem",
+      "target": "DynamoDB table t1",
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Old",
+      "type": "Map",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "Done"
+      ],
+      "end": false,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "It",
+      "type": "Pass",
+      "depth": 1,
+      "parent": "Old",
+      "next": [],
+      "end": true,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "10",
+      "type": "Pass",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "Done"
+      ],
+      "end": false,
+      "unreachable": true,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "Orphan",
+      "type": "Pass",
+      "depth": 0,
+      "parent": null,
+      "next": [],
+      "end": true,
+      "unreachable": true,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     },
+     {
+      "name": "NoType",
+      "type": "?",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "Done"
+      ],
+      "end": false,
+      "unreachable": true,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     }
+    ],
+    "tasks": [
+     {
+      "state": "Call",
+      "needs": [
+       {
+        "action": "lambda:InvokeFunction",
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:worker"
+       }
+      ]
+     },
+     {
+      "state": "A1",
+      "needs": [
+       {
+        "action": "sns:Publish",
+        "resource": "arn:aws:sns:us-east-1:000000000000:t"
+       }
+      ]
+     },
+     {
+      "state": "Each",
+      "needs": [
+       {
+        "action": "dynamodb:PutItem",
+        "resource": "arn:aws:dynamodb:us-east-1:000000000000:table/t1"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "definition": "{\"StartAt\":\"Missing\",\"States\":{\"A\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:us-east-1:000000000000:function:x\",\"End\":true,\"TimeoutSeconds\":0.5}}}",
+   "out": {
+    "startAt": "Missing",
+    "timeoutSeconds": null,
+    "states": [
+     {
+      "name": "A",
+      "type": "Task",
+      "depth": 0,
+      "parent": null,
+      "next": [],
+      "end": true,
+      "unreachable": true,
+      "resource": "arn:aws:lambda:us-east-1:000000000000:function:x",
+      "target": "Lambda function x",
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": 0.5
+     }
+    ],
+    "tasks": [
+     {
+      "state": "A",
+      "needs": [
+       {
+        "action": "lambda:InvokeFunction",
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:x"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "definition": "{\"StartAt\":\"A\",\"TimeoutSeconds\":\"60\",\"States\":{\"A\":{\"Type\":\"Pass\",\"Next\":\"A\"}}}",
+   "out": {
+    "startAt": "A",
+    "timeoutSeconds": null,
+    "states": [
+     {
+      "name": "A",
+      "type": "Pass",
+      "depth": 0,
+      "parent": null,
+      "next": [
+       "A"
+      ],
+      "end": false,
+      "unreachable": false,
+      "resource": null,
+      "target": null,
+      "waitsForToken": false,
+      "retry": [],
+      "catches": [],
+      "timeoutSeconds": null
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "definition": "{\"StartAt\":1,\"States\":{}}",
+   "error": "The definition needs StartAt and States"
+  },
+  {
+   "definition": "{\"StartAt\":\"A\",\"States\":[]}",
+   "error": "The definition needs StartAt and States"
+  },
+  {
+   "definition": "[]",
+   "error": "The definition needs StartAt and States"
+  },
+  {
+   "definition": "{",
+   "error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+  },
+  {
+   "definition": "{\"StartAt\": \"A\", \"States\": {}} x",
+   "error": "Unexpected non-whitespace character after JSON at position 31 (line 1 column 32)"
+  }
+ ],
+ "scenarios": [
+  {
+   "name": "retry then catch then fail",
+   "status": "FAILED",
+   "error": "Oops.Err",
+   "cause": "it failed",
+   "definition": "{\"StartAt\":\"Call\",\"States\":{\"Call\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::lambda:invoke\",\"Parameters\":{\"FunctionName\":\"f\"},\"Retry\":[{\"ErrorEquals\":[\"Boom\"],\"MaxAttempts\":1}],\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"Oops\"}],\"Next\":\"Done\"},\"Oops\":{\"Type\":\"Fail\"},\"Done\":{\"Type\":\"Succeed\"}}}",
+   "roleName": "role-a",
+   "ms": 2000,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {
+      "input": "{}"
+     }
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Call",
+      "input": "{\"a\":1}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{\"FunctionName\":\"f\",\"Payload\":{}}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {}
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "error": "Boom",
+      "cause": "{\"errorType\":\"Boom\",\"errorMessage\":\"bad thing\"}"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 7,
+     "previousId": 6,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.600Z",
+     "details": {}
+    },
+    {
+     "id": 8,
+     "previousId": 7,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.700Z",
+     "details": {
+      "error": "Boom",
+      "cause": "{\"errorMessage\":\"again\"}"
+     }
+    },
+    {
+     "id": 9,
+     "previousId": 8,
+     "type": "TaskStateExited",
+     "timestamp": "2026-01-02T03:04:05.800Z",
+     "details": {
+      "name": "Call",
+      "output": "{\"Error\":\"Boom\"}"
+     }
+    },
+    {
+     "id": 10,
+     "previousId": 9,
+     "type": "FailStateEntered",
+     "timestamp": "2026-01-02T03:04:05.900Z",
+     "details": {
+      "name": "Oops",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 11,
+     "previousId": 10,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:06.000Z",
+     "details": {
+      "error": "Oops.Err",
+      "cause": "it failed"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Call",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "caught",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": "2026-01-02T03:04:05.800Z",
+     "ms": 700,
+     "input": "{\"a\":1}",
+     "output": "{\"Error\":\"Boom\"}",
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.400Z",
+       "ok": false,
+       "error": "Boom",
+       "cause": "{\"errorType\":\"Boom\",\"errorMessage\":\"bad thing\"}"
+      },
+      {
+       "started": "2026-01-02T03:04:05.500Z",
+       "ended": "2026-01-02T03:04:05.700Z",
+       "ok": false,
+       "error": "Boom",
+       "cause": "{\"errorMessage\":\"again\"}"
+      }
+     ]
+    },
+    {
+     "name": "Oops",
+     "type": "Fail",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.900Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "The function raised Error: again. It ended in the Fail state Oops, with Oops.Err: it failed.",
+   "checks": [
+    {
+     "step": "Call",
+     "result": "fail",
+     "text": "The function raised Error: again."
+    },
+    {
+     "step": "Call",
+     "result": "info",
+     "text": "Its Retry for Boom ran it 1 more time (MaxAttempts 1): 2 attempts failed."
+    },
+    {
+     "step": "Call",
+     "result": "info",
+     "text": "Its Catch for States.ALL sent the error to Oops."
+    },
+    {
+     "step": "Oops",
+     "result": "fail",
+     "text": "It ended in the Fail state Oops, with Oops.Err: it failed."
+    }
+   ]
+  },
+  {
+   "name": "retry then success",
+   "status": "SUCCEEDED",
+   "error": null,
+   "cause": null,
+   "definition": "{\"StartAt\":\"Call\",\"States\":{\"Call\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::lambda:invoke\",\"Parameters\":{\"FunctionName\":\"f\"},\"Retry\":[{\"ErrorEquals\":[\"Boom\"],\"MaxAttempts\":1}],\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"Oops\"}],\"Next\":\"Done\"},\"Oops\":{\"Type\":\"Fail\"},\"Done\":{\"Type\":\"Succeed\"}}}",
+   "roleName": "role-a",
+   "ms": 1150,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Call",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "error": "Boom",
+      "cause": "plain words"
+     }
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "TaskSucceeded",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "output": "1"
+     }
+    },
+    {
+     "id": 7,
+     "previousId": 6,
+     "type": "TaskStateExited",
+     "timestamp": "2026-01-02T03:04:05.600Z",
+     "details": {
+      "name": "Call",
+      "output": "1"
+     }
+    },
+    {
+     "id": 8,
+     "previousId": 7,
+     "type": "SucceedStateEntered",
+     "timestamp": "2026-01-02T03:04:05.700Z",
+     "details": {
+      "name": "Done",
+      "input": "1"
+     }
+    },
+    {
+     "id": 9,
+     "previousId": 8,
+     "type": "SucceedStateExited",
+     "timestamp": "2026-01-02T03:04:05.800Z",
+     "details": {
+      "name": "Done",
+      "output": "1"
+     }
+    },
+    {
+     "id": 10,
+     "previousId": 9,
+     "type": "ExecutionSucceeded",
+     "timestamp": "2026-01-02T03:04:05.900Z",
+     "details": {
+      "output": "1"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Call",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": "2026-01-02T03:04:05.600Z",
+     "ms": 500,
+     "input": "{}",
+     "output": "1",
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.300Z",
+       "ok": false,
+       "error": "Boom",
+       "cause": "plain words"
+      },
+      {
+       "started": "2026-01-02T03:04:05.400Z",
+       "ended": "2026-01-02T03:04:05.500Z",
+       "ok": true,
+       "error": null,
+       "cause": null
+      }
+     ]
+    },
+    {
+     "name": "Done",
+     "type": "Succeed",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.700Z",
+     "exited": "2026-01-02T03:04:05.800Z",
+     "ms": 100,
+     "input": "1",
+     "output": "1",
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "Succeeded in 1.2 s, through 2 states.",
+   "checks": [
+    {
+     "step": "Call",
+     "result": "info",
+     "text": "The task failed with Boom: plain words."
+    },
+    {
+     "step": "Call",
+     "result": "info",
+     "text": "Its Retry for Boom ran it 1 more time (MaxAttempts 1): 1 attempt failed, then one succeeded."
+    }
+   ]
+  },
+  {
+   "name": "parallel interleaved",
+   "status": "SUCCEEDED",
+   "error": null,
+   "cause": null,
+   "definition": "{\"Comment\":\"everything\",\"StartAt\":\"Start\",\"TimeoutSeconds\":3600,\"States\":{\"10\":{\"Type\":\"Pass\",\"Next\":\"Done\"},\"Orphan\":{\"Type\":\"Pass\",\"End\":true},\"Start\":{\"Type\":\"Pass\",\"Next\":\"Choose\"},\"Choose\":{\"Type\":\"Choice\",\"Choices\":[{\"Variable\":\"$.x\",\"NumericEquals\":1,\"Next\":\"Call\"},{\"Variable\":\"$.x\",\"NumericEquals\":2,\"Next\":\"Fan\"},{\"Variable\":\"$.x\",\"NumericEquals\":3,\"Next\":\"Call\"}],\"Default\":\"Loop\"},\"Call\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::lambda:invoke\",\"Parameters\":{\"FunctionName\":\"worker\",\"Payload.$\":\"$\"},\"TimeoutSeconds\":1500,\"Retry\":[{\"ErrorEquals\":[\"Boom\",\"Lambda.ServiceException\"],\"MaxAttempts\":1,\"IntervalSeconds\":1,\"BackoffRate\":1.5},{\"ErrorEquals\":[]},\"bad\",{\"ErrorEquals\":[\"States.ALL\"],\"MaxAttempts\":0,\"IntervalSeconds\":2.5}],\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"Oops\"},{\"ErrorEquals\":[\"X\"]},\"bad\"],\"Next\":\"Done\"},\"Fan\":{\"Type\":\"Parallel\",\"Branches\":[{\"StartAt\":\"A1\",\"States\":{\"A1\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sns:publish\",\"Parameters\":{\"TopicArn\":\"arn:aws:sns:us-east-1:000000000000:t\"},\"Next\":\"A2\"},\"A2\":{\"Type\":\"Succeed\"}}},{\"StartAt\":\"B1\",\"States\":{\"B1\":{\"Type\":\"Wait\",\"Seconds\":1,\"End\":true},\"Bx\":{\"Type\":\"Fail\"}}},\"not a branch\"],\"Next\":\"Done\"},\"Loop\":{\"Type\":\"Map\",\"ItemProcessor\":{\"StartAt\":\"Each\",\"States\":{\"Each\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::dynamodb:putItem\",\"Arguments\":{\"TableName\":\"t1\"},\"End\":true}}},\"Next\":\"Old\"},\"Old\":{\"Type\":\"Map\",\"Iterator\":{\"StartAt\":\"It\",\"States\":{\"It\":{\"Type\":\"Pass\",\"End\":true}}},\"Next\":\"Done\"},\"Oops\":{\"Type\":\"Fail\",\"Error\":\"E\",\"Cause\":\"c\"},\"Done\":{\"Type\":\"Succeed\"},\"Broken\":\"not a state\",\"NoType\":{\"Next\":\"Done\"}}}",
+   "roleName": "r",
+   "ms": 1234567,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "ParallelStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Fan",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "ParallelStateStarted",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {}
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "name": "A1",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "WaitStateEntered",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "name": "B1",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 4,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 7,
+     "previousId": 6,
+     "type": "WaitStateExited",
+     "timestamp": "2026-01-02T03:04:05.600Z",
+     "details": {
+      "name": "B1",
+      "output": "{}"
+     }
+    },
+    {
+     "id": 8,
+     "previousId": 6,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.700Z",
+     "details": {}
+    },
+    {
+     "id": 9,
+     "previousId": 8,
+     "type": "TaskSucceeded",
+     "timestamp": "2026-01-02T03:04:05.800Z",
+     "details": {
+      "output": "{}"
+     }
+    },
+    {
+     "id": 10,
+     "previousId": 9,
+     "type": "TaskStateExited",
+     "timestamp": "2026-01-02T03:04:05.900Z",
+     "details": {
+      "name": "A1",
+      "output": "{}"
+     }
+    },
+    {
+     "id": 11,
+     "previousId": 10,
+     "type": "SucceedStateEntered",
+     "timestamp": "2026-01-02T03:04:06.000Z",
+     "details": {
+      "name": "A2",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 12,
+     "previousId": 11,
+     "type": "SucceedStateExited",
+     "timestamp": "2026-01-02T03:04:06.100Z",
+     "details": {
+      "name": "A2",
+      "output": "{}"
+     }
+    },
+    {
+     "id": 13,
+     "previousId": 12,
+     "type": "ParallelStateSucceeded",
+     "timestamp": "2026-01-02T03:04:06.200Z",
+     "details": {}
+    },
+    {
+     "id": 14,
+     "previousId": 13,
+     "type": "ParallelStateExited",
+     "timestamp": "2026-01-02T03:04:06.300Z",
+     "details": {
+      "name": "Fan",
+      "output": "[]"
+     }
+    },
+    {
+     "id": 15,
+     "previousId": null,
+     "type": "SucceedStateEntered",
+     "timestamp": null,
+     "details": {
+      "name": "Done",
+      "input": "[]"
+     }
+    },
+    {
+     "id": 16,
+     "previousId": 15,
+     "type": "SucceedStateExited",
+     "timestamp": "2026-01-02T03:04:06.500Z",
+     "details": {
+      "name": "Done",
+      "output": "[]"
+     }
+    },
+    {
+     "id": 17,
+     "previousId": 16,
+     "type": "ExecutionSucceeded",
+     "timestamp": "2026-01-02T03:04:06.600Z",
+     "details": {
+      "output": "[]"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Fan",
+     "type": "Parallel",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": "2026-01-02T03:04:06.300Z",
+     "ms": 1200,
+     "input": "{}",
+     "output": "[]",
+     "attempts": []
+    },
+    {
+     "name": "A1",
+     "type": "Task",
+     "depth": 1,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.300Z",
+     "exited": "2026-01-02T03:04:05.900Z",
+     "ms": 600,
+     "input": "{}",
+     "output": "{}",
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.500Z",
+       "ended": "2026-01-02T03:04:05.800Z",
+       "ok": true,
+       "error": null,
+       "cause": null
+      }
+     ]
+    },
+    {
+     "name": "B1",
+     "type": "Wait",
+     "depth": 1,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.400Z",
+     "exited": "2026-01-02T03:04:05.600Z",
+     "ms": 200,
+     "input": "{}",
+     "output": "{}",
+     "attempts": []
+    },
+    {
+     "name": "A2",
+     "type": "Succeed",
+     "depth": 1,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:06.000Z",
+     "exited": "2026-01-02T03:04:06.100Z",
+     "ms": 100,
+     "input": "{}",
+     "output": "{}",
+     "attempts": []
+    },
+    {
+     "name": "Done",
+     "type": "Succeed",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": null,
+     "exited": "2026-01-02T03:04:06.500Z",
+     "ms": null,
+     "input": "[]",
+     "output": "[]",
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "Succeeded in 1,234.6 s, through 5 states.",
+   "checks": []
+  },
+  {
+   "name": "map iterations",
+   "status": "SUCCEEDED",
+   "error": null,
+   "cause": null,
+   "definition": "{\"Comment\":\"everything\",\"StartAt\":\"Start\",\"TimeoutSeconds\":3600,\"States\":{\"10\":{\"Type\":\"Pass\",\"Next\":\"Done\"},\"Orphan\":{\"Type\":\"Pass\",\"End\":true},\"Start\":{\"Type\":\"Pass\",\"Next\":\"Choose\"},\"Choose\":{\"Type\":\"Choice\",\"Choices\":[{\"Variable\":\"$.x\",\"NumericEquals\":1,\"Next\":\"Call\"},{\"Variable\":\"$.x\",\"NumericEquals\":2,\"Next\":\"Fan\"},{\"Variable\":\"$.x\",\"NumericEquals\":3,\"Next\":\"Call\"}],\"Default\":\"Loop\"},\"Call\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::lambda:invoke\",\"Parameters\":{\"FunctionName\":\"worker\",\"Payload.$\":\"$\"},\"TimeoutSeconds\":1500,\"Retry\":[{\"ErrorEquals\":[\"Boom\",\"Lambda.ServiceException\"],\"MaxAttempts\":1,\"IntervalSeconds\":1,\"BackoffRate\":1.5},{\"ErrorEquals\":[]},\"bad\",{\"ErrorEquals\":[\"States.ALL\"],\"MaxAttempts\":0,\"IntervalSeconds\":2.5}],\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"Oops\"},{\"ErrorEquals\":[\"X\"]},\"bad\"],\"Next\":\"Done\"},\"Fan\":{\"Type\":\"Parallel\",\"Branches\":[{\"StartAt\":\"A1\",\"States\":{\"A1\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sns:publish\",\"Parameters\":{\"TopicArn\":\"arn:aws:sns:us-east-1:000000000000:t\"},\"Next\":\"A2\"},\"A2\":{\"Type\":\"Succeed\"}}},{\"StartAt\":\"B1\",\"States\":{\"B1\":{\"Type\":\"Wait\",\"Seconds\":1,\"End\":true},\"Bx\":{\"Type\":\"Fail\"}}},\"not a branch\"],\"Next\":\"Done\"},\"Loop\":{\"Type\":\"Map\",\"ItemProcessor\":{\"StartAt\":\"Each\",\"States\":{\"Each\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::dynamodb:putItem\",\"Arguments\":{\"TableName\":\"t1\"},\"End\":true}}},\"Next\":\"Old\"},\"Old\":{\"Type\":\"Map\",\"Iterator\":{\"StartAt\":\"It\",\"States\":{\"It\":{\"Type\":\"Pass\",\"End\":true}}},\"Next\":\"Done\"},\"Oops\":{\"Type\":\"Fail\",\"Error\":\"E\",\"Cause\":\"c\"},\"Done\":{\"Type\":\"Succeed\"},\"Broken\":\"not a state\",\"NoType\":{\"Next\":\"Done\"}}}",
+   "roleName": "r",
+   "ms": 0,
+   "redriveCount": 2,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "MapStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Loop",
+      "input": "[1,2]"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "MapStateStarted",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "length": 2
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "MapIterationStarted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "name": "Loop",
+      "index": 0
+     }
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "MapIterationStarted",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "name": "Loop",
+      "index": 1
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "PassStateEntered",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "name": "Each",
+      "input": "1"
+     }
+    },
+    {
+     "id": 7,
+     "previousId": 6,
+     "type": "PassStateExited",
+     "timestamp": "2026-01-02T03:04:05.600Z",
+     "details": {
+      "name": "Each",
+      "output": "1"
+     }
+    },
+    {
+     "id": 8,
+     "previousId": 7,
+     "type": "MapIterationSucceeded",
+     "timestamp": "2026-01-02T03:04:05.700Z",
+     "details": {
+      "name": "Loop",
+      "index": 0
+     }
+    },
+    {
+     "id": 9,
+     "previousId": 8,
+     "type": "PassStateEntered",
+     "timestamp": "2026-01-02T03:04:05.800Z",
+     "details": {
+      "name": "Each",
+      "input": "2"
+     }
+    },
+    {
+     "id": 10,
+     "previousId": 9,
+     "type": "PassStateExited",
+     "timestamp": "2026-01-02T03:04:05.900Z",
+     "details": {
+      "name": "Each",
+      "output": "2"
+     }
+    },
+    {
+     "id": 11,
+     "previousId": 10,
+     "type": "MapIterationSucceeded",
+     "timestamp": "2026-01-02T03:04:06.000Z",
+     "details": {
+      "index": 1
+     }
+    },
+    {
+     "id": 12,
+     "previousId": 11,
+     "type": "MapStateSucceeded",
+     "timestamp": "2026-01-02T03:04:06.100Z",
+     "details": {}
+    },
+    {
+     "id": 13,
+     "previousId": 12,
+     "type": "MapStateExited",
+     "timestamp": "2026-01-02T03:04:06.200Z",
+     "details": {
+      "name": "Loop",
+      "output": "[1,2]"
+     }
+    },
+    {
+     "id": 14,
+     "previousId": 13,
+     "type": "ExecutionSucceeded",
+     "timestamp": "2026-01-02T03:04:06.300Z",
+     "details": {
+      "output": "[1,2]"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Loop",
+     "type": "Map",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": "2026-01-02T03:04:06.200Z",
+     "ms": 1100,
+     "input": "[1,2]",
+     "output": "[1,2]",
+     "attempts": []
+    },
+    {
+     "name": "Each",
+     "type": "Pass",
+     "depth": 1,
+     "iteration": 0,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.500Z",
+     "exited": "2026-01-02T03:04:05.600Z",
+     "ms": 100,
+     "input": "1",
+     "output": "1",
+     "attempts": []
+    },
+    {
+     "name": "Each",
+     "type": "Pass",
+     "depth": 1,
+     "iteration": 1,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.800Z",
+     "exited": "2026-01-02T03:04:05.900Z",
+     "ms": 100,
+     "input": "2",
+     "output": "2",
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "Succeeded after 2 redrives, through 3 states.",
+   "checks": []
+  },
+  {
+   "name": "waiting for a token",
+   "status": "RUNNING",
+   "error": null,
+   "cause": null,
+   "definition": "{\"StartAt\":\"Ask\",\"States\":{\"Ask\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sqs:sendMessage.waitForTaskToken\",\"Parameters\":{\"QueueUrl\":\"u\",\"MessageBody.$\":\"$$.Task.Token\"},\"End\":true}}}",
+   "roleName": "r",
+   "ms": null,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Ask",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{\"QueueUrl\":\"u\",\"MessageBody\":\"{\\\"token\\\":\\\"AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ\\\",\\\"again\\\":[\\\"AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ\\\",\\\"short\\\"]}\",\"Other\":\"AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZx\"}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {}
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskSubmitted",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {}
+    }
+   ],
+   "steps": [
+    {
+     "name": "Ask",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "running",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": null,
+       "ok": false,
+       "error": null,
+       "cause": null
+      }
+     ]
+    }
+   ],
+   "waiting": {
+    "state": "Ask",
+    "tokens": [
+     "AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ",
+     "AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZx"
+    ],
+    "since": "2026-01-02T03:04:05.200Z"
+   },
+   "verdict": "The state Ask waits for a callback: send success or failure with its task token.",
+   "checks": [
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "The state Ask waits for a callback: send success or failure with its task token."
+    }
+   ]
+  },
+  {
+   "name": "running a wait",
+   "status": "RUNNING",
+   "error": null,
+   "cause": null,
+   "definition": null,
+   "roleName": "r",
+   "ms": null,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "PassStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "P",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "PassStateExited",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "name": "P",
+      "output": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "WaitStateEntered",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "name": "Pause",
+      "input": "{}"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "P",
+     "type": "Pass",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": "2026-01-02T03:04:05.200Z",
+     "ms": 100,
+     "input": "{}",
+     "output": "{}",
+     "attempts": []
+    },
+    {
+     "name": "Pause",
+     "type": "Wait",
+     "depth": 0,
+     "iteration": null,
+     "status": "running",
+     "entered": "2026-01-02T03:04:05.300Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "The state Pause is waiting.",
+   "checks": []
+  },
+  {
+   "name": "running a pass",
+   "status": "PENDING_REDRIVE",
+   "error": null,
+   "cause": null,
+   "definition": null,
+   "roleName": "r",
+   "ms": null,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "PassStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "P",
+      "input": "{}"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "P",
+     "type": "Pass",
+     "depth": 0,
+     "iteration": null,
+     "status": "running",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "Running the state P.",
+   "checks": []
+  },
+  {
+   "name": "running nothing",
+   "status": "RUNNING",
+   "error": null,
+   "cause": null,
+   "definition": null,
+   "roleName": "r",
+   "ms": null,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    }
+   ],
+   "steps": [],
+   "waiting": null,
+   "verdict": "Running.",
+   "checks": []
+  },
+  {
+   "name": "access denied",
+   "status": "FAILED",
+   "error": "Lambda.AWSLambdaException",
+   "cause": "User: arn:aws:sts::000000000000:assumed-role/r/s is not authorized to perform: lambda:InvokeFunction on resource: arn:aws:lambda:us-east-1:000000000000:function:f because no identity-based policy allows the lambda:InvokeFunction action",
+   "definition": "{\"StartAt\":\"T\",\"States\":{\"T\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:us-east-1:000000000000:function:f\",\"End\":true}}}",
+   "roleName": "bare",
+   "ms": 300,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "T",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {}
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "error": "Lambda.AWSLambdaException",
+      "cause": "User: arn:aws:sts::000000000000:assumed-role/r/s is not authorized to perform: lambda:InvokeFunction on resource: arn:aws:lambda:us-east-1:000000000000:function:f because no identity-based policy allows the lambda:InvokeFunction action"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "error": "Lambda.AWSLambdaException",
+      "cause": "User: arn:aws:sts::000000000000:assumed-role/r/s is not authorized to perform: lambda:InvokeFunction on resource: arn:aws:lambda:us-east-1:000000000000:function:f because no identity-based policy allows the lambda:InvokeFunction action"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "T",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.400Z",
+       "ok": false,
+       "error": "Lambda.AWSLambdaException",
+       "cause": "User: arn:aws:sts::000000000000:assumed-role/r/s is not authorized to perform: lambda:InvokeFunction on resource: arn:aws:lambda:us-east-1:000000000000:function:f because no identity-based policy allows the lambda:InvokeFunction action"
+      }
+     ]
+    }
+   ],
+   "waiting": null,
+   "verdict": "T: The role bare may not lambda:InvokeFunction on arn:aws:lambda:us-east-1:000000000000:function:f: add that action to the role's policy.",
+   "checks": [
+    {
+     "step": "T",
+     "result": "fail",
+     "text": "The role bare may not lambda:InvokeFunction on arn:aws:lambda:us-east-1:000000000000:function:f: add that action to the role's policy."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "It has no Retry, so it wasn't tried again."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "It has no Catch, so the execution failed."
+    }
+   ]
+  },
+  {
+   "name": "task timed out",
+   "status": "FAILED",
+   "error": "States.Timeout",
+   "cause": null,
+   "definition": "{\"StartAt\":\"T\",\"States\":{\"T\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:us-east-1:000000000000:function:f\",\"TimeoutSeconds\":1500,\"Retry\":[{\"ErrorEquals\":[\"Other\"]}],\"Catch\":[{\"ErrorEquals\":[\"States.TaskFailed\"],\"Next\":\"X\"}],\"End\":true},\"X\":{\"Type\":\"Pass\",\"End\":true}}}",
+   "roleName": "r",
+   "ms": 1500000,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "T",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {}
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskTimedOut",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {}
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "error": "States.Timeout"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "T",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.400Z",
+       "ok": false,
+       "error": "States.Timeout",
+       "cause": null
+      }
+     ]
+    }
+   ],
+   "waiting": null,
+   "verdict": "T: The task ran longer than its TimeoutSeconds (1,500 s).",
+   "checks": [
+    {
+     "step": "T",
+     "result": "fail",
+     "text": "The task ran longer than its TimeoutSeconds (1,500 s)."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "None of its Retry rules matches States.Timeout."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "None of its Catch rules matches States.Timeout, so the execution failed."
+    }
+   ]
+  },
+  {
+   "name": "callback timed out",
+   "status": "FAILED",
+   "error": "States.Timeout",
+   "cause": null,
+   "definition": "{\"StartAt\":\"Ask\",\"States\":{\"Ask\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sqs:sendMessage.waitForTaskToken\",\"Parameters\":{\"QueueUrl\":\"u\"},\"TimeoutSeconds\":600,\"End\":true}}}",
+   "roleName": "r",
+   "ms": 600000,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Ask",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{\"QueueUrl\":\"u\",\"MessageBody\":\"AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ\"}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {}
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskSubmitted",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {}
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "TaskTimedOut",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "error": "States.Timeout"
+     }
+    },
+    {
+     "id": 7,
+     "previousId": 6,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.600Z",
+     "details": {
+      "error": "States.Timeout"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Ask",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.500Z",
+       "ok": false,
+       "error": "States.Timeout",
+       "cause": null
+      }
+     ]
+    }
+   ],
+   "waiting": null,
+   "verdict": "Ask: No callback came within its TimeoutSeconds (600 s): nothing sent SendTaskSuccess or SendTaskFailure with its task token.",
+   "checks": [
+    {
+     "step": "Ask",
+     "result": "fail",
+     "text": "No callback came within its TimeoutSeconds (600 s): nothing sent SendTaskSuccess or SendTaskFailure with its task token."
+    },
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "It has no Retry, so it wasn't tried again."
+    },
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "It has no Catch, so the execution failed."
+    }
+   ]
+  },
+  {
+   "name": "callback refused with cause",
+   "status": "FAILED",
+   "error": "Rejected",
+   "cause": "Out of stock",
+   "definition": "{\"StartAt\":\"Ask\",\"States\":{\"Ask\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sqs:sendMessage.waitForTaskToken\",\"Parameters\":{\"QueueUrl\":\"u\"},\"TimeoutSeconds\":600,\"End\":true}}}",
+   "roleName": "r",
+   "ms": 10,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Ask",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {}
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "error": "Rejected",
+      "cause": "Out of stock"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "error": "Rejected"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Ask",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.400Z",
+       "ok": false,
+       "error": "Rejected",
+       "cause": "Out of stock"
+      }
+     ]
+    }
+   ],
+   "waiting": null,
+   "verdict": "Ask: The callback answered with SendTaskFailure, error Rejected: Out of stock.",
+   "checks": [
+    {
+     "step": "Ask",
+     "result": "fail",
+     "text": "The callback answered with SendTaskFailure, error Rejected: Out of stock."
+    },
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "It has no Retry, so it wasn't tried again."
+    },
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "It has no Catch, so the execution failed."
+    }
+   ]
+  },
+  {
+   "name": "callback refused bare",
+   "status": "FAILED",
+   "error": "Rejected",
+   "cause": null,
+   "definition": "{\"StartAt\":\"Ask\",\"States\":{\"Ask\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sqs:sendMessage.waitForTaskToken\",\"Parameters\":{\"QueueUrl\":\"u\"},\"TimeoutSeconds\":600,\"End\":true}}}",
+   "roleName": "r",
+   "ms": 10,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Ask",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskStarted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {}
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "error": "Rejected"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "error": "Rejected"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Ask",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.400Z",
+       "ok": false,
+       "error": "Rejected",
+       "cause": null
+      }
+     ]
+    }
+   ],
+   "waiting": null,
+   "verdict": "Ask: The callback answered with SendTaskFailure, error Rejected.",
+   "checks": [
+    {
+     "step": "Ask",
+     "result": "fail",
+     "text": "The callback answered with SendTaskFailure, error Rejected."
+    },
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "It has no Retry, so it wasn't tried again."
+    },
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "It has no Catch, so the execution failed."
+    }
+   ]
+  },
+  {
+   "name": "callback with a States error",
+   "status": "FAILED",
+   "error": "States.TaskFailed",
+   "cause": null,
+   "definition": "{\"StartAt\":\"Ask\",\"States\":{\"Ask\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sqs:sendMessage.waitForTaskToken\",\"Parameters\":{\"QueueUrl\":\"u\"},\"TimeoutSeconds\":600,\"End\":true}}}",
+   "roleName": "r",
+   "ms": 10,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Ask",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "error": "States.TaskFailed",
+      "cause": "x"
+     }
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {}
+    }
+   ],
+   "steps": [
+    {
+     "name": "Ask",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.300Z",
+       "ok": false,
+       "error": "States.TaskFailed",
+       "cause": "x"
+      }
+     ]
+    }
+   ],
+   "waiting": null,
+   "verdict": "Ask: The task failed with States.TaskFailed: x.",
+   "checks": [
+    {
+     "step": "Ask",
+     "result": "fail",
+     "text": "The task failed with States.TaskFailed: x."
+    },
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "It has no Retry, so it wasn't tried again."
+    },
+    {
+     "step": "Ask",
+     "result": "info",
+     "text": "It has no Catch, so the execution failed."
+    }
+   ]
+  },
+  {
+   "name": "caught generic error",
+   "status": "SUCCEEDED",
+   "error": null,
+   "cause": null,
+   "definition": "{\"StartAt\":\"T\",\"States\":{\"T\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sqs:sendMessage\",\"Catch\":[{\"ErrorEquals\":[\"States.TaskFailed\"],\"Next\":\"X\"}],\"End\":true},\"X\":{\"Type\":\"Pass\",\"End\":true}}}",
+   "roleName": "r",
+   "ms": 999949,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "T",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "error": "SQS.QueueDoesNotExist",
+      "cause": "The queue does not exist."
+     }
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskStateExited",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "name": "T",
+      "output": "{}"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "PassStateEntered",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "name": "X",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 7,
+     "previousId": 6,
+     "type": "PassStateExited",
+     "timestamp": "2026-01-02T03:04:05.600Z",
+     "details": {
+      "name": "X",
+      "output": "{}"
+     }
+    },
+    {
+     "id": 8,
+     "previousId": 7,
+     "type": "ExecutionSucceeded",
+     "timestamp": "2026-01-02T03:04:05.700Z",
+     "details": {}
+    }
+   ],
+   "steps": [
+    {
+     "name": "T",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "caught",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": "2026-01-02T03:04:05.400Z",
+     "ms": 300,
+     "input": "{}",
+     "output": "{}",
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.300Z",
+       "ok": false,
+       "error": "SQS.QueueDoesNotExist",
+       "cause": "The queue does not exist."
+      }
+     ]
+    },
+    {
+     "name": "X",
+     "type": "Pass",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.500Z",
+     "exited": "2026-01-02T03:04:05.600Z",
+     "ms": 100,
+     "input": "{}",
+     "output": "{}",
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "Succeeded in 999.9 s, through 2 states.",
+   "checks": [
+    {
+     "step": "T",
+     "result": "info",
+     "text": "The task failed with SQS.QueueDoesNotExist: The queue does not exist."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "It has no Retry, so it wasn't tried again."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "Its Catch for States.TaskFailed sent the error to X."
+    }
+   ]
+  },
+  {
+   "name": "failed without catch, long cause",
+   "status": "FAILED",
+   "error": "Custom",
+   "cause": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé and more text without a final stop",
+   "definition": "{\"StartAt\":\"T\",\"States\":{\"T\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sqs:sendMessage\",\"Retry\":[{\"ErrorEquals\":[\"Nope\"]}],\"Catch\":[{\"ErrorEquals\":[\"Nope\"],\"Next\":\"T\"}],\"End\":true}}}",
+   "roleName": "r",
+   "ms": 1,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "T",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "error": "Custom",
+      "cause": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé and more text without a final stop"
+     }
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskStartFailed",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "error": "Again"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {
+      "error": "Custom",
+      "cause": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé and more text without a final stop"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "T",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": "2026-01-02T03:04:05.300Z",
+       "ok": false,
+       "error": "Custom",
+       "cause": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé and more text without a final stop"
+      },
+      {
+       "started": "2026-01-02T03:04:05.400Z",
+       "ended": "2026-01-02T03:04:05.400Z",
+       "ok": false,
+       "error": "Again",
+       "cause": null
+      }
+     ]
+    }
+   ],
+   "waiting": null,
+   "verdict": "T: The task failed with Again.",
+   "checks": [
+    {
+     "step": "T",
+     "result": "fail",
+     "text": "The task failed with Again."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "None of its Retry rules matches Again."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "None of its Catch rules matches Again, so the execution failed."
+    }
+   ]
+  },
+  {
+   "name": "failed state, no steps",
+   "status": "FAILED",
+   "error": null,
+   "cause": "Why?",
+   "definition": null,
+   "roleName": "r",
+   "ms": null,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    }
+   ],
+   "steps": [],
+   "waiting": null,
+   "verdict": "Failed: Why?",
+   "checks": [
+    {
+     "step": "Execution",
+     "result": "fail",
+     "text": "Failed: Why?"
+    }
+   ]
+  },
+  {
+   "name": "failed plain",
+   "status": "FAILED",
+   "error": "E",
+   "cause": null,
+   "definition": null,
+   "roleName": "r",
+   "ms": null,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    }
+   ],
+   "steps": [],
+   "waiting": null,
+   "verdict": "Failed with E.",
+   "checks": [
+    {
+     "step": "Execution",
+     "result": "fail",
+     "text": "Failed with E."
+    }
+   ]
+  },
+  {
+   "name": "aborted",
+   "status": "ABORTED",
+   "error": "Stop.Me",
+   "cause": "because…",
+   "definition": null,
+   "roleName": "r",
+   "ms": 5,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Ask",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "ExecutionAborted",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "error": "Stop.Me",
+      "cause": "because…"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Ask",
+     "type": "Task",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.200Z",
+       "ended": null,
+       "ok": false,
+       "error": null,
+       "cause": null
+      }
+     ]
+    }
+   ],
+   "waiting": null,
+   "verdict": "Stopped by StopExecution with Stop.Me: because…",
+   "checks": [
+    {
+     "step": "Execution",
+     "result": "fail",
+     "text": "Stopped by StopExecution with Stop.Me: because…"
+    }
+   ]
+  },
+  {
+   "name": "aborted bare",
+   "status": "ABORTED",
+   "error": null,
+   "cause": null,
+   "definition": null,
+   "roleName": "r",
+   "ms": 5,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    }
+   ],
+   "steps": [],
+   "waiting": null,
+   "verdict": "Stopped by StopExecution.",
+   "checks": [
+    {
+     "step": "Execution",
+     "result": "fail",
+     "text": "Stopped by StopExecution."
+    }
+   ]
+  },
+  {
+   "name": "timed out",
+   "status": "TIMED_OUT",
+   "error": null,
+   "cause": null,
+   "definition": null,
+   "roleName": "r",
+   "ms": 5,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "WaitStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "W",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "ExecutionTimedOut",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {}
+    }
+   ],
+   "steps": [
+    {
+     "name": "W",
+     "type": "Wait",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "The execution ran longer than the state machine's TimeoutSeconds.",
+   "checks": [
+    {
+     "step": "Execution",
+     "result": "fail",
+     "text": "The execution ran longer than the state machine's TimeoutSeconds."
+    }
+   ]
+  },
+  {
+   "name": "runtime invalid path in choice",
+   "status": "FAILED",
+   "error": "States.Runtime",
+   "cause": "An error occurred while executing the state 'Pick' (entered at the event id #2). Invalid path '$.kind': The choice state's condition path references an invalid value.",
+   "definition": null,
+   "roleName": "r",
+   "ms": 5,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "ChoiceStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Pick",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {}
+    }
+   ],
+   "steps": [
+    {
+     "name": "Pick",
+     "type": "Choice",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "The state Pick read $.kind, which isn't in its input: guard the rule with IsPresent. States.Runtime fails the execution, and no Retry or Catch can handle it.",
+   "checks": [
+    {
+     "step": "Pick",
+     "result": "fail",
+     "text": "The state Pick read $.kind, which isn't in its input: guard the rule with IsPresent. States.Runtime fails the execution, and no Retry or Catch can handle it."
+    }
+   ]
+  },
+  {
+   "name": "runtime other",
+   "status": "FAILED",
+   "error": "States.Runtime",
+   "cause": null,
+   "definition": null,
+   "roleName": "r",
+   "ms": 5,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    }
+   ],
+   "steps": [],
+   "waiting": null,
+   "verdict": "A runtime error failed the execution: States.Runtime. No Retry or Catch can handle it.",
+   "checks": [
+    {
+     "step": "Execution",
+     "result": "fail",
+     "text": "A runtime error failed the execution: States.Runtime. No Retry or Catch can handle it."
+    }
+   ]
+  },
+  {
+   "name": "runtime path, no where",
+   "status": "FAILED",
+   "error": "States.Runtime",
+   "cause": "Invalid path '$.a' somewhere",
+   "definition": null,
+   "roleName": "r",
+   "ms": 5,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    }
+   ],
+   "steps": [],
+   "waiting": null,
+   "verdict": "The state ? read $.a, which isn't in its input. States.Runtime fails the execution, and no Retry or Catch can handle it.",
+   "checks": [
+    {
+     "step": "Execution",
+     "result": "fail",
+     "text": "The state ? read $.a, which isn't in its input. States.Runtime fails the execution, and no Retry or Catch can handle it."
+    }
+   ]
+  },
+  {
+   "name": "fail state after denied in a branch",
+   "status": "FAILED",
+   "error": "Bad",
+   "cause": "Done.",
+   "definition": "{\"StartAt\":\"Fan\",\"States\":{\"Fan\":{\"Type\":\"Parallel\",\"Branches\":[{\"StartAt\":\"T\",\"States\":{\"T\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:us-east-1:000000000000:function:f\",\"End\":true}}}],\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"F\"}],\"End\":true},\"F\":{\"Type\":\"Fail\"}}}",
+   "roleName": "role-b",
+   "ms": 5,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "ParallelStateEntered",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Fan",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskStateEntered",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {
+      "name": "T",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "parameters": "{}"
+     }
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "TaskFailed",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "error": "Lambda.AWSLambdaException",
+      "cause": "User: arn:aws:sts::000000000000:assumed-role/r/s is not authorized to perform: lambda:InvokeFunction on resource: arn:aws:lambda:us-east-1:000000000000:function:f because no identity-based policy allows the lambda:InvokeFunction action"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "ParallelStateFailed",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {}
+    },
+    {
+     "id": 7,
+     "previousId": 6,
+     "type": "ParallelStateExited",
+     "timestamp": "2026-01-02T03:04:05.600Z",
+     "details": {
+      "output": "{}"
+     }
+    },
+    {
+     "id": 8,
+     "previousId": 7,
+     "type": "FailStateEntered",
+     "timestamp": "2026-01-02T03:04:05.700Z",
+     "details": {
+      "name": "F",
+      "input": "{}"
+     }
+    },
+    {
+     "id": 9,
+     "previousId": 8,
+     "type": "ExecutionFailed",
+     "timestamp": "2026-01-02T03:04:05.800Z",
+     "details": {
+      "error": "Bad",
+      "cause": "Done."
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "Fan",
+     "type": "Parallel",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.100Z",
+     "exited": "2026-01-02T03:04:05.600Z",
+     "ms": 500,
+     "input": "{}",
+     "output": "{}",
+     "attempts": []
+    },
+    {
+     "name": "T",
+     "type": "Task",
+     "depth": 1,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.200Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": [
+      {
+       "started": "2026-01-02T03:04:05.300Z",
+       "ended": "2026-01-02T03:04:05.400Z",
+       "ok": false,
+       "error": "Lambda.AWSLambdaException",
+       "cause": "User: arn:aws:sts::000000000000:assumed-role/r/s is not authorized to perform: lambda:InvokeFunction on resource: arn:aws:lambda:us-east-1:000000000000:function:f because no identity-based policy allows the lambda:InvokeFunction action"
+      }
+     ]
+    },
+    {
+     "name": "F",
+     "type": "Fail",
+     "depth": 0,
+     "iteration": null,
+     "status": "failed",
+     "entered": "2026-01-02T03:04:05.700Z",
+     "exited": null,
+     "ms": null,
+     "input": "{}",
+     "output": null,
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "The role role-b may not lambda:InvokeFunction on arn:aws:lambda:us-east-1:000000000000:function:f: add that action to the role's policy. It ended in the Fail state F, with Bad: Done.",
+   "checks": [
+    {
+     "step": "T",
+     "result": "fail",
+     "text": "The role role-b may not lambda:InvokeFunction on arn:aws:lambda:us-east-1:000000000000:function:f: add that action to the role's policy."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "It has no Retry, so it wasn't tried again."
+    },
+    {
+     "step": "T",
+     "result": "info",
+     "text": "It has no Catch, so the execution failed."
+    },
+    {
+     "step": "F",
+     "result": "fail",
+     "text": "It ended in the Fail state F, with Bad: Done."
+    }
+   ]
+  },
+  {
+   "name": "exit without entry and odd events",
+   "status": "SUCCEEDED",
+   "error": null,
+   "cause": null,
+   "definition": null,
+   "roleName": "r",
+   "ms": null,
+   "redriveCount": 0,
+   "events": [
+    {
+     "id": 1,
+     "previousId": null,
+     "type": "ExecutionStarted",
+     "timestamp": "2026-01-02T03:04:05.000Z",
+     "details": {}
+    },
+    {
+     "id": 2,
+     "previousId": 1,
+     "type": "PassStateExited",
+     "timestamp": "2026-01-02T03:04:05.100Z",
+     "details": {
+      "name": "Ghost"
+     }
+    },
+    {
+     "id": 3,
+     "previousId": 2,
+     "type": "TaskScheduled",
+     "timestamp": "2026-01-02T03:04:05.200Z",
+     "details": {}
+    },
+    {
+     "id": 4,
+     "previousId": 3,
+     "type": "ChoiceStateEntered",
+     "timestamp": "2026-01-02T03:04:05.300Z",
+     "details": {
+      "input": 5
+     }
+    },
+    {
+     "id": 5,
+     "previousId": 4,
+     "type": "ChoiceStateExited",
+     "timestamp": "2026-01-02T03:04:05.400Z",
+     "details": {
+      "output": "{}"
+     }
+    },
+    {
+     "id": 6,
+     "previousId": 5,
+     "type": "LambdaFunctionScheduled",
+     "timestamp": "2026-01-02T03:04:05.500Z",
+     "details": {}
+    },
+    {
+     "id": 7,
+     "previousId": 6,
+     "type": "UnknownStateEntered",
+     "timestamp": "2026-01-02T03:04:05.600Z",
+     "details": {
+      "name": "U"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "name": "?",
+     "type": "Choice",
+     "depth": 0,
+     "iteration": null,
+     "status": "succeeded",
+     "entered": "2026-01-02T03:04:05.300Z",
+     "exited": "2026-01-02T03:04:05.400Z",
+     "ms": 100,
+     "input": null,
+     "output": "{}",
+     "attempts": []
+    }
+   ],
+   "waiting": null,
+   "verdict": "Succeeded, through 1 state.",
+   "checks": []
+  }
+ ],
+ "tokens": [
+  {
+   "parameters": null,
+   "out": []
+  },
+  {
+   "parameters": "",
+   "out": []
+  },
+  {
+   "parameters": "{}",
+   "out": []
+  },
+  {
+   "parameters": "{\"a\":\"AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ\",\"b\":{\"c\":[\"AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ\",\"AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ=\"]},\"d\":\"{\\\"e\\\":\\\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\\\"}\"}",
+   "out": [
+    "AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ",
+    "AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ=",
+    "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+   ]
+  },
+  {
+   "parameters": "AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ",
+   "out": [
+    "AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ"
+   ]
+  },
+  {
+   "parameters": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+   "out": []
+  },
+  {
+   "parameters": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+   "out": []
+  },
+  {
+   "parameters": "[not json",
+   "out": []
+  },
+  {
+   "parameters": " AAAAKgAAAAIAAAAAAAAAAc1e7hXxQzW8nOq0Yk9rJm3v5Lb2Tt+Ua/Pp=_-ZZZZZZ ",
+   "out": []
+  }
+ ],
+ "denied": [
+  {
+   "cause": null,
+   "out": null
+  },
+  {
+   "cause": "",
+   "out": null
+  },
+  {
+   "cause": "User: arn:aws:sts::000000000000:assumed-role/r/s is not authorized to perform: lambda:InvokeFunction on resource: arn:aws:lambda:us-east-1:000000000000:function:f because no identity-based policy allows the lambda:InvokeFunction action",
+   "out": {
+    "action": "lambda:InvokeFunction",
+    "resource": "arn:aws:lambda:us-east-1:000000000000:function:f"
+   }
+  },
+  {
+   "cause": "is not authorized to perform: sqs:SendMessage on resource: \"arn:aws:sqs:us-east-1:000000000000:q\" (Service: Sqs)",
+   "out": {
+    "action": "sqs:SendMessage",
+    "resource": "arn:aws:sqs:us-east-1:000000000000:q"
+   }
+  },
+  {
+   "cause": "is not authorized to perform: s3:Get* on resource: arn:aws:s3:::b",
+   "out": {
+    "action": "s3:Get*",
+    "resource": "arn:aws:s3:::b"
+   }
+  },
+  {
+   "cause": "nothing here",
+   "out": null
+  }
+ ],
+ "functionError": [
+  {
+   "cause": null,
+   "out": null
+  },
+  {
+   "cause": "",
+   "out": null
+  },
+  {
+   "cause": "{\"errorType\":\"T\",\"errorMessage\":\"m\"}",
+   "out": {
+    "type": "T",
+    "message": "m"
+   }
+  },
+  {
+   "cause": "{\"errorMessage\":\"only\"}",
+   "out": {
+    "type": "Error",
+    "message": "only"
+   }
+  },
+  {
+   "cause": "{\"errorType\":\"OnlyType\"}",
+   "out": {
+    "type": "OnlyType",
+    "message": ""
+   }
+  },
+  {
+   "cause": "{\"errorType\":5,\"errorMessage\":\"m\"}",
+   "out": {
+    "type": "Error",
+    "message": "m"
+   }
+  },
+  {
+   "cause": "{\"x\":1}",
+   "out": null
+  },
+  {
+   "cause": "[1]",
+   "out": null
+  },
+  {
+   "cause": "plain",
+   "out": null
+  },
+  {
+   "cause": "\"str\"",
+   "out": null
+  }
+ ],
+ "num": [
+  {
+   "n": 0,
+   "out": "0"
+  },
+  {
+   "n": 1,
+   "out": "1"
+  },
+  {
+   "n": -1,
+   "out": "-1"
+  },
+  {
+   "n": 12,
+   "out": "12"
+  },
+  {
+   "n": 999,
+   "out": "999"
+  },
+  {
+   "n": 1000,
+   "out": "1,000"
+  },
+  {
+   "n": 1234,
+   "out": "1,234"
+  },
+  {
+   "n": 1234567,
+   "out": "1,234,567"
+  },
+  {
+   "n": 0.5,
+   "out": "0.5"
+  },
+  {
+   "n": 1.0005,
+   "out": "1.001"
+  },
+  {
+   "n": 1.2345,
+   "out": "1.235"
+  },
+  {
+   "n": 2.5,
+   "out": "2.5"
+  },
+  {
+   "n": 1500.75,
+   "out": "1,500.75"
+  },
+  {
+   "n": -1500,
+   "out": "-1,500"
+  },
+  {
+   "n": 123456789.123,
+   "out": "123,456,789.123"
+  },
+  {
+   "n": 1e+21,
+   "out": "1,000,000,000,000,000,000,000"
+  }
+ ]
+}

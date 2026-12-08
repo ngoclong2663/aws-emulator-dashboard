@@ -39,6 +39,7 @@ dependencies = [
  "axum",
  "cloudfront",
  "cloudwatch",
+ "cognito",
  "dynamodb",
  "ec2",
  "elasticache",
@@ -59,6 +60,7 @@ dependencies = [
  "sns",
  "sqs",
  "ssm",
+ "stepfunctions",
  "tags",
  "tokio",
  "tower",
@@ -209,6 +211,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "048006790404103c488e6c5616b3e7e702a71292aadda08e8f7698a9e0d2eb53"
 dependencies = [
  "aws-lc-sys",
+ "untrusted 0.7.1",
  "zeroize",
 ]
 
@@ -388,6 +391,52 @@ dependencies = [
  "aws-runtime",
  "aws-smithy-async",
  "aws-smithy-eventstream",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-cognitoidentity"
+version = "1.125.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47ecd58465456c7d9d5c4f2e253bd8ab57ed36bde723d40085104db09c1fc0a5"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-cognitoidentityprovider"
+version = "1.153.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e70b486143a5116e41595a522cdfd4082a18cb487da751685573297614621fe2"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
  "aws-smithy-http",
  "aws-smithy-json",
  "aws-smithy-observability",
@@ -817,6 +866,29 @@ name = "aws-sdk-secretsmanager"
 version = "1.130.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c853bdc5488c19fbb6ee9de8c22d203b9deb9fdd6f36b6759c3e79aae151a43"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-sfn"
+version = "1.129.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357708b9b6d55adc079aa45be1381822da1d2c5bf8929b710cc5c215a251437e"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -1538,6 +1610,34 @@ name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
+name = "cognito"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-credential-types",
+ "aws-lc-rs",
+ "aws-sdk-cognitoidentity",
+ "aws-sdk-cognitoidentityprovider",
+ "aws-sdk-iam",
+ "aws-sdk-lambda",
+ "aws-sdk-sts",
+ "aws-smithy-types",
+ "axum",
+ "base64 0.22.1",
+ "cloudwatch",
+ "futures",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+]
 
 [[package]]
 name = "const-oid"
@@ -3458,7 +3558,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted",
+ "untrusted 0.9.0",
  "windows-sys 0.52.0",
 ]
 
@@ -3554,7 +3654,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765"
 dependencies = [
  "ring",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -3566,7 +3666,7 @@ dependencies = [
  "aws-lc-rs",
  "ring",
  "rustls-pki-types",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -3626,7 +3726,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da046153aa2352493d6cb7da4b6e5c0c057d8a1d0a9aa8560baffdd945acd414"
 dependencies = [
  "ring",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -3821,6 +3921,8 @@ dependencies = [
  "aws-sdk-cloudfront",
  "aws-sdk-cloudwatch",
  "aws-sdk-cloudwatchlogs",
+ "aws-sdk-cognitoidentity",
+ "aws-sdk-cognitoidentityprovider",
  "aws-sdk-dynamodb",
  "aws-sdk-ec2",
  "aws-sdk-efs",
@@ -3837,12 +3939,14 @@ dependencies = [
  "aws-sdk-s3",
  "aws-sdk-scheduler",
  "aws-sdk-secretsmanager",
+ "aws-sdk-sfn",
  "aws-sdk-sns",
  "aws-sdk-sqs",
  "aws-sdk-ssm",
  "aws-sdk-sts",
  "aws-smithy-http-client",
  "aws-smithy-runtime-api",
+ "aws-smithy-types",
  "axum",
  "reqwest",
  "serde",
@@ -4017,6 +4121,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "stepfunctions"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-sdk-cloudwatchlogs",
+ "aws-sdk-iam",
+ "aws-sdk-sfn",
+ "aws-smithy-runtime-api",
+ "aws-smithy-types",
+ "axum",
+ "cloudwatch",
+ "futures",
+ "regex",
+ "serde",
+ "serde_json",
+ "shared",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4080,6 +4206,8 @@ dependencies = [
  "aws-sdk-apigatewayv2",
  "aws-sdk-autoscaling",
  "aws-sdk-cloudfront",
+ "aws-sdk-cognitoidentity",
+ "aws-sdk-cognitoidentityprovider",
  "aws-sdk-dynamodb",
  "aws-sdk-ec2",
  "aws-sdk-efs",
@@ -4099,6 +4227,7 @@ dependencies = [
  "aws-sdk-sns",
  "aws-sdk-sqs",
  "aws-sdk-ssm",
+ "aws-sdk-sts",
  "axum",
  "futures",
  "percent-encoding",
@@ -4485,6 +4614,12 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
 
 [[package]]
 name = "untrusted"

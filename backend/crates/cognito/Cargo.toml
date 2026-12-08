@@ -1,0 +1,29 @@
+[package]
+name = "cognito"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared = { workspace = true }
+cloudwatch = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+regex = { workspace = true }
+url = { workspace = true }
+reqwest = { workspace = true }
+base64 = { workspace = true }
+aws-lc-rs = { workspace = true }
+aws-credential-types = { workspace = true }
+aws-smithy-types = { workspace = true }
+aws-sdk-cognitoidentityprovider = { workspace = true }
+aws-sdk-cognitoidentity = { workspace = true }
+aws-sdk-iam = { workspace = true }
+aws-sdk-lambda = { workspace = true }
+aws-sdk-sts = { workspace = true }

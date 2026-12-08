@@ -36,6 +36,9 @@ aws-sdk-apigatewayv2 = { workspace = true }
 aws-sdk-efs = { workspace = true }
 aws-sdk-kinesis = { workspace = true }
 aws-sdk-kms = { workspace = true }
+aws-sdk-cognitoidentityprovider = { workspace = true }
+aws-sdk-cognitoidentity = { workspace = true }
+aws-sdk-sts = { workspace = true }
 percent-encoding = { workspace = true }
 regex = { workspace = true }
 aws-sdk-pricing = { workspace = true }

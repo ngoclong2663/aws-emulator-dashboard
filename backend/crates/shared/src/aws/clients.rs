@@ -9,6 +9,15 @@ use aws_smithy_http_client::{
     Builder as HttpClientBuilder,
     tls::{self, TlsContext, TrustStore, rustls_provider::CryptoMode},
 };
+use aws_smithy_runtime_api::{
+    box_error::BoxError,
+    client::{
+        endpoint::EndpointPrefix,
+        interceptors::{Intercept, context::BeforeTransmitInterceptorContextMut},
+        runtime_components::RuntimeComponents,
+    },
+};
+use aws_smithy_types::config_bag::ConfigBag;
 use tokio::sync::RwLock;
 
 use super::emulator::{EmulatorFilesError, EmulatorSettings};
@@ -43,6 +52,12 @@ pub struct Clients {
     pub restapi: aws_sdk_apigateway::Client,
     pub kinesis: aws_sdk_kinesis::Client,
     pub kms: aws_sdk_kms::Client,
+    /// Step Functions, without the endpoint host prefixes (see [`NoHostPrefix`]).
+    pub sfn: aws_sdk_sfn::Client,
+    /// Cognito user pools.
+    pub cognito: aws_sdk_cognitoidentityprovider::Client,
+    /// Cognito identity pools.
+    pub identity: aws_sdk_cognitoidentity::Client,
     pub ca_pem: Arc<Vec<u8>>,
 }
 
@@ -91,6 +106,29 @@ impl AwsClients {
             modified(self.settings.credentials_file()).await,
             modified(self.settings.ca_file()).await,
         )
+    }
+}
+
+/// Some operations put a prefix before the endpoint's host: Step Functions sends StartSyncExecution
+/// and TestState to `sync-<host>`. With the emulator's `127.0.0.1` that host doesn't exist, so the
+/// prefix is dropped (the JavaScript SDK's `disableHostPrefix`). The operation stores the prefix
+/// before it runs; this removes it before the request gets its endpoint.
+#[derive(Debug)]
+pub struct NoHostPrefix;
+
+impl Intercept for NoHostPrefix {
+    fn name(&self) -> &'static str {
+        "NoHostPrefix"
+    }
+
+    fn modify_before_retry_loop(
+        &self,
+        _context: &mut BeforeTransmitInterceptorContextMut<'_>,
+        _components: &RuntimeComponents,
+        cfg: &mut ConfigBag,
+    ) -> Result<(), BoxError> {
+        cfg.interceptor_state().unset::<EndpointPrefix>();
+        Ok(())
     }
 }
 
@@ -154,6 +192,10 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         .region(Region::new("us-east-1"))
         .build();
 
+    let sfn = aws_sdk_sfn::config::Builder::from(&config)
+        .interceptor(NoHostPrefix)
+        .build();
+
     Ok(Clients {
         s3: aws_sdk_s3::Client::from_conf(s3),
         dynamodb: aws_sdk_dynamodb::Client::new(&config),
@@ -181,6 +223,9 @@ async fn build(settings: &EmulatorSettings) -> Result<Clients, EmulatorFilesErro
         restapi: aws_sdk_apigateway::Client::new(&config),
         kinesis: aws_sdk_kinesis::Client::new(&config),
         kms: aws_sdk_kms::Client::new(&config),
+        sfn: aws_sdk_sfn::Client::from_conf(sfn),
+        cognito: aws_sdk_cognitoidentityprovider::Client::new(&config),
+        identity: aws_sdk_cognitoidentity::Client::new(&config),
         ca_pem: Arc::new(ca_pem),
     })
 }

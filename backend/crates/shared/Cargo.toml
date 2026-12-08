@@ -44,3 +44,7 @@ aws-sdk-apigatewayv2 = { workspace = true }
 aws-sdk-apigateway = { workspace = true }
 aws-sdk-kinesis = { workspace = true }
 aws-sdk-kms = { workspace = true }
+aws-sdk-sfn = { workspace = true }
+aws-sdk-cognitoidentityprovider = { workspace = true }
+aws-sdk-cognitoidentity = { workspace = true }
+aws-smithy-types = { workspace = true }

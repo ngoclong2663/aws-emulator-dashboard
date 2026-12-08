@@ -31,6 +31,8 @@ pub trait TagStore: Send + Sync + 'static {
     async fn distributions(&self) -> R<Vec<Found>>;
     async fn zones(&self) -> R<Vec<Found>>;
     async fn apis(&self) -> R<Vec<Found>>;
+    /// And Cognito's user pools and identity pools (measured).
+    async fn cognito_pools(&self) -> R<Vec<Found>>;
     /// And EFS file systems and Kinesis streams (measured).
     async fn file_systems(&self) -> R<Vec<Found>>;
     async fn streams(&self) -> R<Vec<Found>>;

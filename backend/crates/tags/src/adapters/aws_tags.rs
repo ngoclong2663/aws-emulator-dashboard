@@ -279,6 +279,108 @@ impl TagStore for AwsTagStore {
         }
     }
 
+    async fn cognito_pools(&self) -> R<Vec<Found>> {
+        let c = self.clients().await?;
+        let region = &self.aws.settings().emulator_region;
+        let mut pools = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let out = c
+                .cognito
+                .list_user_pools()
+                .max_results(60)
+                .set_next_token(token)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            pools.extend(out.user_pools().iter().map(|p| owned(p.id())));
+            token = out
+                .next_token()
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned);
+            if token.is_none() {
+                break;
+            }
+        }
+        let mut ids = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let out = c
+                .identity
+                .list_identity_pools()
+                .max_results(60)
+                .set_next_token(token)
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            ids.extend(
+                out.identity_pools()
+                    .iter()
+                    .map(|p| owned(p.identity_pool_id())),
+            );
+            token = out
+                .next_token()
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned);
+            if token.is_none() {
+                break;
+            }
+        }
+        let account = if ids.is_empty() {
+            String::new()
+        } else {
+            let me = c
+                .sts
+                .get_caller_identity()
+                .send()
+                .await
+                .map_err(aws_failure)?;
+            owned(me.account())
+        };
+        let (c, account) = (&c, &account);
+        let (user_pools, identity_pools) = tokio::try_join!(
+            try_join_all(pools.iter().map(|id| async move {
+                let out = c
+                    .cognito
+                    .describe_user_pool()
+                    .user_pool_id(id)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+                let p = out.user_pool();
+                Ok::<_, TagsError>(Found {
+                    arn: owned(p.and_then(|p| p.arn())),
+                    tags: p
+                        .and_then(|p| p.user_pool_tags())
+                        .map(|t| t.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                        .unwrap_or_default(),
+                    vpc_id: None,
+                })
+            })),
+            try_join_all(ids.iter().map(|id| async move {
+                let p = c
+                    .identity
+                    .describe_identity_pool()
+                    .identity_pool_id(id)
+                    .send()
+                    .await
+                    .map_err(aws_failure)?;
+                Ok::<_, TagsError>(Found {
+                    arn: format!(
+                        "arn:aws:cognito-identity:{region}:{account}:identitypool/{}",
+                        p.identity_pool_id()
+                    ),
+                    tags: p
+                        .identity_pool_tags()
+                        .map(|t| t.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                        .unwrap_or_default(),
+                    vpc_id: None,
+                })
+            })),
+        )?;
+        Ok(user_pools.into_iter().chain(identity_pools).collect())
+    }
+
     async fn file_systems(&self) -> R<Vec<Found>> {
         let c = self.clients().await?;
         let all = all!(c.efs.describe_file_systems());

@@ -3,6 +3,7 @@ use autoscaling::AutoScalingState;
 use axum::extract::FromRef;
 use cloudfront::CloudFrontState;
 use cloudwatch::CloudWatchState;
+use cognito::CognitoState;
 use dynamodb::DynamoDbState;
 use ec2::Ec2State;
 use elasticache::ElastiCacheState;
@@ -21,6 +22,7 @@ use shared::aws::AwsClients;
 use sns::SnsState;
 use sqs::SqsState;
 use ssm::SsmState;
+use stepfunctions::StepFunctionsState;
 use tags::TagsState;
 use vpc::VpcState;
 
@@ -49,6 +51,8 @@ pub struct AppState {
     pub cloudwatch: CloudWatchState,
     pub autoscaling: AutoScalingState,
     pub apigateway: ApiGatewayState,
+    pub stepfunctions: StepFunctionsState,
+    pub cognito: CognitoState,
     pub logs: LogsState,
 }
 
@@ -187,5 +191,17 @@ impl FromRef<AppState> for AutoScalingState {
 impl FromRef<AppState> for ApiGatewayState {
     fn from_ref(app: &AppState) -> Self {
         app.apigateway.clone()
+    }
+}
+
+impl FromRef<AppState> for CognitoState {
+    fn from_ref(app: &AppState) -> Self {
+        app.cognito.clone()
+    }
+}
+
+impl FromRef<AppState> for StepFunctionsState {
+    fn from_ref(app: &AppState) -> Self {
+        app.stepfunctions.clone()
     }
 }

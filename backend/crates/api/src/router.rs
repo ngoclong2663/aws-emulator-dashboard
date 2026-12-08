@@ -45,6 +45,8 @@ pub fn build(state: AppState, config: &AppConfig) -> anyhow::Result<Router> {
         .nest("/logs", logs::router())
         .nest("/autoscaling", autoscaling::router())
         .nest("/apigateway", apigateway::router())
+        .nest("/stepfunctions", stepfunctions::router())
+        .nest("/cognito", cognito::router())
         .nest("/cost", tags::cost_router());
 
     // Protects the emulator (2 GiB of memory) from runaway loops: 100 requests/s per client, bursts of 300.

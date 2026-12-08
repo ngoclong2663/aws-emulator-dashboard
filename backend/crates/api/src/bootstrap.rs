@@ -15,6 +15,14 @@ use cloudwatch::{
     CloudWatchState, CloudWatchUseCases,
     adapters::{AwsMetricStore, SnsTopicLookup},
 };
+use cognito::{
+    CognitoState, CognitoUseCases,
+    adapters::{
+        AwsFunctionStore as CognitoFunctionStore, AwsIdentityStore as CognitoIdentityStore,
+        AwsRoleStore as CognitoRoleStore, AwsUserPoolStore, EmulatorKeys,
+    },
+    application::Ports as CognitoPorts,
+};
 use dynamodb::{DynamoDbState, DynamoDbUseCases, adapters::AwsTableStore};
 use ec2::{Ec2State, Ec2UseCases, adapters::AwsComputeStore};
 use elasticache::{ElastiCacheState, ElastiCacheUseCases, adapters::AwsCacheStore};
@@ -33,6 +41,10 @@ use shared::aws::AwsClients;
 use sns::{SnsState, SnsUseCases, adapters::AwsTopicStore};
 use sqs::{SqsState, SqsUseCases, adapters::AwsQueueStore};
 use ssm::{SsmState, SsmUseCases, adapters::AwsParameterStore};
+use stepfunctions::{
+    StepFunctionsState, StepFunctionsUseCases,
+    adapters::{AwsLogStore as SfnLogStore, AwsRoleStore, AwsStatesStore},
+};
 use tags::{
     TagsState, TagsUseCases,
     adapters::{AwsPriceList, AwsTagStore, FileSavedPrices},
@@ -122,6 +134,27 @@ pub fn build_state(config: &AppConfig) -> AppState {
                 Arc::new(apigateway::adapters::AwsGatewayStore::new(aws.clone())),
                 Arc::new(apigateway::adapters::AwsFunctionStore::new(aws.clone())),
                 Arc::new(apigateway::adapters::HttpsInvoker::new(aws.clone())),
+                aws.settings().endpoint_url(),
+                aws.settings().emulator_region.clone(),
+            ),
+        },
+        stepfunctions: StepFunctionsState {
+            use_cases: StepFunctionsUseCases::new(
+                Arc::new(AwsStatesStore::new(aws.clone())),
+                Arc::new(AwsRoleStore::new(aws.clone())),
+                Arc::new(SfnLogStore::new(aws.clone())),
+                aws.settings().emulator_region.clone(),
+            ),
+        },
+        cognito: CognitoState {
+            use_cases: CognitoUseCases::new(
+                CognitoPorts {
+                    pools: Arc::new(AwsUserPoolStore::new(aws.clone())),
+                    identity: Arc::new(CognitoIdentityStore::new(aws.clone())),
+                    roles: Arc::new(CognitoRoleStore::new(aws.clone())),
+                    functions: Arc::new(CognitoFunctionStore::new(aws.clone())),
+                    keys: Arc::new(EmulatorKeys::new(aws.clone())),
+                },
                 aws.settings().endpoint_url(),
                 aws.settings().emulator_region.clone(),
             ),
