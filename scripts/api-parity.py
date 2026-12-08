@@ -2136,6 +2136,331 @@ def epic25(base, sfx, step, must, steps):
     must("p25 recorder as found", (json.loads(cfg("DescribeConfigurationRecorderStatus")[1] or "{}").get("ConfigurationRecordersStatus") or [{}])[0].get("recording", False) == recording)
 
 
+def epic26(base, sfx, step, must, steps):
+    """Epic 26: Athena, the Glue Data Catalog and AWS Backup. Glue: a database, tables made by Athena DDL (CSV that
+    skips its header, CSV that doesn't, CSV partitioned by day, partitioned Parquet from CTAS, a view), each table's
+    checks, partitions loaded with MSCK, deletes. Athena: workgroups (with and without an output location), queries
+    and their verdicts (success on CSV and Parquet, DDL, a missing table with where it is, a missing column, a table
+    that exists, a statement the engine can't run), the query list, stop, saved queries and the result cleanup.
+    Backup: vaults, Vault Lock, backups (a role without permissions, a missing table, success), restores (onto a
+    name that exists, to a new table), a copy, plans with selections by tag and by ARN, and the job lists.
+
+    Each API gets its own bucket, database, workgroups, roles, DynamoDB table, vaults and plan (named with `sfx`), and
+    deletes them. Values are compared after `norm`: the suffix, times, UUIDs and the IDs the run learns (recovery
+    points, jobs, plan versions), durations, and query seconds.
+    """
+    acc = "000000000000"
+    n = f"par26-{sfx}"
+    db = f"par26_{sfx}"
+    bucket, wg, bare_wg = n, n, f"{n}-bare"
+    gl, at, bk = "/glue", "/athena", "/backup"
+    q = lambda s: urllib.parse.quote(s, safe="")
+    iam_ = lambda action, **x: aws("iam", "POST", "/", {"Action": action, "Version": "2010-05-08", **x})
+    ddb = lambda action, **x: aws("dynamodb", "POST", "/", x, f"DynamoDB_20120810.{action}")
+    seen = {}
+
+    def learn(value, label):
+        if value and value not in seen:
+            seen[value] = f"{label}{len(seen) + 1}"
+
+    def norm(value):
+        def walk(v):
+            if isinstance(v, dict):
+                # A table's transient_lastDdlTime is the second it was made.
+                if v.get("key") == "transient_lastDdlTime":
+                    return {**v, "value": "T"}
+                return {k: (0 if k == "durationMs" and isinstance(x, (int, float)) else walk(x)) for k, x in v.items()}
+            if isinstance(v, list):
+                return [walk(x) for x in v]
+            return v
+
+        text = json.dumps(walk(value), sort_keys=True)
+        for real, label in sorted(seen.items(), key=lambda kv: -len(kv[0])):
+            text = text.replace(real, label)
+        text = text.replace(sfx, "X")
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", "TIME", text)
+        text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "UUID", text)
+        text = re.sub(r"Succeeded in \d+\.\d s", "Succeeded in N s", text)
+        return json.loads(text)
+
+    def alike(label, method, path, body=None, expect=200, fix=None, form=None):
+        status, got = call(base, method, path, body, form)
+        shown = fix(json.loads(json.dumps(got))) if fix and isinstance(got, (dict, list)) else got
+        steps.append((label, status, norm(shown), True, expect))
+        return got if isinstance(got, dict) else {}
+
+    def refused(label, method, path, body=None, status=400, code=None):
+        got = alike(label, method, path, body, expect=status)
+        if code:
+            must(f"{label} code", (got.get("error") or {}).get("code") == code)
+        return got
+
+    def run(label, sql, database=None, workgroup=None, expect=200):
+        """A query through the console, then its detail."""
+        got = alike(f"{label} start", "POST", f"{at}/queries", {"sql": sql, "database": db if database is None else database, "workgroup": workgroup or wg}, expect=expect)
+        qid = got.get("id", "")
+        if qid:
+            alike(label, "GET", f"{at}/queries/detail?id={qid}")
+        return qid
+
+    def job(kind, jid):
+        """A job's detail once it has ended."""
+        for _ in range(60):
+            _, got = call(base, "GET", f"{bk}/jobs/detail?kind={kind}&id={jid}")
+            if isinstance(got, dict) and got.get("state") in ("COMPLETED", "FAILED", "ABORTED", "EXPIRED", "PARTIAL"):
+                return got
+            time.sleep(0.5)
+        return {}
+
+    # --- Bad requests first: nothing is made.
+    refused("gl bad database", "PUT", f"{gl}/databases", {"name": "bad name!", "description": "x" * 2049}, code="VALIDATION_FAILED")
+    refused("gl bad database body", "PUT", f"{gl}/databases", [], code="VALIDATION_FAILED")
+    refused("gl bad database type", "PUT", f"{gl}/databases", {"name": 5}, code="VALIDATION_FAILED")
+    refused("gl bad database delete", "DELETE", f"{gl}/databases", code="VALIDATION_FAILED")
+    refused("gl bad table query", "GET", f"{gl}/tables/detail?database=a-b", code="VALIDATION_FAILED")
+    refused("gl bad table delete", "DELETE", f"{gl}/tables?database=&name=x", code="VALIDATION_FAILED")
+    refused("at bad query", "POST", f"{at}/queries", {"sql": " ", "database": 5, "workgroup": "a b", "outputLocation": "x"}, code="VALIDATION_FAILED")
+    refused("at bad query output", "POST", f"{at}/queries", {"sql": "SELECT 1", "database": "", "outputLocation": "s3://Bad/"}, code="VALIDATION_FAILED")
+    refused("at bad queries filter", "GET", f"{at}/queries?workgroup=a%20b", code="VALIDATION_FAILED")
+    refused("at bad query detail", "GET", f"{at}/queries/detail?id=a%20b", code="VALIDATION_FAILED")
+    refused("at bad stop", "POST", f"{at}/queries/stop", {"id": ""}, code="VALIDATION_FAILED")
+    refused("at bad workgroup", "PUT", f"{at}/workgroups", {"name": "", "description": 3, "cutoffMb": 5, "enforce": "yes"}, code="VALIDATION_FAILED")
+    refused("at bad cutoff", "PUT", f"{at}/workgroups", {"name": "ok", "cutoffMb": 1.5}, code="VALIDATION_FAILED")
+    refused("at bad cutoff type", "PUT", f"{at}/workgroups", {"name": "ok", "cutoffMb": "10"}, code="VALIDATION_FAILED")
+    refused("at bad cutoff max", "PUT", f"{at}/workgroups", {"name": "ok", "cutoffMb": 2000000}, code="VALIDATION_FAILED")
+    refused("at bad workgroup delete", "DELETE", f"{at}/workgroups?name=a%20b", code="VALIDATION_FAILED")
+    refused("at bad saved", "PUT", f"{at}/saved-queries", {"name": "", "database": "a-b", "sql": ""}, code="VALIDATION_FAILED")
+    refused("at bad saved delete", "DELETE", f"{at}/saved-queries?id=a%20b", code="VALIDATION_FAILED")
+    refused("at bad partitions", "POST", f"{at}/partitions/load", {"database": "x"}, code="VALIDATION_FAILED")
+    refused("at bad cleanup", "POST", f"{at}/results/cleanup", {}, code="VALIDATION_FAILED")
+    refused("bk bad vault", "PUT", f"{bk}/vaults", {"name": "a"}, code="VALIDATION_FAILED")
+    refused("bk bad vault query", "GET", f"{bk}/vaults/detail?name=a%20b", code="VALIDATION_FAILED")
+    refused("bk bad lock", "POST", f"{bk}/vaults/lock", {"name": "ok-v", "minDays": 5, "maxDays": 2, "changeableDays": 1}, code="VALIDATION_FAILED")
+    refused("bk bad lock min", "POST", f"{bk}/vaults/lock", {"name": "ok-v", "minDays": 0, "maxDays": 1.5}, code="VALIDATION_FAILED")
+    refused("bk bad point delete", "DELETE", f"{bk}/recovery-points?vault=ok-v&arn=nope", code="VALIDATION_FAILED")
+    refused("bk bad plan", "PUT", f"{bk}/plans", {"name": "", "vault": "v", "schedule": "daily", "startWindowMinutes": 10, "coldAfterDays": 10, "deleteAfterDays": 20}, code="VALIDATION_FAILED")
+    refused("bk bad plan lifecycle", "PUT", f"{bk}/plans", {"name": "p", "vault": "ok-v", "coldAfterDays": 10, "deleteAfterDays": 20}, code="VALIDATION_FAILED")
+    refused("bk bad plan query", "GET", f"{bk}/plans/detail", code="VALIDATION_FAILED")
+    refused("bk bad selection", "PUT", f"{bk}/selections", {"planId": "x", "name": "s", "roleArn": "bad"}, code="VALIDATION_FAILED")
+    refused("bk bad selection resources", "PUT", f"{bk}/selections", {"planId": "x", "name": "s", "roleArn": f"arn:aws:iam::{acc}:role/r", "resources": ["nope"]}, code="VALIDATION_FAILED")
+    refused("bk bad selection delete", "DELETE", f"{bk}/selections?planId=x", code="VALIDATION_FAILED")
+    refused("bk bad jobs kind", "GET", f"{bk}/jobs?kind=bogus", code="VALIDATION_FAILED")
+    refused("bk bad job query", "GET", f"{bk}/jobs/detail?kind=copy", code="VALIDATION_FAILED")
+    refused("bk bad backup", "POST", f"{bk}/jobs", {}, code="VALIDATION_FAILED")
+    refused("bk bad restore", "POST", f"{bk}/restores", {"recoveryPointArn": "x", "roleArn": "y", "tableName": "ab"}, code="VALIDATION_FAILED")
+    refused("bk bad copy", "POST", f"{bk}/copies", {"recoveryPointArn": f"arn:aws:backup:us-east-1:{acc}:recovery-point:x", "sourceVault": "same", "targetVault": "same", "roleArn": f"arn:aws:iam::{acc}:role/r"}, code="VALIDATION_FAILED")
+
+    # --- Glue: the database, and the errors of names that don't exist.
+    must("p26 bucket made", call(base, "POST", "/s3/buckets", {"name": bucket})[0] in (200, 201))
+    sales = b"id,name,region,amount\n1,ana,eu,10\n2,bo,us,20\n3,cy,eu,30\n4,di,ap,40\n"
+    alike("p26 upload sales", "POST", f"/s3/buckets/{bucket}/objects", form=[("prefix", b"raw/sales/", None), ("file", sales, "sales.csv")], expect=201, fix=lambda v: {"n": len(v.get("uploaded") or v.get("keys") or [])})
+    alike("p26 upload day 1", "POST", f"/s3/buckets/{bucket}/objects", form=[("prefix", b"raw/events/dt=2026-12-01/", None), ("file", b"1,open\n2,close\n", "a.csv")], expect=201, fix=lambda v: {})
+    alike("p26 upload day 2", "POST", f"/s3/buckets/{bucket}/objects", form=[("prefix", b"raw/events/dt=2026-12-02/", None), ("file", b"3,open\n", "b.csv")], expect=201, fix=lambda v: {})
+    alike("gl create database", "PUT", f"{gl}/databases", {"name": db, "description": " par26 "})
+    refused("gl database exists", "PUT", f"{gl}/databases", {"name": db}, status=409, code="DATABASE_EXISTS")
+    refused("gl missing table", "GET", f"{gl}/tables/detail?database={db}&name=nope", status=404, code="TABLE_NOT_FOUND")
+    # GetTable in a database that doesn't exist: the emulator names the table (measured).
+    refused("gl missing database table", "GET", f"{gl}/tables/detail?database=nodb_{sfx}&name=nope", status=404, code="TABLE_NOT_FOUND")
+    refused("gl delete missing table", "DELETE", f"{gl}/tables?database={db}&name=nope", status=404, code="TABLE_NOT_FOUND")
+    refused("gl delete missing database", "DELETE", f"{gl}/databases?name=nodb_{sfx}", status=404, code="DATABASE_NOT_FOUND")
+
+    # --- Athena: workgroups.
+    out = f"s3://{bucket}/results/"
+    alike("at create workgroup", "PUT", f"{at}/workgroups", {"name": wg, "description": "par26", "outputLocation": out, "enforce": True, "cutoffMb": 10})
+    refused("at workgroup exists", "PUT", f"{at}/workgroups", {"name": wg, "outputLocation": out}, status=409, code="WORKGROUP_EXISTS")
+    alike("at create bare workgroup", "PUT", f"{at}/workgroups", {"name": bare_wg})
+    alike("at update bare workgroup", "PUT", f"{at}/workgroups", {"name": bare_wg, "description": "no output", "update": True})
+    refused("at update missing workgroup", "PUT", f"{at}/workgroups", {"name": f"{n}-none", "update": True}, status=404, code="WORKGROUP_NOT_FOUND")
+    refused("at query without output", "POST", f"{at}/queries", {"sql": "SELECT 1", "workgroup": bare_wg}, code="NO_OUTPUT_LOCATION")
+    refused("at query missing workgroup", "POST", f"{at}/queries", {"sql": "SELECT 1", "workgroup": f"{n}-none"}, status=404, code="WORKGROUP_NOT_FOUND")
+    refused("at cleanup without output", "POST", f"{at}/results/cleanup", {"workgroup": bare_wg}, code="NO_OUTPUT_LOCATION")
+    refused("at cleanup missing workgroup", "POST", f"{at}/results/cleanup", {"workgroup": f"{n}-none"}, status=404, code="WORKGROUP_NOT_FOUND")
+    refused("at syntax error", "POST", f"{at}/queries", {"sql": "SELEC 1", "workgroup": wg}, code="SQL_REFUSED")
+    refused("at missing query", "GET", f"{at}/queries/detail?id=00000000-0000-0000-0000-000000000000", status=404, code="QUERY_NOT_FOUND")
+    refused("at stop missing query", "POST", f"{at}/queries/stop", {"id": "00000000-0000-0000-0000-000000000000"}, status=404, code="QUERY_NOT_FOUND")
+    refused("at delete primary", "DELETE", f"{at}/workgroups?name=primary", code="PRIMARY_WORKGROUP")
+    refused("at delete missing workgroup", "DELETE", f"{at}/workgroups?name={n}-none", status=404, code="WORKGROUP_NOT_FOUND")
+
+    # --- Tables, made by DDL.
+    loc = f"s3://{bucket}/raw"
+    run("at ddl sales", f"CREATE EXTERNAL TABLE t_sales (id int, name string, region string, amount int) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' LOCATION '{loc}/sales/' TBLPROPERTIES ('skip.header.line.count'='1')")
+    run("at ddl noskip", f"CREATE EXTERNAL TABLE t_noskip (id int, name string, region string, amount int) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' LOCATION '{loc}/sales/'")
+    run("at ddl events", f"CREATE EXTERNAL TABLE t_events (id int, action string) PARTITIONED BY (dt string) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' LOCATION '{loc}/events/'")
+    run("at ddl exists", f"CREATE EXTERNAL TABLE t_sales (id int) LOCATION '{loc}/sales/'")
+    run("at ctas parquet", f"CREATE TABLE t_pq WITH (format='PARQUET', external_location='s3://{bucket}/curated/sales/', partitioned_by=ARRAY['region']) AS SELECT id, name, amount, region FROM t_sales")
+    run("at ddl view", "CREATE VIEW v_big AS SELECT id, name FROM t_sales WHERE amount > 15")
+    run("at add partition", "ALTER TABLE t_events ADD PARTITION (dt='2026-12-03')")
+
+    # --- Queries and their verdicts.
+    first = run("at select csv", "SELECT region, sum(amount) AS total FROM t_sales GROUP BY region ORDER BY region")
+    run("at select parquet filtered", "SELECT name FROM t_pq WHERE region = 'eu' ORDER BY name")
+    run("at select parquet all", "SELECT count(*) AS n FROM t_pq")
+    run("at select events", "SELECT dt, count(*) AS n FROM t_events GROUP BY dt ORDER BY dt")
+    run("at select view", "SELECT * FROM v_big ORDER BY id")
+    run("at missing table elsewhere", "SELECT * FROM t_sales", database="default")
+    run("at missing table here", "SELECT * FROM t_nope")
+    run("at missing column", "SELECT nope FROM t_sales")
+    run("at show tables", "SHOW TABLES")
+    run("at query output override", "SELECT 1 AS one", workgroup=wg)
+    alike("at stop finished query", "POST", f"{at}/queries/stop", {"id": first}, expect=204)
+    alike("at queries", "GET", f"{at}/queries?workgroup={wg}", fix=lambda v: {**v, "queries": sorted(v.get("queries", []), key=lambda x: x.get("sql", "")), "next": None})
+    alike("at queries all", "GET", f"{at}/queries", fix=lambda v: {"mine": sorted(x.get("sql", "") for x in v.get("queries", []) if x.get("workgroup") == wg)})
+
+    # --- Glue: each table's checks; partitions loaded through the bare workgroup (results go to athena-results/).
+    alike("gl catalog", "GET", f"{gl}/catalog", fix=lambda v: {"databases": [d for d in v.get("databases", []) if d.get("name") == db]})
+    for t in ("t_sales", "t_noskip", "t_events", "t_pq", "v_big"):
+        alike(f"gl table {t}", "GET", f"{gl}/tables/detail?database={db}&name={t}")
+    refused("at load missing table", "POST", f"{at}/partitions/load", {"database": db, "table": "t_nope", "workgroup": bare_wg}, status=404, code="TABLE_NOT_FOUND")
+    alike("at load partitions", "POST", f"{at}/partitions/load", {"database": db, "table": "t_events", "workgroup": bare_wg})
+    alike("gl table t_events loaded", "GET", f"{gl}/tables/detail?database={db}&name=t_events")
+    alike("at load partitions output", "POST", f"{at}/partitions/load", {"database": db, "table": "t_events"})
+    run("at select events filtered", "SELECT id FROM t_events WHERE dt = '2026-12-01' ORDER BY id")
+
+    # --- Workgroups and saved queries.
+    alike("at workgroups", "GET", f"{at}/workgroups", fix=lambda v: {"workgroups": [w for w in v.get("workgroups", []) if sfx in w.get("name", "")]})
+    alike("at workgroups primary first", "GET", f"{at}/workgroups", fix=lambda v: {"first": (v.get("workgroups") or [{}])[0].get("name")})
+    saved = alike("at put saved", "PUT", f"{at}/saved-queries", {"name": f"{n}-top", "description": " d ", "database": db, "sql": "SELECT 1", "workgroup": wg})
+    alike("at put saved primary", "PUT", f"{at}/saved-queries", {"name": f"{n}-a", "database": db, "sql": "SELECT 2"})
+    alike("at saved", "GET", f"{at}/saved-queries", fix=lambda v: {"queries": [x for x in v.get("queries", []) if sfx in x.get("name", "")]})
+    refused("at saved missing workgroup", "PUT", f"{at}/saved-queries", {"name": "x", "database": db, "sql": "SELECT 1", "workgroup": f"{n}-none"}, status=404, code="WORKGROUP_NOT_FOUND")
+    alike("at delete saved", "DELETE", f"{at}/saved-queries?id={saved.get('id', '')}", expect=204)
+    # The emulator answers InvalidRequestException "NamedQuery: … does not exist", not ResourceNotFoundException (measured).
+    refused("at delete missing saved", "DELETE", f"{at}/saved-queries?id=00000000-0000-0000-0000-000000000000", status=404, code="SAVED_QUERY_NOT_FOUND")
+    _, left = call(base, "GET", f"{at}/saved-queries")
+    for x in (left or {}).get("queries", []):
+        if sfx in x.get("name", ""):
+            call(base, "DELETE", f"{at}/saved-queries?id={x['id']}")
+    alike("at cleanup results", "POST", f"{at}/results/cleanup", {"workgroup": wg})
+    alike("at cleanup again", "POST", f"{at}/results/cleanup", {"workgroup": wg})
+
+    # --- Backup: roles, the table, vaults.
+    trust = lambda service: json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": service}, "Action": "sts:AssumeRole"}]})
+    ok_role, bare_role = f"{n}-ok", f"{n}-bare"
+    ok_arn, bare_arn = f"arn:aws:iam::{acc}:role/{ok_role}", f"arn:aws:iam::{acc}:role/{bare_role}"
+    policies = [f"arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyFor{p}" for p in ("Backup", "Restores")]
+    iam_("CreateRole", RoleName=ok_role, AssumeRolePolicyDocument=trust("backup.amazonaws.com"))
+    for p in policies:
+        iam_("AttachRolePolicy", RoleName=ok_role, PolicyArn=p)
+    iam_("CreateRole", RoleName=bare_role, AssumeRolePolicyDocument=trust("lambda.amazonaws.com"))
+    table, restored = f"{n}-t", f"{n}-r"
+    table_arn = f"arn:aws:dynamodb:us-east-1:{acc}:table/{table}"
+    status, _ = ddb("CreateTable", TableName=table, AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}], KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}], BillingMode="PAY_PER_REQUEST", Tags=[{"Key": "par26", "Value": sfx}])
+    must("p26 table made", status == 200)
+    ddb("PutItem", TableName=table, Item={"pk": {"S": "a"}, "n": {"N": "1"}})
+    alike("bk resources", "GET", f"{bk}/resources", fix=lambda v: {"resources": [r for r in v.get("resources", []) if sfx in r.get("name", "")]})
+    vault, vault2 = f"{n}-v", f"{n}-v2"
+    alike("bk create vault", "PUT", f"{bk}/vaults", {"name": vault})
+    alike("bk create vault 2", "PUT", f"{bk}/vaults", {"name": vault2})
+    refused("bk vault exists", "PUT", f"{bk}/vaults", {"name": vault}, status=409, code="VAULT_EXISTS")
+    refused("bk missing vault", "GET", f"{bk}/vaults/detail?name={n}-none", status=404, code="VAULT_NOT_FOUND")
+    refused("bk delete missing vault", "DELETE", f"{bk}/vaults?name={n}-none", status=404, code="VAULT_NOT_FOUND")
+    refused("bk lock missing vault", "POST", f"{bk}/vaults/lock", {"name": f"{n}-none"}, status=404, code="VAULT_NOT_FOUND")
+
+    # --- Backups: a role without permissions, a missing table, a missing vault, then one that works.
+    got = alike("bk backup bare role", "POST", f"{bk}/jobs", {"vault": vault, "resourceArn": table_arn, "roleArn": bare_arn})
+    learn(got.get("id"), "JOB")
+    steps.append(("bk backup bare role job", 200, norm(job("backup", got.get("id", ""))), True, 200))
+    got = alike("bk backup missing table", "POST", f"{bk}/jobs", {"vault": vault, "resourceArn": f"{table_arn}-none", "roleArn": ok_arn})
+    learn(got.get("id"), "JOB")
+    steps.append(("bk backup missing table job", 200, norm(job("backup", got.get("id", ""))), True, 200))
+    refused("bk backup missing vault", "POST", f"{bk}/jobs", {"vault": f"{n}-none", "resourceArn": table_arn, "roleArn": ok_arn}, status=404, code="VAULT_NOT_FOUND")
+    got = alike("bk backup", "POST", f"{bk}/jobs", {"vault": vault, "resourceArn": table_arn, "roleArn": ok_arn})
+    learn(got.get("id"), "JOB")
+    done = job("backup", got.get("id", ""))
+    point = done.get("recoveryPointArn") or ""
+    learn(point, "POINT")
+    steps.append(("bk backup job", 200, norm(done), True, 200))
+    must("bk backup completed", done.get("state") == "COMPLETED" and bool(point))
+    alike("bk vault", "GET", f"{bk}/vaults/detail?name={vault}")
+    alike("bk vaults", "GET", f"{bk}/vaults", fix=lambda v: {"vaults": [x for x in v.get("vaults", []) if sfx in x.get("name", "")]})
+
+    # --- Restores: onto a name that exists, to a new table, from a point that doesn't exist; then a copy.
+    got = alike("bk restore existing", "POST", f"{bk}/restores", {"recoveryPointArn": point, "roleArn": ok_arn, "tableName": table})
+    learn(got.get("id"), "JOB")
+    steps.append(("bk restore existing job", 200, norm(job("restore", got.get("id", ""))), True, 200))
+    got = alike("bk restore", "POST", f"{bk}/restores", {"recoveryPointArn": point, "roleArn": bare_arn, "tableName": restored})
+    learn(got.get("id"), "JOB")
+    done = job("restore", got.get("id", ""))
+    steps.append(("bk restore job", 200, norm(done), True, 200))
+    must("bk restore completed", done.get("state") == "COMPLETED")
+    refused("bk restore missing point", "POST", f"{bk}/restores", {"recoveryPointArn": f"{table_arn}/backup/nope", "roleArn": ok_arn, "tableName": f"{n}-x"}, status=404, code="RECOVERY_POINT_NOT_FOUND")
+    got = alike("bk copy", "POST", f"{bk}/copies", {"recoveryPointArn": point, "sourceVault": vault, "targetVault": vault2, "roleArn": ok_arn})
+    learn(got.get("id"), "JOB")
+    done = job("copy", got.get("id", ""))
+    learn(done.get("recoveryPointArn"), "POINT")
+    steps.append(("bk copy job", 200, norm(done), True, 200))
+    for kind in ("backup", "restore", "copy"):
+        alike(f"bk {kind} jobs", "GET", f"{bk}/jobs?kind={kind}", fix=lambda v: {"jobs": sorted([j for j in v.get("jobs", []) if sfx in json.dumps(j)], key=lambda j: j.get("id", "") and seen.get(j["id"], ""))})
+        refused(f"bk missing {kind} job", "GET", f"{bk}/jobs/detail?kind={kind}&id=nope-{sfx}", status=404, code="JOB_NOT_FOUND")
+    alike("bk jobs default kind", "GET", f"{bk}/jobs", fix=lambda v: {"kinds": sorted({j.get("kind") for j in v.get("jobs", [])})})
+    alike("bk vault 2", "GET", f"{bk}/vaults/detail?name={vault2}")
+
+    # --- Vault Lock: a recovery point that can't be deleted, a vault that isn't empty.
+    alike("bk lock", "POST", f"{bk}/vaults/lock", {"name": vault, "minDays": 1, "maxDays": 30})
+    alike("bk vault locked", "GET", f"{bk}/vaults/detail?name={vault}")
+    refused("bk delete locked point", "DELETE", f"{bk}/recovery-points?vault={vault}&arn={q(point)}", status=409, code="VAULT_LOCKED")
+    refused("bk delete full vault", "DELETE", f"{bk}/vaults?name={vault}", status=409, code="VAULT_NOT_EMPTY")
+    alike("bk unlock", "POST", f"{bk}/vaults/lock", {"name": vault, "remove": True})
+    alike("bk delete point", "DELETE", f"{bk}/recovery-points?vault={vault}&arn={q(point)}", expect=204)
+    refused("bk delete missing point", "DELETE", f"{bk}/recovery-points?vault={vault}&arn={q(point)}", status=404, code="RECOVERY_POINT_NOT_FOUND")
+
+    # --- Plans: rules, selections by tag and by ARN, a vault that doesn't exist.
+    plan = alike("bk create plan", "PUT", f"{bk}/plans", {"name": f"{n}-plan", "vault": vault, "coldAfterDays": 10, "deleteAfterDays": 100})
+    plan_id = plan.get("id", "")
+    learn(plan_id, "PLAN")
+    plan_detail = lambda v: {**v, "version": "V"}
+    alike("bk plan empty", "GET", f"{bk}/plans/detail?id={plan_id}", fix=plan_detail)
+    tagged = alike("bk selection by tag", "PUT", f"{bk}/selections", {"planId": plan_id, "name": "tagged", "roleArn": ok_arn, "tagKey": "par26", "tagValue": sfx})
+    learn(tagged.get("id"), "SEL")
+    by_arn = alike("bk selection by arn", "PUT", f"{bk}/selections", {"planId": plan_id, "name": "listed", "roleArn": ok_arn, "resources": [f"{table_arn}-none"]})
+    learn(by_arn.get("id"), "SEL")
+    refused("bk selection missing plan", "PUT", f"{bk}/selections", {"planId": f"nope-{sfx}", "name": "s", "roleArn": ok_arn, "tagKey": "a"}, status=404, code="PLAN_NOT_FOUND")
+    alike("bk plan", "GET", f"{bk}/plans/detail?id={plan_id}", fix=lambda v: {**plan_detail(v), "selections": sorted(v.get("selections", []), key=lambda s: s.get("name", ""))})
+    alike("bk update plan", "PUT", f"{bk}/plans", {"id": plan_id, "name": f"{n}-plan", "ruleName": "nightly", "vault": vault, "schedule": "", "startWindowMinutes": 120})
+    refused("bk update plan missing vault", "PUT", f"{bk}/plans", {"id": plan_id, "name": f"{n}-plan", "vault": f"{n}-none"}, code="AWS_VALIDATION_ERROR")
+    other = alike("bk plan missing vault", "PUT", f"{bk}/plans", {"name": f"{n}-novault", "vault": f"{n}-none"})
+    if other.get("id"):
+        learn(other["id"], "PLAN")
+        alike("bk plan missing vault detail", "GET", f"{bk}/plans/detail?id={other['id']}", fix=plan_detail)
+        alike("bk delete plan missing vault", "DELETE", f"{bk}/plans?id={other['id']}", expect=204)
+    alike("bk plan updated", "GET", f"{bk}/plans/detail?id={plan_id}", fix=lambda v: {**plan_detail(v), "selections": sorted(v.get("selections", []), key=lambda s: s.get("name", "")), "checks": sorted(v.get("checks", []), key=json.dumps)})
+    alike("bk plans", "GET", f"{bk}/plans", fix=lambda v: {"plans": [{**p, "version": "V"} for p in v.get("plans", []) if sfx in p.get("name", "")]})
+    refused("bk bad cron", "PUT", f"{bk}/plans", {"name": f"{n}-cron", "vault": vault, "schedule": "cron(a b c d e f)"}, code="AWS_VALIDATION_ERROR")
+    refused("bk update missing plan", "PUT", f"{bk}/plans", {"id": f"nope-{sfx}", "name": "p", "vault": vault}, status=404, code="PLAN_NOT_FOUND")
+    refused("bk missing plan", "GET", f"{bk}/plans/detail?id=nope-{sfx}", status=404, code="PLAN_NOT_FOUND")
+    # Deleting a selection that doesn't exist succeeds (measured); one of a plan that doesn't exist is refused.
+    alike("bk delete missing selection", "DELETE", f"{bk}/selections?planId={plan_id}&id=nope-{sfx}", expect=204)
+    refused("bk delete selection missing plan", "DELETE", f"{bk}/selections?planId=nope-{sfx}&id=nope", status=404, code="PLAN_NOT_FOUND")
+    alike("bk delete selection", "DELETE", f"{bk}/selections?planId={plan_id}&id={by_arn.get('id', '')}", expect=204)
+    alike("bk delete plan", "DELETE", f"{bk}/plans?id={plan_id}", expect=204)
+    refused("bk plan deleted", "GET", f"{bk}/plans/detail?id={plan_id}", status=404, code="PLAN_NOT_FOUND")
+    refused("bk delete missing plan", "DELETE", f"{bk}/plans?id=nope-{sfx}", status=404, code="PLAN_NOT_FOUND")
+
+    # --- Deletes, through the console, then the rest straight in the emulator.
+    _, v2 = call(base, "GET", f"{bk}/vaults/detail?name={vault2}")
+    for p in (v2 or {}).get("points", []):
+        call(base, "DELETE", f"{bk}/recovery-points?vault={vault2}&arn={q(p['arn'])}")
+    alike("bk delete vault", "DELETE", f"{bk}/vaults?name={vault}", expect=204)
+    alike("bk delete vault 2", "DELETE", f"{bk}/vaults?name={vault2}", expect=204)
+    for t in (table, restored):
+        ddb("DeleteTable", TableName=t)
+    for p in policies:
+        iam_("DetachRolePolicy", RoleName=ok_role, PolicyArn=p)
+    for r in (ok_role, bare_role):
+        iam_("DeleteRole", RoleName=r)
+    for t in ("v_big", "t_pq", "t_events", "t_noskip"):
+        alike(f"gl delete {t}", "DELETE", f"{gl}/tables?database={db}&name={t}", expect=204)
+    alike("gl delete database", "DELETE", f"{gl}/databases?name={db}", expect=204)
+    refused("gl database deleted", "DELETE", f"{gl}/databases?name={db}", status=404, code="DATABASE_NOT_FOUND")
+    alike("at delete workgroup", "DELETE", f"{at}/workgroups?name={wg}", expect=204)
+    alike("at delete bare workgroup", "DELETE", f"{at}/workgroups?name={bare_wg}", expect=204)
+    call(base, "POST", f"/s3/buckets/{bucket}/empty")
+    must("p26 bucket deleted", call(base, "DELETE", f"/s3/buckets/{bucket}")[0] in (200, 204))
+    must("p26 roles deleted", all(iam_("GetRole", RoleName=r)[0] == 404 for r in (ok_role, bare_role)))
+    must("p26 tables deleted", all(json.loads(ddb("DescribeTable", TableName=t)[1] or "{}").get("Table", {}).get("TableStatus") in (None, "DELETING") for t in (table, restored)))
+
+
 def scenario(base, sfx, with_lambda=True):
     steps = []
 
@@ -2151,7 +2476,7 @@ def scenario(base, sfx, with_lambda=True):
     # PARITY_ONLY=epic22 runs one epic's steps alone, while developing it; the default runs them all.
     only = os.environ.get("PARITY_ONLY")
     if only:
-        {"epic21": epic21, "epic22": epic22, "epic23": epic23, "epic24": epic24, "epic25": epic25}[only](base, sfx, step, must, steps)
+        {"epic21": epic21, "epic22": epic22, "epic23": epic23, "epic24": epic24, "epic25": epic25, "epic26": epic26}[only](base, sfx, step, must, steps)
         return steps
 
     # --- S3
@@ -3913,6 +4238,7 @@ def scenario(base, sfx, with_lambda=True):
 
     # --- Epic 25: CloudTrail and AWS Config.
     epic25(base, sfx, step, must, steps)
+    epic26(base, sfx, step, must, steps)
 
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
