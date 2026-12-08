@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Planned (2026-12-08) |
+| **Status** | M0–M4 built (2026-12-08) |
 | **Goal** | A developer or learner can see their state machines, run one and follow each step, and find out why an execution failed (a state's error, its retries and catch, the role's permission) or what it waits for (a task token they can answer). They can see their user pools and identity pools, sign a user in and read the tokens, get AWS credentials for that user, and find out why sign-in or credentials were refused |
 | **Depends on** | Epic 14 (Lambda: task functions and triggers, and their permissions), Epic 3 (IAM: the roles of state machines and identity pools), Epic 21 (CloudWatch: express execution logs and function logs), Epic 23 (API Gateway: JWT authorizers that trust a user pool), Epics 2, 5 and 19 (DynamoDB, SQS, SNS: direct service integrations), Epic 12 (navigation), Epic 18 (unit 10 of the course) |
-| **Background** | The probe below; new `docs/aws-emulator/stepfunctions.md` and `docs/aws-emulator/cognito.md` (M0) |
+| **Background** | The probe below, [docs/aws-emulator/stepfunctions.md](../../docs/aws-emulator/stepfunctions.md) and [docs/aws-emulator/cognito.md](../../docs/aws-emulator/cognito.md) |
 
 ## Why
 Unit 10's lesson `step-functions-cognito.md` has **no Try it**, and neither service has a page. Epic 23 left Cognito for "a later epic", and its JWT authorizers need a user pool to be useful. The exam asks about both: Standard against Express, retries and catch, waiting for a callback with a task token; user pools against identity pools, and which one gives AWS credentials.
@@ -155,6 +155,28 @@ New error codes:
    - a role whose trust policy names another pool;
    - a policy with `${cognito-identity.amazonaws.com:sub}`.
 5. Browser tests, design checks, docs and navigation (epic 12's steps). Test on a separate emulator: every function that was called keeps memory in it (lambda.md).
+
+## What was built (2026-12-08)
+- **M0:** `docs/aws-emulator/stepfunctions.md` and `docs/aws-emulator/cognito.md`, with Terraform measured for both services (`aws_sfn_state_machine`, Standard and Express with logging; the user pool, client, group, domain, identity pool and its roles: all re-plan with no changes). Found during the build:
+  - a `.waitForTaskToken` task with `TimeoutSeconds` and no callback fails the execution with `States.Timeout`, and its token is refused afterwards (`TaskTimedOut`);
+  - `InitiateAuth` with `SECRET_HASH` works for a client with a secret, and its two refusals name the cause;
+  - a trigger that doesn't return the event: "Unrecognizable lambda output";
+  - **an identity pool's role trust policy is enforced** (the federated principal and `aud`), with one message for that and for a missing role;
+  - **an identity pool provider's app client isn't checked**: a token from another client of the same pool gets credentials (AWS: "Incorrect token audience"); the credentials panel says so;
+  - **the tagging API returns no Cognito resources**, so *Resources by tag* reads user pools and identity pools from Cognito.
+- **M1–M3:**
+  - Step Functions pages: `/stepfunctions` (create from JSON, with the validator's diagnostics); `/stepfunctions/machine?arn=` (start, executions, states, what the role may do, test a state, definition, versions and aliases, edit, delete); `/stepfunctions/execution?arn=` (why it ended this way, answer a task token, the states it went through, input and output, stop, redrive).
+  - Cognito pages: `/cognito` and `/cognito/pool?id=` (sign in as a user, users and their actions, app clients, groups, Lambda triggers with "Allow Cognito to call it", domain and resource servers, details); `/cognito/identity-pools` and `/cognito/identity-pool?id=` (get AWS credentials as a user, providers, roles with their trust checks, the trust policy a role needs).
+  - Explanations are written by the API: an execution's verdict from its history (the role's missing action, a function's error with its retries and catch, a Choice on a missing field, a callback that timed out or failed); a sign-in's checks (client flows, secret, password, signature against the JWKS, groups, issuer) or the refusal's cause; the credentials' checks (token, provider, trust, the `sub` variable) or the refusal's cause.
+  - Every case in step 4 of the build plan gave its result and named its cause, through the pages or the API.
+  - Navigation (Step Functions under Application integration; Cognito after IAM, with User pools and Identity pools), home counts, *Resources by tag* links to the three kinds of page. The role, function and log group pickers read again when a dialog opens, so a role made with the CLI a moment ago is there.
+- Not built: SignUp and confirmation codes (the emulator delivers none: users are created and confirmed as an administrator), MFA, federation, the hosted UI (the emulator serves none), refresh and sign-out on the page, editing aliases, a visual workflow editor.
+- **M4:** two Try its in unit 10's `step-functions-cognito.md`:
+  - a workflow that calls `course-hello` and waits for a callback through an SQS queue: it fails because the role can't call the function; add the permission, Redrive, send success; a second run answered with failure ends with that error;
+  - a user pool with a temporary password (a short new password is refused, one that fits signs in, a disabled user is refused), then an identity pool whose role trusts it gives credentials, and removing the provider gets a refusal.
+
+  Both were run on the emulator with the lesson's own steps.
+- **Rust:** crates `backend/crates/stepfunctions` and `backend/crates/cognito`, parity steps in `scripts/api-parity.py` (`epic24`).
 
 ## Milestones
 | Milestone | Stories | Done when |
