@@ -976,6 +976,274 @@ def epic21(base, sfx, step, must, steps):
     sq("DeleteQueue", QueueUrl=f"https://127.0.0.1:{port}/{acc}/{queue}")
 
 
+def epic22(base, sfx, step, must, steps):
+    """Epic 22: Auto Scaling groups, their policies (and the alarms that run them), schedules, hooks and actions.
+
+    Each API makes its own VPC (10.222.0.0/16, two subnets), launch template and group (named with `sfx`), and
+    deletes them at the end. Scaling takes time (instances go Pending -> InService in seconds), so every comparison
+    waits until the group has settled on its own API; the activities are compared by what started them, not by their
+    progress. Nothing depends on an alarm firing: the step policy's alarm is set by hand and treats missing data as
+    "ignore", so its state stays. Values are compared after `norm`: the suffix, UUIDs, times and resource IDs.
+    """
+    acc = "000000000000"
+    n = f"par22-{sfx}"
+    ec2 = lambda action, **f: aws("ec2", "POST", "/", {"Action": action, "Version": "2016-11-15", **f})
+    cw = lambda action, **f: aws("monitoring", "POST", "/", {"Action": action, "Version": "2010-08-01", **f})
+    found = lambda tag, text: (re.search(f"<{tag}>([^<]+)</{tag}>", text or "") or [None, None])[1]
+    enc = urllib.parse.quote
+    web = f"{n}-web"
+    detail = f"/autoscaling/groups/detail?name={enc(web)}"
+
+    def norm(value):
+        text = json.dumps(value, sort_keys=True).replace(sfx, "X")
+        text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "UUID", text)
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", "TIME", text)
+        text = re.sub(r"\b(i|subnet|vpc|lt|sg|ami)-[0-9a-f]{8,17}\b", r"\1-X", text)
+        text = re.sub(r"The age of the instance \(\d+ seconds\)", "The age of the instance (N seconds)", text)
+        return json.loads(text)
+
+    def steady(d):
+        """A group without what races with time: activities by what started them, refreshes by their ID."""
+        if not isinstance(d, dict) or "activities" not in d:
+            return d
+        out = dict(d)
+        out["activities"] = [{"description": a["description"], "trigger": a["trigger"]} for a in d.get("activities", [])]
+        out["refreshes"] = [r["id"] for r in d.get("refreshes", [])]
+        return out
+
+    def alike(label, method, path, body=None, expect=200, fix=None):
+        status, got = call(base, method, path, body)
+        shown = fix(json.loads(json.dumps(got))) if fix and isinstance(got, (dict, list)) else got
+        steps.append((label, status, norm(shown), True, expect))
+        return got if isinstance(got, dict) else {}
+
+    def refused(label, method, path, body=None, status=400, code=None):
+        got = alike(label, method, path, body, expect=status)
+        if code:
+            must(f"{label} code", got.get("error", {}).get("code") == code)
+        return got
+
+    def settle(label, test, tries=90):
+        """Waits until the group, read through this API, passes `test`; then it is compared."""
+        got = {}
+        for _ in range(tries):
+            got = call(base, "GET", detail)[1] or {}
+            if isinstance(got, dict) and "instances" in got and test(got):
+                break
+            time.sleep(1)
+        must(f"{label} settled", isinstance(got, dict) and "instances" in got and test(got))
+        return alike(label, "GET", detail, fix=steady)
+
+    lifecycles = lambda d: sorted(i["lifecycle"] for i in d["instances"])
+    serving = lambda k: lambda d: lifecycles(d) == ["InService"] * k and d["desired"] == k
+
+    # --- Fixtures straight in the emulator: a VPC with a subnet in each of two zones, and a launch template.
+    _, catalog = call(base, "GET", "/ec2/images")
+    ami = (catalog or {}).get("latest") or "ami-0"
+    vpc = found("vpcId", ec2("CreateVpc", CidrBlock="10.222.0.0/16")[1])
+    must("p22 vpc made", bool(vpc))
+    subnets = [found("subnetId", ec2("CreateSubnet", VpcId=vpc, CidrBlock=f"10.222.{i}.0/24", AvailabilityZone=f"us-east-1{z}")[1]) for i, z in ((1, "a"), (2, "b"))]
+    must("p22 subnets made", all(subnets))
+    lt = found("launchTemplateId", ec2("CreateLaunchTemplate", LaunchTemplateName=n, **{"LaunchTemplateData.ImageId": ami, "LaunchTemplateData.InstanceType": "t3.micro"})[1])
+    must("p22 template made", bool(lt))
+
+    # --- A group: made, refused twice, listed, and read once its instances are in service.
+    group = {"create": True, "name": f" {web} ", "templateId": lt, "subnetIds": subnets, "min": 1, "max": 4, "desired": 2}
+    alike("asg create group", "PUT", "/autoscaling/groups", group)
+    refused("asg create group again", "PUT", "/autoscaling/groups", group, status=409, code="GROUP_EXISTS")
+    refused("asg update missing group", "PUT", "/autoscaling/groups", {**group, "create": False, "name": f"{n}-none"}, status=404, code="GROUP_NOT_FOUND")
+    got = settle("asg group launched", serving(2))
+    must("asg group in two zones", sorted(i["zone"] for i in got.get("instances", [])) == ["us-east-1a", "us-east-1b"] and got.get("vpcId") == vpc)
+    must("asg group explained", (got.get("explain") or [""])[-1].startswith("Nothing changes the capacity on its own"))
+    _, listed = step("asg groups", "GET", "/autoscaling/groups", expect=200)
+    mine = [g for g in (listed or {}).get("groups", []) if g.get("name", "").startswith(n)]
+    steps.append(("asg groups values", 200, norm(mine), True, 200))
+    must("asg group listed", [g["name"] for g in mine] == [web])
+    refused("asg missing group", "GET", f"/autoscaling/groups/detail?name={n}-none", status=404, code="GROUP_NOT_FOUND")
+
+    # --- Policies: simple, step (with an alarm set by hand), target tracking on a custom metric and on CPU.
+    simple = alike("asg put simple policy", "PUT", "/autoscaling/policies", {"type": "SimpleScaling", "group": web, "name": " add-one ", "adjustmentType": "ChangeInCapacity", "scalingAdjustment": 1, "cooldown": 60})
+    stepped = alike("asg put step policy", "PUT", "/autoscaling/policies", {"type": "StepScaling", "group": web, "name": "step-out", "adjustmentType": "ChangeInCapacity", "steps": [{"lower": 0, "upper": 10, "adjustment": 1}, {"lower": 10, "upper": None, "adjustment": 2}], "warmup": 30})
+    alike("asg put target policy", "PUT", "/autoscaling/policies", {"type": "TargetTrackingScaling", "group": web, "name": "backlog", "targetValue": 10.5, "custom": {"namespace": "Parity22", "name": "Backlog", "stat": "Sum", "dimensions": [{"name": "Group", "value": web}]}})
+    alike("asg put cpu policy", "PUT", "/autoscaling/policies", {"type": "TargetTrackingScaling", "group": web, "name": "cpu", "targetValue": 50, "predefined": "ASGAverageCPUUtilization", "disableScaleIn": True})
+    alike("asg put percent policy", "PUT", "/autoscaling/policies", {"type": "SimpleScaling", "group": web, "name": "half", "adjustmentType": "PercentChangeInCapacity", "scalingAdjustment": 50, "minAdjustmentMagnitude": 1})
+    refused("asg policy missing group", "PUT", "/autoscaling/policies", {"type": "SimpleScaling", "group": f"{n}-none", "name": "p", "adjustmentType": "ChangeInCapacity", "scalingAdjustment": 1}, status=404, code="GROUP_NOT_FOUND")
+    high = f"{n}-high"
+    must("p22 alarm made", cw("PutMetricAlarm", AlarmName=high, Namespace="Parity22", MetricName="Quiet", **{"Dimensions.member.1.Name": "Group", "Dimensions.member.1.Value": web}, Statistic="Maximum", Period="60", EvaluationPeriods="1", Threshold="5", ComparisonOperator="GreaterThanThreshold", TreatMissingData="ignore", **{"AlarmActions.member.1": stepped.get("arn", "x")})[0] == 200)
+    must("p22 alarm set", cw("SetAlarmState", AlarmName=high, StateValue="ALARM", StateReason="parity")[0] == 200)
+    # An alarm on metric math whose OK action runs the simple policy: its condition is "Metric math > 5".
+    math = f"{n}-math"
+    stat = {"Metrics.member.1.Id": "m1", "Metrics.member.1.MetricStat.Metric.Namespace": "Parity22", "Metrics.member.1.MetricStat.Metric.MetricName": "Quiet", "Metrics.member.1.MetricStat.Period": "60", "Metrics.member.1.MetricStat.Stat": "Sum", "Metrics.member.1.ReturnData": "false"}
+    expr = {"Metrics.member.2.Id": "e1", "Metrics.member.2.Expression": "m1 * 2", "Metrics.member.2.ReturnData": "true"}
+    must("p22 math alarm made", cw("PutMetricAlarm", AlarmName=math, **stat, **expr, EvaluationPeriods="1", Threshold="5", ComparisonOperator="GreaterThanThreshold", TreatMissingData="ignore", **{"OKActions.member.1": simple.get("arn", "x")})[0] == 200)
+    got = settle("asg group with policies", lambda d: len(d.get("policies", [])) == 5 and all(p["alarms"] for p in d["policies"] if p["target"]))
+    by = {p["name"]: p for p in got.get("policies", [])}
+    must("asg policies sorted", list(by) == ["add-one", "backlog", "cpu", "half", "step-out"])
+    must("asg step alarm found", [(a["name"], a["state"], a["on"], a["hasData"]) for a in by.get("step-out", {}).get("alarms", [])] == [(high, "ALARM", "ALARM", False)])
+    must("asg cpu has no data", any("publishes CPUUtilization per instance" in line for line in by.get("cpu", {}).get("explain", [])))
+    must("asg simple explained", by.get("add-one", {}).get("explain") == ["After it runs, it waits 60 s (its cooldown) before it can run again."])
+    must("asg math alarm found", [(a["name"], a["on"], a["condition"], a["hasData"]) for a in by.get("add-one", {}).get("alarms", [])] == [(math, "OK", "Metric math > 5", None)])
+    must("asg percent explained", by.get("half", {}).get("explain") == ["No alarm runs it: it changes the group only when you run it.", "After it runs, it waits 300 s (its cooldown) before it can run again."])
+    must("asg simple arn", simple.get("arn") == by.get("add-one", {}).get("arn"))
+
+    # --- Running policies: refusals first (the group doesn't change), then simple +1 and step +1.
+    run = lambda body: {"group": web, **body}
+    refused("asg run step without value", "POST", "/autoscaling/policies/execute", run({"policy": "step-out"}), code="AWS_VALIDATION_ERROR")
+    refused("asg run step no step", "POST", "/autoscaling/policies/execute", run({"policy": "step-out", "metricValue": 2, "breachThreshold": 5}), code="AWS_VALIDATION_ERROR")
+    refused("asg run simple with value", "POST", "/autoscaling/policies/execute", run({"policy": "add-one", "metricValue": 2, "breachThreshold": 5}), code="AWS_VALIDATION_ERROR")
+    refused("asg run missing policy", "POST", "/autoscaling/policies/execute", run({"policy": "none"}), status=404, code="POLICY_NOT_FOUND")
+    refused("asg run missing group", "POST", "/autoscaling/policies/execute", {"group": f"{n}-none", "policy": "add-one"}, status=404, code="GROUP_NOT_FOUND")
+    alike("asg run simple", "POST", "/autoscaling/policies/execute", run({"policy": " add-one ", "honorCooldown": False}))
+    refused("asg run simple in cooldown", "POST", "/autoscaling/policies/execute", run({"policy": "add-one", "honorCooldown": True}), status=409, code="SCALING_IN_PROGRESS")
+    settle("asg group after simple", serving(3))
+    alike("asg run step", "POST", "/autoscaling/policies/execute", run({"policy": "step-out", "metricValue": 8, "breachThreshold": 5.5}))
+    got = settle("asg group at maximum", serving(4))
+    must("asg maximum explained", (got.get("explain") or [""])[0].startswith("Desired capacity 4, at the maximum"))
+
+    # --- Capacity by hand.
+    refused("asg capacity above max", "POST", "/autoscaling/groups/capacity", {"name": web, "desired": 9}, code="AWS_VALIDATION_ERROR")
+    refused("asg capacity missing group", "POST", "/autoscaling/groups/capacity", {"name": f"{n}-none", "desired": 1}, status=404, code="GROUP_NOT_FOUND")
+    alike("asg capacity", "POST", "/autoscaling/groups/capacity", {"name": f" {web}", "desired": 2.0})
+    got = settle("asg group back to two", serving(2))
+    must("asg last change by a user", any(line == "The last change of capacity: a user set the capacity (4 → 2)." for line in got.get("explain", [])))
+
+    # --- Processes.
+    alike("asg suspend", "POST", "/autoscaling/groups/processes", {"name": web, "processes": ["Launch", "AlarmNotification"], "suspend": True})
+    got = settle("asg group suspended", lambda d: d["suspended"] == ["AlarmNotification", "Launch"])
+    must("asg suspension explained", "AlarmNotification is suspended for the group: no alarm runs this policy." in {line for p in got.get("policies", []) for line in p["explain"]})
+    alike("asg resume", "POST", "/autoscaling/groups/processes", {"name": web, "processes": ["Launch", "AlarmNotification"], "suspend": False})
+    refused("asg suspend missing group", "POST", "/autoscaling/groups/processes", {"name": f"{n}-none", "processes": ["Launch"], "suspend": True}, status=404, code="GROUP_NOT_FOUND")
+
+    # --- Instances: health, standby in and out, terminate.
+    got = settle("asg group resumed", lambda d: d["suspended"] == [] and serving(2)(d))
+    ids = [i["id"] for i in got.get("instances", [])] or ["i-0", "i-0"]
+    alike("asg healthy", "POST", "/autoscaling/instances/health", {"instanceId": f" {ids[0]} ", "healthy": True})
+    refused("asg unhealthy in grace", "POST", "/autoscaling/instances/health", {"instanceId": ids[0], "healthy": False}, code="AWS_VALIDATION_ERROR")
+    refused("asg health missing instance", "POST", "/autoscaling/instances/health", {"instanceId": "i-0123456789abcdef0", "healthy": True}, code="AWS_VALIDATION_ERROR")
+    alike("asg standby", "POST", "/autoscaling/instances/standby", {"group": web, "instanceIds": [ids[0]], "enter": True, "decrement": True})
+    got = settle("asg group with standby", lambda d: lifecycles(d) == ["InService", "Standby"] and d["desired"] == 1)
+    must("asg standby explained", "1 instance in service; 1 Standby." in got.get("explain", []))
+    refused("asg standby missing instance", "POST", "/autoscaling/instances/standby", {"group": web, "instanceIds": ["i-0123456789abcdef0"], "enter": True}, code="AWS_VALIDATION_ERROR")
+    alike("asg exit standby", "POST", "/autoscaling/instances/standby", {"group": web, "instanceIds": [ids[0]], "enter": False})
+    got = settle("asg group out of standby", serving(2))
+    must("asg standby change read", any(a["trigger"]["kind"] == "standby" and (a["trigger"]["from"], a["trigger"]["to"]) == (1, 2) for a in got.get("activities", [])))
+    alike("asg terminate", "POST", "/autoscaling/instances/terminate", {"instanceId": ids[1], "decrement": True})
+    refused("asg terminate missing instance", "POST", "/autoscaling/instances/terminate", {"instanceId": "i-0123456789abcdef0", "decrement": False}, code="AWS_VALIDATION_ERROR")
+    settle("asg group after terminate", serving(1))
+
+    # --- Scheduled actions: one-off and cron with a time zone.
+    alike("asg put one-off", "PUT", "/autoscaling/scheduled-actions", {"group": web, "name": "once", "startTime": "2027-06-01T16:00:00.250+07:00", "desired": 3})
+    alike("asg put cron", "PUT", "/autoscaling/scheduled-actions", {"group": web, "name": " weekday ", "recurrence": " 0 9 * * 1-5 ", "timeZone": "Asia/Ho_Chi_Minh", "min": 1, "max": 4})
+    refused("asg schedule missing group", "PUT", "/autoscaling/scheduled-actions", {"group": f"{n}-none", "name": "s", "recurrence": "0 9 * * 1-5", "desired": 1}, status=404, code="GROUP_NOT_FOUND")
+    refused("asg schedule bad cron", "PUT", "/autoscaling/scheduled-actions", {"group": web, "name": "bad", "recurrence": "every monday", "desired": 1}, code="AWS_VALIDATION_ERROR")
+    got = settle("asg group with schedule", lambda d: len(d["scheduled"]) == 2)
+    # The offset is applied; the emulator keeps whole seconds.
+    must("asg one-off time", [(s["name"], s["startTime"]) for s in got.get("scheduled", [])][:1] == [("once", "2027-06-01T09:00:00.000Z")])
+    alike("asg delete one-off", "DELETE", f"/autoscaling/scheduled-actions?group={enc(web)}&name=once", expect=204)
+    refused("asg delete gone one-off", "DELETE", f"/autoscaling/scheduled-actions?group={enc(web)}&name=once", status=404, code="SCHEDULED_ACTION_NOT_FOUND")
+
+    # --- Lifecycle hooks: a launch hook holds the next instance until it is completed.
+    alike("asg put launch hook", "PUT", "/autoscaling/lifecycle-hooks", {"group": web, "name": " hold ", "transition": "autoscaling:EC2_INSTANCE_LAUNCHING", "heartbeatTimeout": 300, "defaultResult": "CONTINUE"})
+    alike("asg put terminate hook", "PUT", "/autoscaling/lifecycle-hooks", {"group": web, "name": "drain", "transition": "autoscaling:EC2_INSTANCE_TERMINATING"})
+    refused("asg hook missing group", "PUT", "/autoscaling/lifecycle-hooks", {"group": f"{n}-none", "name": "h", "transition": "autoscaling:EC2_INSTANCE_LAUNCHING"}, status=404, code="GROUP_NOT_FOUND")
+    alike("asg capacity with hook", "POST", "/autoscaling/groups/capacity", {"name": web, "desired": 2})
+    got = settle("asg group waiting", lambda d: lifecycles(d) == ["InService", "Pending:Wait"])
+    must("asg wait explained", "1 instance waits for hold: complete the lifecycle action, or CONTINUE applies after 300 s." in got.get("explain", []))
+    waiting = next((i["id"] for i in got.get("instances", []) if i["lifecycle"] == "Pending:Wait"), "i-0")
+    refused("asg complete missing hook", "POST", "/autoscaling/lifecycle-hooks/complete", {"group": web, "hook": "none", "instanceId": waiting, "result": "CONTINUE"})
+    alike("asg complete hook", "POST", "/autoscaling/lifecycle-hooks/complete", {"group": web, "hook": "hold", "instanceId": waiting, "result": "CONTINUE"})
+    settle("asg group hook completed", serving(2))
+    for hook in ("hold", "drain"):
+        alike(f"asg delete hook {hook}", "DELETE", f"/autoscaling/lifecycle-hooks?group={enc(web)}&name={hook}", expect=204)
+    refused("asg delete gone hook", "DELETE", f"/autoscaling/lifecycle-hooks?group={enc(web)}&name=hold", status=404, code="HOOK_NOT_FOUND")
+
+    # --- Instance refresh: none to cancel, then one started and cancelled at once.
+    refused("asg cancel no refresh", "DELETE", f"/autoscaling/groups/refresh?name={enc(web)}", code="AWS_VALIDATION_ERROR")
+    started = alike("asg start refresh", "POST", "/autoscaling/groups/refresh", {"name": web, "minHealthyPercentage": 50, "warmup": 0})
+    cancelled = alike("asg cancel refresh", "DELETE", f"/autoscaling/groups/refresh?name={enc(web)}")
+    must("asg refresh cancelled", bool(started.get("id")) and started.get("id") == cancelled.get("id"))
+    refused("asg refresh missing group", "POST", "/autoscaling/groups/refresh", {"name": f"{n}-none"}, status=404, code="GROUP_NOT_FOUND")
+
+    # --- Delete policies (target tracking takes its alarms with it).
+    for p in ("add-one", "backlog", "cpu", "half", "step-out"):
+        alike(f"asg delete policy {p}", "DELETE", f"/autoscaling/policies?group={enc(web)}&name={p}", expect=204)
+    refused("asg delete gone policy", "DELETE", f"/autoscaling/policies?group={enc(web)}&name=cpu", status=404)
+    _, alarms = call(base, "GET", "/cloudwatch/alarms")
+    must("asg target alarms gone", not [a for a in (alarms or {}).get("alarms", []) if a.get("name", "").startswith(f"TargetTracking-{web}-")])
+
+    # --- Change the group, then delete it: refused while it has instances, then with force.
+    alike("asg update group", "PUT", "/autoscaling/groups", {**group, "create": False, "templateVersion": "1", "subnetIds": subnets[:1], "min": 0, "max": 3, "desired": 1, "healthCheckGrace": 0})
+    over = ("Cancelled", "Successful", "Failed")
+    settle("asg group updated", lambda d: d["max"] == 3 and serving(1)(d) and d["subnetIds"] == subnets[:1] and all(r["status"] in over for r in d["refreshes"]))
+    refused("asg delete with instances", "DELETE", f"/autoscaling/groups?name={enc(web)}", status=409, code="SCALING_IN_PROGRESS")
+    alike("asg delete group", "DELETE", f"/autoscaling/groups?name={enc(web)}&force=true", expect=204)
+    for _ in range(60):
+        if call(base, "GET", detail)[0] == 404:
+            break
+        time.sleep(1)
+    refused("asg deleted group", "GET", detail, status=404, code="GROUP_NOT_FOUND")
+    refused("asg delete missing group", "DELETE", f"/autoscaling/groups?name={n}-none&force=true", status=404, code="GROUP_NOT_FOUND")
+
+    # --- Requests the schemas refuse.
+    for label, method, path, body in (
+        ("group nothing", "PUT", "/autoscaling/groups", {}),
+        ("group fields", "PUT", "/autoscaling/groups", {"name": "a:b", "templateId": "lt-x", "templateVersion": "0", "subnetIds": ["subnet-x", 5], "min": -1, "max": 1001, "desired": 1.5, "healthCheckType": "TCP", "healthCheckGrace": 7201, "targetGroupArns": ["arn:aws:elasticloadbalancing:us-east-1:1:targetgroup/x"]}),
+        ("group bounds", "PUT", "/autoscaling/groups", {"name": "g", "templateId": "lt-0123456789abcdef0", "subnetIds": ["subnet-0123456789abcdef0"], "min": 3, "max": 2, "desired": 5}),
+        ("group types", "PUT", "/autoscaling/groups", {"create": "yes", "name": 5, "templateId": None, "subnetIds": "subnet-0123456789abcdef0", "min": "1", "max": None, "desired": True, "targetGroupArns": ["x"] * 11}),
+        ("group body", "PUT", "/autoscaling/groups", None),
+        ("capacity", "POST", "/autoscaling/groups/capacity", {"name": " ", "desired": 1001}),
+        ("processes", "POST", "/autoscaling/groups/processes", {"name": "g", "processes": ["Launch", "Fly"], "suspend": "yes"}),
+        ("processes empty", "POST", "/autoscaling/groups/processes", {"name": "g", "processes": [], "suspend": True}),
+        ("refresh", "POST", "/autoscaling/groups/refresh", {"name": "g", "minHealthyPercentage": 101, "warmup": -1}),
+        ("health", "POST", "/autoscaling/instances/health", {"instanceId": "i-xyz", "healthy": "no"}),
+        ("terminate", "POST", "/autoscaling/instances/terminate", {"instanceId": 5}),
+        ("standby", "POST", "/autoscaling/instances/standby", {"group": "", "instanceIds": [], "enter": True, "decrement": 1}),
+        ("standby many", "POST", "/autoscaling/instances/standby", {"group": "g", "instanceIds": ["i-0123456789abcdef0"] * 21, "enter": True}),
+        ("execute", "POST", "/autoscaling/policies/execute", {"group": "g", "policy": "", "honorCooldown": 1, "metricValue": "8", "breachThreshold": None}),
+        ("policy type", "PUT", "/autoscaling/policies", {"type": "Predictive", "group": "g", "name": "p"}),
+        ("policy target", "PUT", "/autoscaling/policies", {"type": "TargetTrackingScaling", "group": "g", "name": "p", "targetValue": -1, "predefined": "ALBRequestCountPerTarget", "custom": {"namespace": "", "name": " ", "stat": "p99", "dimensions": [{"name": "", "value": "v"}]}, "warmup": 3601}),
+        ("policy target both", "PUT", "/autoscaling/policies", {"type": "TargetTrackingScaling", "group": "g", "name": "p", "targetValue": 1, "predefined": "ASGAverageNetworkIn", "custom": {"namespace": "N", "name": "M"}}),
+        ("policy target none", "PUT", "/autoscaling/policies", {"type": "TargetTrackingScaling", "group": "g", "name": "p", "targetValue": 1, "custom": None}),
+        ("policy target custom", "PUT", "/autoscaling/policies", {"type": "TargetTrackingScaling", "group": "g", "name": "p", "targetValue": "1", "custom": "N/M"}),
+        ("policy step", "PUT", "/autoscaling/policies", {"type": "StepScaling", "group": "g", "name": "p", "adjustmentType": "Exact", "steps": [{"lower": None, "upper": None, "adjustment": 1}, {"lower": "0", "adjustment": 1.5}, 3], "minAdjustmentMagnitude": 0}),
+        ("policy step bounds", "PUT", "/autoscaling/policies", {"type": "StepScaling", "group": "g", "name": "p", "adjustmentType": "ChangeInCapacity", "steps": [{"lower": None, "upper": None, "adjustment": 1}]}),
+        ("policy steps", "PUT", "/autoscaling/policies", {"type": "StepScaling", "group": "g", "name": "p", "adjustmentType": "ChangeInCapacity", "steps": []}),
+        ("policy simple", "PUT", "/autoscaling/policies", {"type": "SimpleScaling", "group": "g", "name": "p:q", "adjustmentType": "ChangeInCapacity", "scalingAdjustment": 0.5, "minAdjustmentMagnitude": 1.5, "cooldown": 86401}),
+        ("schedule", "PUT", "/autoscaling/scheduled-actions", {"group": "g", "name": "s", "startTime": "2026-12-08T09:00Z", "endTime": "2026-02-30T00:00:00Z", "recurrence": "* * *", "timeZone": " ", "min": 1001}),
+        ("schedule empty", "PUT", "/autoscaling/scheduled-actions", {"group": "g", "name": "s", "timeZone": "UTC"}),
+        ("schedule types", "PUT", "/autoscaling/scheduled-actions", {"group": "g", "name": "s", "startTime": 5, "desired": "2"}),
+        ("hook", "PUT", "/autoscaling/lifecycle-hooks", {"group": "g", "name": "h", "transition": "launch", "heartbeatTimeout": 29, "defaultResult": "STOP"}),
+        ("hook timeout", "PUT", "/autoscaling/lifecycle-hooks", {"group": "g", "name": "", "transition": "autoscaling:EC2_INSTANCE_LAUNCHING", "heartbeatTimeout": 7200.5}),
+        ("complete", "POST", "/autoscaling/lifecycle-hooks/complete", {"group": "g", "hook": "h", "instanceId": "i-0", "result": "DONE"}),
+    ):
+        refused(f"asg bad {label}", method, path, body, code="VALIDATION_FAILED")
+    for label, method, path in (
+        ("detail query", "GET", "/autoscaling/groups/detail"),
+        ("detail name", "GET", "/autoscaling/groups/detail?name=a:b"),
+        ("delete force", "DELETE", "/autoscaling/groups?name=g&force=yes"),
+        ("cancel query", "DELETE", "/autoscaling/groups/refresh?name=%20"),
+        ("policy query", "DELETE", "/autoscaling/policies?group=g"),
+        ("schedule query", "DELETE", "/autoscaling/scheduled-actions?name=s"),
+        ("hook query", "DELETE", "/autoscaling/lifecycle-hooks?group=a:b&name="),
+    ):
+        refused(f"asg bad {label}", method, path, code="VALIDATION_FAILED")
+
+    # --- Clean up the fixtures once the group's instances are gone.
+    cw("DeleteAlarms", **{"AlarmNames.member.1": high, "AlarmNames.member.2": math})
+    ec2("DeleteLaunchTemplate", LaunchTemplateId=lt)
+    for s in subnets:
+        for _ in range(30):
+            if ec2("DeleteSubnet", SubnetId=s)[0] == 200:
+                break
+            time.sleep(1)
+    for _ in range(30):
+        if ec2("DeleteVpc", VpcId=vpc)[0] == 200:
+            break
+        time.sleep(1)
+    must("p22 vpc deleted", "<vpcId>" not in ec2("DescribeVpcs", **{"VpcId.1": vpc})[1])
+
+
 def scenario(base, sfx, with_lambda=True):
     steps = []
 
@@ -987,6 +1255,12 @@ def scenario(base, sfx, with_lambda=True):
     def must(label, truth):
         """Both APIs agreeing isn't enough here: it must be true."""
         steps.append((label, 200 if truth else 500, None, False, 200))
+
+    # PARITY_ONLY=epic22 runs one epic's steps alone, while developing it; the default runs them all.
+    only = os.environ.get("PARITY_ONLY")
+    if only:
+        {"epic21": epic21, "epic22": epic22}[only](base, sfx, step, must, steps)
+        return steps
 
     # --- S3
     b = f"parity-{sfx}"
@@ -2733,6 +3007,9 @@ def scenario(base, sfx, with_lambda=True):
 
     # --- Epic 21: CloudWatch and CloudWatch Logs.
     epic21(base, sfx, step, must, steps)
+
+    # --- Epic 22: Auto Scaling.
+    epic22(base, sfx, step, must, steps)
 
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
