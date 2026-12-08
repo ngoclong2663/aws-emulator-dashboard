@@ -87,7 +87,8 @@ function compositeAlarmOf(a: CompositeAlarm): TAlarm {
   };
 }
 
-async function allAlarms(names?: string[]): Promise<TAlarm[]> {
+/** Every alarm, or the ones named; Auto Scaling reads them to find what runs its policies. */
+export async function allAlarms(names?: string[]): Promise<TAlarm[]> {
   const { cloudwatch: client } = await getClients();
   const out: TAlarm[] = [];
   for await (const page of paginateDescribeAlarms({ client }, { AlarmTypes: ["MetricAlarm", "CompositeAlarm"], AlarmNames: names })) {

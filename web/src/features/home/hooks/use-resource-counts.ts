@@ -1,6 +1,8 @@
 import { useQueries } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
+import { fetchGroups } from "@/features/autoscaling/api/autoscaling-api";
+import { autoscalingKeys } from "@/features/autoscaling/query-keys";
 import { fetchDistributions } from "@/features/cloudfront/api/cloudfront-api";
 import { fetchAlarms, fetchLogGroups } from "@/features/cloudwatch/api/cloudwatch-api";
 import { cloudwatchKeys } from "@/features/cloudwatch/query-keys";
@@ -57,6 +59,7 @@ const SOURCES: TSource[] = [
   source("s3", "Buckets", "/s3", s3Keys.buckets(), fetchBuckets, (d) => d.buckets.length),
   source("ec2", "Instances", "/ec2/instances", ec2Keys.instances(), fetchInstances, (d) => d.instances.filter((i) => i.state !== "terminated").length),
   source("ec2", "Load balancers", "/ec2/load-balancers", elbKeys.loadBalancers(), fetchLoadBalancers, (d) => d.loadBalancers.length),
+  source("ec2", "Auto Scaling groups", "/ec2/auto-scaling-groups", autoscalingKeys.groups(), fetchGroups, (d) => d.groups.length),
   source("lambda", "Functions", "/lambda/functions", lambdaKeys.functions(), fetchFunctions, (d) => d.functions.length),
   source("vpc", "VPCs", "/vpc", vpcKeys.list(), fetchVpcs, (d) => d.vpcs.length),
   source("route53", "Hosted zones", "/route53", route53Keys.zones(), fetchZones, (d) => d.zones.length),

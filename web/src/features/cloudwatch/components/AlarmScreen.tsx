@@ -13,6 +13,7 @@ import { KeyValueGrid } from "@/components/console/KeyValueGrid";
 import { DetailPage } from "@/components/console/ResourcePages";
 import { SimpleTable } from "@/components/console/SimpleTable";
 import { StatusIndicator } from "@/components/console/StatusIndicator";
+import { groupHref, groupOfPolicyArn } from "@/features/autoscaling/lib/autoscaling";
 import { deliveryText, endpointInfo, topicHref } from "@/features/sns/lib/sns";
 import type { TSubscription } from "@/features/sns/types";
 import { errorMessage } from "@/lib/form-errors";
@@ -121,6 +122,13 @@ function ActionsPanel({ a }: { a: TAlarmDetails }) {
                   <Link href={topicHref(x.arn)} className={linkClass}>
                     {x.name}
                   </Link>
+                ) : x.kind === "autoscaling" && groupOfPolicyArn(x.arn) ? (
+                  <span>
+                    {x.name.replace(/^policyName\//, "")} in{" "}
+                    <Link href={groupHref(groupOfPolicyArn(x.arn) ?? "")} className={linkClass}>
+                      {groupOfPolicyArn(x.arn)}
+                    </Link>
+                  </span>
                 ) : (
                   x.name
                 )}
@@ -138,6 +146,8 @@ function ActionsPanel({ a }: { a: TAlarmDetails }) {
                 ) : (
                   <StatusIndicator type="error">The topic doesn&apos;t exist</StatusIndicator>
                 )
+              ) : x.kind === "autoscaling" ? (
+                <span className="text-counter">Changes the group&apos;s capacity: its page says how</span>
               ) : (
                 <span className="text-counter">Not checked: the emulator doesn&apos;t run it</span>
               ),

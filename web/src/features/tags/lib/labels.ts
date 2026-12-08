@@ -84,6 +84,8 @@ export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn
       return `/ec2/instances/${enc(id)}`;
     case "ec2:vpc":
       return `/vpc/${enc(id)}`;
+    case "autoscaling:auto-scaling-group":
+      return `/ec2/auto-scaling-groups/view?name=${enc(id)}`;
     case "ec2:subnet":
     case "ec2:security-group":
     case "ec2:route-table":
