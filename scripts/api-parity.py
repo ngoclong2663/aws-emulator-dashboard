@@ -1962,6 +1962,180 @@ def epic24(base, sfx, step, must, steps):
     must("p24 roles deleted", all(iam_("GetRole", RoleName=r)[0] == 404 for r in (fn, role, bare)))
 
 
+def epic25(base, sfx, step, must, steps):
+    """Epic 25: CloudTrail and AWS Config. Trails (the bucket policy each needs, with the policy the refusal names,
+    then the console adding it), their logging, selectors and tags, and the event history (the step's own
+    CreateQueue, found by its queue, and its detail). Then Config: its status, a managed rule's life (put, detail,
+    evaluate, delete, including one whose type the emulator doesn't record), recorded resources, setup's refusals,
+    and starting and stopping the recorder.
+
+    Each API gets its own bucket, queue, trail and rules (named with `sfx`); Config's recorder and channel are
+    shared, so setup is only called where it fails before changing anything, or with the tf25 values it already
+    holds, and the recorder is left stopped as found. Values are compared after `norm`: the suffix, times (ISO and
+    "YYYY-MM-DD HH:MM:SS UTC"), UUIDs and the number of events scanned.
+    """
+    acc = "000000000000"
+    n = f"par25-{sfx}"
+    bucket, trail, queue_name = n, f"{n}-trail", f"{n}-q"
+    ct, cf = "/cloudtrail", "/config"
+    sq = lambda action, **f: aws("sqs", "POST", "/", f, f"AmazonSQS.{action}")
+    trails_ = lambda action, **x: aws("cloudtrail", "POST", "/", x, f"com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.{action}")
+    cfg = lambda action, **x: aws("config", "POST", "/", x, f"StarlingDoveService.{action}")
+
+    def norm(value):
+        text = json.dumps(value, sort_keys=True).replace(sfx, "X")
+        text = re.sub(r'"\d{4}-\d\d-\d\dT[^"]*Z"', '"TIME"', text)
+        text = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", "TIME", text)
+        text = re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC", "UTC-TIME", text)
+        text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "UUID", text)
+        text = re.sub(r'"scanned": \d+', '"scanned": 0', text)
+        text = re.sub(r"config-rule-[a-z0-9]+", "config-rule-ID", text)
+        return json.loads(text)
+
+    def alike(label, method, path, body=None, expect=200, fix=None):
+        status, got = call(base, method, path, body)
+        shown = fix(json.loads(json.dumps(got))) if fix and isinstance(got, (dict, list)) else got
+        steps.append((label, status, norm(shown), True, expect))
+        return got if isinstance(got, dict) else {}
+
+    def refused(label, method, path, body=None, status=400, code=None):
+        got = alike(label, method, path, body, expect=status)
+        if code:
+            must(f"{label} code", (got.get("error") or {}).get("code") == code)
+        return got
+
+    recording = (json.loads(cfg("DescribeConfigurationRecorderStatus")[1] or "{}").get("ConfigurationRecordersStatus") or [{}])[0].get("recording", False)
+
+    # --- Bad requests first: nothing is made.
+    refused("ct bad trail", "PUT", f"{ct}/trails", {"name": "a", "bucket": "B!", "prefix": "/x/", "multiRegion": "y"}, code="VALIDATION_FAILED")
+    refused("ct bad trail name", "PUT", f"{ct}/trails", {"name": "ab..c-", "bucket": "ok-bucket"}, code="VALIDATION_FAILED")
+    refused("ct bad trail body", "PUT", f"{ct}/trails", [], code="VALIDATION_FAILED")
+    refused("ct bad trail query", "GET", f"{ct}/trails/detail", code="VALIDATION_FAILED")
+    refused("ct bad logging", "POST", f"{ct}/trails/logging", {"name": trail}, code="VALIDATION_FAILED")
+    refused("ct bad selectors", "POST", f"{ct}/trails/selectors", {"name": trail, "readWrite": "Some", "management": "yes", "dataBuckets": ["Bad"]}, code="VALIDATION_FAILED")
+    refused("ct bad policy", "POST", f"{ct}/bucket-policy", {"bucket": bucket, "service": "s3", "prefix": "a//"}, code="VALIDATION_FAILED")
+    refused("ct bad events start", "GET", f"{ct}/events?start=bad", code="VALIDATION_FAILED")
+    refused("ct events start after end", "GET", f"{ct}/events?start=2026-12-09T00:00:00Z&end=2026-12-08T00:00:00Z", code="VALIDATION_FAILED")
+    refused("ct bad events filter", "GET", f"{ct}/events?readOnly=maybe", code="VALIDATION_FAILED")
+    refused("ct bad event query", "GET", f"{ct}/events/detail", code="VALIDATION_FAILED")
+    refused("ct missing event", "GET", f"{ct}/events/detail?id=nope-{sfx}", status=404, code="EVENT_NOT_FOUND")
+    refused("ct missing trail", "GET", f"{ct}/trails/detail?name={n}-none", status=404, code="TRAIL_NOT_FOUND")
+    refused("ct trail missing bucket", "PUT", f"{ct}/trails", {"name": trail, "bucket": f"{n}-none"}, status=404, code="BUCKET_NOT_FOUND")
+    refused("ct policy missing bucket", "POST", f"{ct}/bucket-policy", {"bucket": f"{n}-none", "service": "cloudtrail"}, status=404, code="BUCKET_NOT_FOUND")
+
+    # --- A trail on a bucket without the policy it needs: refused, with the policy; the console adds it.
+    must("p25 bucket made", call(base, "POST", "/s3/buckets", {"name": bucket})[0] in (200, 201))
+    got = refused("ct trail without policy", "PUT", f"{ct}/trails", {"name": trail, "bucket": bucket, "logging": False}, code="BUCKET_POLICY_MISSING")
+    must("ct refusal names the policy", bucket in json.dumps((got.get("error") or {}).get("details")))
+    got = alike("ct add policy", "POST", f"{ct}/bucket-policy", {"bucket": bucket, "service": "cloudtrail"})
+    must("ct policy added 2", got.get("added") == 2)
+    got = alike("ct add policy again", "POST", f"{ct}/bucket-policy", {"bucket": bucket, "service": "cloudtrail"})
+    must("ct policy added 0", got.get("added") == 0)
+    alike("ct create trail", "PUT", f"{ct}/trails", {"name": trail, "bucket": bucket, "multiRegion": False, "logging": False})
+    refused("ct trail exists", "PUT", f"{ct}/trails", {"name": trail, "bucket": bucket, "logging": False}, status=409, code="TRAIL_EXISTS")
+    alike("ct trail", "GET", f"{ct}/trails/detail?name={trail}")
+    refused("ct update needs prefix policy", "PUT", f"{ct}/trails", {"name": trail, "bucket": bucket, "prefix": "audit", "update": True, "logging": False}, code="BUCKET_POLICY_MISSING")
+    alike("ct add prefix policy", "POST", f"{ct}/bucket-policy", {"bucket": bucket, "service": "cloudtrail", "prefix": "audit"})
+    alike("ct update trail", "PUT", f"{ct}/trails", {"name": trail, "bucket": bucket, "prefix": "audit", "update": True, "validation": True, "logging": False})
+    alike("ct selectors", "POST", f"{ct}/trails/selectors", {"name": trail, "readWrite": "WriteOnly", "management": True, "dataBuckets": [bucket]}, expect=None)
+    alike("ct trail with selectors", "GET", f"{ct}/trails/detail?name={trail}")
+    alike("ct logging on", "POST", f"{ct}/trails/logging", {"name": trail, "on": True}, expect=204)
+    alike("ct logging off", "POST", f"{ct}/trails/logging", {"name": trail, "on": False}, expect=204)
+    # Turning logging off delivers a file at once (measured): its name is random, and its size moves with the IDs in it.
+    files = lambda v: {**v, "files": [{**f, "key": re.sub(r"_[0-9A-Za-z]+\.json\.gz$", "_ID.json.gz", re.sub(r"\d{8}T\d{4}Z", "STAMP", f.get("key", ""))), "size": 0} for f in v.get("files", [])]}
+    alike("ct trail stopped", "GET", f"{ct}/trails/detail?name={trail}", fix=files)
+    alike("ct trails", "GET", f"{ct}/trails", fix=lambda v: {"trails": [t for t in v.get("trails", []) if sfx in t.get("name", "")]})
+    refused("ct logging missing trail", "POST", f"{ct}/trails/logging", {"name": f"{n}-none", "on": True}, status=404, code="TRAIL_NOT_FOUND")
+
+    # Tag search reads a trail's tags from CloudTrail (the tagging API leaves trails out).
+    trail_arn = f"arn:aws:cloudtrail:us-east-1:{acc}:trail/{trail}"
+    trails_("AddTags", ResourceId=trail_arn, TagsList=[{"Key": "par25", "Value": sfx}])
+    got = alike("ct tag search", "GET", f"/tags/resources?key=par25&value={sfx}")
+    must("ct tag search finds the trail", [r.get("arn") for r in got.get("resources") or []] == [trail_arn])
+    got = alike("ct tag search tf25", "GET", "/tags/resources?key=Project&value=tf25", fix=lambda v: {"names": sorted(r.get("name", "") for r in v.get("resources", []))})
+    must("ct tag search finds tf25-trail", "tf25-trail" in [r.get("name") for r in got.get("resources") or []])
+
+    # --- Event history: the step's own CreateQueue, found by its queue name.
+    queue = json.loads(sq("CreateQueue", QueueName=queue_name)[1] or "{}").get("QueueUrl", "")
+    must("p25 queue made", bool(queue))
+    # Whether there is a next page moves with every CreateQueue of the run (the page is 50 matches): not compared.
+    own = lambda v: {**v, "events": [e for e in v.get("events", []) if (e.get("resource") or {}).get("name") == queue_name], "next": None}
+    event_id = ""
+    for _ in range(20):
+        _, page = call(base, "GET", f"{ct}/events?name=CreateQueue")
+        mine = own(page if isinstance(page, dict) else {}).get("events") or []
+        if mine:
+            event_id = mine[0].get("id", "")
+            break
+        time.sleep(0.5)
+    must("ct event found", bool(event_id))
+    alike("ct events CreateQueue", "GET", f"{ct}/events?name=CreateQueue", fix=own)
+    alike("ct events by source", "GET", f"{ct}/events?source=sqs&name=CreateQueue", fix=own)
+    alike("ct event", "GET", f"{ct}/events/detail?id={event_id}")
+
+    # --- Config: status, then a managed rule's life.
+    # The recorder's last status is Pending for a moment after the run before stopped it (measured).
+    alike("cf status", "GET", f"{cf}/status", fix=lambda v: {**v, "recorder": v.get("recorder") and {**v["recorder"], "lastStatus": "S"}, "counts": [{**c, "count": 0} for c in v.get("counts", [])], "checks": [{**c, "detail": re.sub(r"\d+", "N", c.get("detail", ""))} for c in v.get("checks", [])]})
+    tags_rule, sg_rule, ver_rule = f"{n}-tags", f"{n}-ssh", f"{n}-versioning"
+    alike("cf put tags rule", "PUT", f"{cf}/rules", {"name": tags_rule, "identifier": "REQUIRED_TAGS", "params": {"tag1Key": "Project", "tag1Value": "tf25"}, "types": ["AWS::S3::Bucket"]})
+    alike("cf put ssh rule", "PUT", f"{cf}/rules", {"name": sg_rule, "identifier": "INCOMING_SSH_DISABLED"})
+    alike("cf put versioning rule", "PUT", f"{cf}/rules", {"name": ver_rule, "identifier": "S3_BUCKET_VERSIONING_ENABLED"})
+    alike("cf rules", "GET", f"{cf}/rules", fix=lambda v: {"rules": [r for r in v.get("rules", []) if sfx in r.get("name", "")]})
+    alike("cf tags rule", "GET", f"{cf}/rules/detail?name={tags_rule}")
+    alike("cf ssh rule", "GET", f"{cf}/rules/detail?name={sg_rule}")
+    alike("cf evaluate", "POST", f"{cf}/rules/evaluate", {"names": [tags_rule, ver_rule]}, expect=None)
+    alike("cf tf25 rule", "GET", f"{cf}/rules/detail?name=tf25-s3-versioning")
+    alike("cf tf25 tags rule", "GET", f"{cf}/rules/detail?name=tf25-required-tags")
+    refused("cf missing rule", "GET", f"{cf}/rules/detail?name={n}-none", status=404, code="RULE_NOT_FOUND")
+    refused("cf evaluate missing rule", "POST", f"{cf}/rules/evaluate", {"names": [f"{n}-none"]}, status=404, code="RULE_NOT_FOUND")
+    refused("cf bad rule", "PUT", f"{cf}/rules", {"name": "a b", "identifier": "NOPE", "params": [], "types": ["x"]}, code="VALIDATION_FAILED")
+    refused("cf bad rule params", "PUT", f"{cf}/rules", {"name": "ok", "identifier": "REQUIRED_TAGS", "params": {"2": "a", "tag1Value": "v", "other": "x"}, "types": ["AWS::EC2::Volume"]}, code="VALIDATION_FAILED")
+    refused("cf bad rule query", "GET", f"{cf}/rules/detail?name=a%20b", code="VALIDATION_FAILED")
+    refused("cf bad evaluate", "POST", f"{cf}/rules/evaluate", {"names": []}, code="VALIDATION_FAILED")
+    refused("cf bad evaluate list", "POST", f"{cf}/rules/evaluate", {"names": "abc"}, code="VALIDATION_FAILED")
+
+    # --- Recorded resources: the tf25 buckets, which Terraform made.
+    alike("cf buckets", "GET", f"{cf}/resources?type=AWS::S3::Bucket", fix=lambda v: {**v, "resources": [r for r in v.get("resources", []) if r.get("id", "").startswith("tf25-")]})
+    # The emulator gives a history item's maps in a different order on each call (measured): compared sorted.
+    # The step's own rule shows on the bucket once the emulator has evaluated it, which under a full run's load can
+    # take longer than the wait below: only the tf25 rules are compared.
+    unordered = lambda v: {**v, "history": [{**h, "supplementary": h.get("supplementary") and json.dumps(json.loads(h["supplementary"]), sort_keys=True), "tags": sorted(h.get("tags") or [], key=lambda t: t.get("key", ""))} for h in v.get("history", [])], "rules": [r for r in v.get("rules", []) if sfx not in r.get("rule", "")]}
+    # Until the step's own tags rule has evaluated the bucket (StartConfigRulesEvaluation answers before it has).
+    for _ in range(20):
+        _, seen = call(base, "GET", f"{cf}/resources/detail?type=AWS::S3::Bucket&id=tf25-data")
+        if any(r.get("rule") == tags_rule for r in (seen or {}).get("rules") or []):
+            break
+        time.sleep(0.5)
+    alike("cf bucket", "GET", f"{cf}/resources/detail?type=AWS::S3::Bucket&id=tf25-data", fix=unordered)
+    refused("cf missing resource", "GET", f"{cf}/resources/detail?type=AWS::S3::Bucket&id={n}-none", status=404, code="RESOURCE_NOT_FOUND")
+    refused("cf bad resources type", "GET", f"{cf}/resources?type=S3", code="VALIDATION_FAILED")
+    refused("cf bad resource query", "GET", f"{cf}/resources/detail?type=AWS::S3::Bucket", code="VALIDATION_FAILED")
+
+    # --- Setup: refusals that come before anything changes, then the values it already holds.
+    tf_role = f"arn:aws:iam::{acc}:role/tf25-config"
+    refused("cf bad setup", "PUT", f"{cf}/setup", {"roleArn": "tf25-config", "bucket": "A", "prefix": "/x"}, code="VALIDATION_FAILED")
+    got = refused("cf setup without policy", "PUT", f"{cf}/setup", {"roleArn": tf_role, "bucket": bucket, "start": False}, code="BUCKET_POLICY_MISSING")
+    must("cf refusal names the policy", "config.amazonaws.com" in json.dumps((got.get("error") or {}).get("details")))
+    alike("cf setup as found", "PUT", f"{cf}/setup", {"roleArn": tf_role, "bucket": "tf25-logs", "start": False}, expect=204)
+    alike("cf recorder start", "POST", f"{cf}/recorder/start", expect=204)
+    alike("cf recorder stop", "POST", f"{cf}/recorder/stop", expect=204)
+    if recording:
+        call(base, "POST", f"{cf}/recorder/start")
+    alike("cf status after", "GET", f"{cf}/status", fix=lambda v: {"recorder": {k: x for k, x in (v.get("recorder") or {}).items() if k in ("name", "roleName", "allSupported", "recording")}, "channel": v.get("channel")})
+
+    # --- Deletes, through the console, then the rest straight in the emulator.
+    for r in (tags_rule, sg_rule, ver_rule):
+        alike(f"cf delete rule {r.rsplit('-', 1)[1]}", "DELETE", f"{cf}/rules?name={r}", expect=204)
+    refused("cf rule deleted", "GET", f"{cf}/rules/detail?name={tags_rule}", status=404, code="RULE_NOT_FOUND")
+    alike("ct delete trail", "DELETE", f"{ct}/trails?name={trail}", expect=204)
+    refused("ct trail deleted", "GET", f"{ct}/trails/detail?name={trail}", status=404, code="TRAIL_NOT_FOUND")
+    refused("ct bad delete", "DELETE", f"{ct}/trails", code="VALIDATION_FAILED")
+    sq("DeleteQueue", QueueUrl=queue)
+    call(base, "POST", f"/s3/buckets/{bucket}/empty")
+    must("p25 bucket deleted", call(base, "DELETE", f"/s3/buckets/{bucket}")[0] in (200, 204))
+    must("p25 recorder as found", (json.loads(cfg("DescribeConfigurationRecorderStatus")[1] or "{}").get("ConfigurationRecordersStatus") or [{}])[0].get("recording", False) == recording)
+
+
 def scenario(base, sfx, with_lambda=True):
     steps = []
 
@@ -1977,7 +2151,7 @@ def scenario(base, sfx, with_lambda=True):
     # PARITY_ONLY=epic22 runs one epic's steps alone, while developing it; the default runs them all.
     only = os.environ.get("PARITY_ONLY")
     if only:
-        {"epic21": epic21, "epic22": epic22, "epic23": epic23, "epic24": epic24}[only](base, sfx, step, must, steps)
+        {"epic21": epic21, "epic22": epic22, "epic23": epic23, "epic24": epic24, "epic25": epic25}[only](base, sfx, step, must, steps)
         return steps
 
     # --- S3
@@ -3736,6 +3910,9 @@ def scenario(base, sfx, with_lambda=True):
     # --- Epic 24: Step Functions (its Lambda function runs too).
     if with_lambda:
         epic24(base, sfx, step, must, steps)
+
+    # --- Epic 25: CloudTrail and AWS Config.
+    epic25(base, sfx, step, must, steps)
 
     # --- Lambda: deploy, call, and who may call. What the console says is checked against what runs.
     if not with_lambda:
