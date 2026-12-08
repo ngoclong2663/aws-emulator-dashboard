@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@aws-sdk/client-api-gateway": "^3.1185.0",
     "@aws-sdk/client-apigatewayv2": "^3.1179.0",
     "@aws-sdk/client-auto-scaling": "^3.1179.0",
     "@aws-sdk/client-cloudfront": "^3.1179.0",

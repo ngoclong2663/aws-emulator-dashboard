@@ -1,6 +1,8 @@
 import { useQueries } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
+import { fetchApis } from "@/features/apigateway/api/apigateway-api";
+import { apigatewayKeys } from "@/features/apigateway/query-keys";
 import { fetchGroups } from "@/features/autoscaling/api/autoscaling-api";
 import { autoscalingKeys } from "@/features/autoscaling/query-keys";
 import { fetchDistributions } from "@/features/cloudfront/api/cloudfront-api";
@@ -61,6 +63,7 @@ const SOURCES: TSource[] = [
   source("ec2", "Load balancers", "/ec2/load-balancers", elbKeys.loadBalancers(), fetchLoadBalancers, (d) => d.loadBalancers.length),
   source("ec2", "Auto Scaling groups", "/ec2/auto-scaling-groups", autoscalingKeys.groups(), fetchGroups, (d) => d.groups.length),
   source("lambda", "Functions", "/lambda/functions", lambdaKeys.functions(), fetchFunctions, (d) => d.functions.length),
+  source("apigateway", "APIs", "/apigateway", apigatewayKeys.apis(), fetchApis, (d) => d.apis.filter((a) => a.kind !== "websocket").length),
   source("vpc", "VPCs", "/vpc", vpcKeys.list(), fetchVpcs, (d) => d.vpcs.length),
   source("route53", "Hosted zones", "/route53", route53Keys.zones(), fetchZones, (d) => d.zones.length),
   source("cloudfront", "Distributions", "/cloudfront", cloudfrontKeys.distributions(), fetchDistributions, (d) => d.distributions.length),

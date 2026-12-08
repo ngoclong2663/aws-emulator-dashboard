@@ -22,6 +22,8 @@ export function parseArn(arn: string): TArnParts {
   if (service === "autoscaling" && resource.startsWith("autoScalingGroup:")) return { service, type: "auto-scaling-group", id: resource.split("autoScalingGroupName/")[1] ?? resource };
   // An HTTP API: arn:aws:apigateway:<region>::/apis/<id>.
   if (service === "apigateway" && resource.startsWith("/apis/")) return { service, type: "api", id: resource.slice("/apis/".length).split("/")[0] ?? "" };
+  // A REST API: arn:aws:apigateway:<region>::/restapis/<id>.
+  if (service === "apigateway" && resource.startsWith("/restapis/")) return { service, type: "restapi", id: resource.slice("/restapis/".length).split("/")[0] ?? "" };
   const cut = resource.search(/[/:]/u);
   if (cut < 0) return { service, type: resource, id: resource };
   const type = resource.slice(0, cut);

@@ -3,6 +3,7 @@ import "server-only";
 import { readFile, stat } from "node:fs/promises";
 import { Agent } from "node:https";
 
+import { APIGatewayClient } from "@aws-sdk/client-api-gateway";
 import { ApiGatewayV2Client } from "@aws-sdk/client-apigatewayv2";
 import { AutoScalingClient } from "@aws-sdk/client-auto-scaling";
 import { CloudFrontClient } from "@aws-sdk/client-cloudfront";
@@ -53,6 +54,7 @@ type TClients = {
   cloudfront: CloudFrontClient;
   route53: Route53Client;
   apigateway: ApiGatewayV2Client;
+  restapi: APIGatewayClient;
   kinesis: KinesisClient;
   kms: KMSClient;
   elasticache: ElastiCacheClient;
@@ -66,7 +68,7 @@ type TClients = {
 };
 
 /** Bump when the set of clients changes, so a hot-reloaded dev server rebuilds them. */
-const CLIENTS_VERSION = 11;
+const CLIENTS_VERSION = 12;
 
 // Survives hot reloads in `next dev`.
 const store = globalThis as typeof globalThis & { __emulatorClients?: TClients };
@@ -133,7 +135,7 @@ export async function getClients(): Promise<TClients> {
   };
 
   // An older cache (before a client was added) may lack some clients.
-  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.kinesis, cached?.kms]) client?.destroy();
+  for (const client of [cached?.s3, cached?.sts, cached?.dynamodb, cached?.iam, cached?.sqs, cached?.ssm, cached?.secrets, cached?.ec2, cached?.elb, cached?.rds, cached?.efs, cached?.elasticache, cached?.eventbridge, cached?.scheduler, cached?.cloudwatch, cached?.lambda, cached?.logs, cached?.tagging, cached?.autoscaling, cached?.sns, cached?.cloudfront, cached?.route53, cached?.apigateway, cached?.restapi, cached?.kinesis, cached?.kms]) client?.destroy();
 
   const clients: TClients = {
     stamp,
@@ -164,6 +166,7 @@ export async function getClients(): Promise<TClients> {
     cloudfront: new CloudFrontClient({ ...base, region: "us-east-1" }),
     route53: new Route53Client({ ...base, region: "us-east-1" }),
     apigateway: new ApiGatewayV2Client(base),
+    restapi: new APIGatewayClient(base),
     kinesis: new KinesisClient(base),
     kms: new KMSClient(base),
   };

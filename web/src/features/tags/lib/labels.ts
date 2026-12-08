@@ -48,6 +48,7 @@ const TYPE_LABELS: Record<string, string> = {
   "auto-scaling-group": "Auto Scaling group",
   hostedzone: "Hosted zone",
   api: "HTTP API",
+  restapi: "REST API",
   "file-system": "File system",
   stream: "Data stream",
   key: "Key",
@@ -126,6 +127,10 @@ export function hrefOf(r: Pick<TTaggedResource, "service" | "type" | "id" | "arn
       return `/secrets/secret?id=${enc(arn)}`;
     case "sns:topic":
       return `/sns/topic?arn=${enc(arn)}`;
+    case "apigateway:api":
+      return `/apigateway/http?id=${enc(id)}`;
+    case "apigateway:restapi":
+      return `/apigateway/rest?id=${enc(id)}`;
     case "kinesis:stream":
       return `/kinesis/stream?name=${enc(id)}`;
     case "kms:key":

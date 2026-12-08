@@ -1,5 +1,6 @@
 import "server-only";
 
+import { GetRestApisCommand } from "@aws-sdk/client-api-gateway";
 import { GetApisCommand } from "@aws-sdk/client-apigatewayv2";
 import { paginateDescribeAutoScalingGroups } from "@aws-sdk/client-auto-scaling";
 import { ListTagsForResourceCommand as ListDistributionTags, paginateListDistributions } from "@aws-sdk/client-cloudfront";
@@ -100,7 +101,7 @@ async function fromRoute53(): Promise<TFound[]> {
 }
 
 async function fromApiGateway(): Promise<TFound[]> {
-  const { apigateway: client, config } = await getClients();
+  const { apigateway: client, restapi, config } = await getClients();
   const apis = [];
   let NextToken: string | undefined;
   do {
@@ -108,7 +109,17 @@ async function fromApiGateway(): Promise<TFound[]> {
     apis.push(...(out.Items ?? []));
     NextToken = out.NextToken;
   } while (NextToken);
-  return apis.map((a) => ({ arn: `arn:aws:apigateway:${config.region}::/apis/${a.ApiId}`, tags: a.Tags ?? {} }));
+  const rest = [];
+  let position: string | undefined;
+  do {
+    const out = await restapi.send(new GetRestApisCommand({ position, limit: 500 }));
+    rest.push(...(out.items ?? []));
+    position = out.position;
+  } while (position);
+  return [
+    ...apis.map((a) => ({ arn: `arn:aws:apigateway:${config.region}::/apis/${a.ApiId}`, tags: a.Tags ?? {} })),
+    ...rest.map((a) => ({ arn: `arn:aws:apigateway:${config.region}::/restapis/${a.id}`, tags: a.tags ?? {} })),
+  ];
 }
 
 /** The emulator's tagging API leaves out EFS file systems and Kinesis streams, which have tags (measured): read from each service too. */

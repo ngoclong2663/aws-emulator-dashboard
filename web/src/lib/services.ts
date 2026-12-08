@@ -21,9 +21,10 @@ import {
   TagsIcon,
   UsersIcon,
   WaypointsIcon,
+  WebhookIcon,
 } from "lucide-react";
 
-export const SERVICE_IDS = ["s3", "ec2", "lambda", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "cloudwatch", "iam", "resources", "designer", "course"] as const;
+export const SERVICE_IDS = ["s3", "ec2", "lambda", "apigateway", "vpc", "route53", "cloudfront", "rds", "elasticache", "dynamodb", "sqs", "sns", "eventbridge", "kinesis", "secrets", "kms", "ssm", "cloudwatch", "iam", "resources", "designer", "course"] as const;
 export type TServiceId = (typeof SERVICE_IDS)[number];
 
 export type TServiceCategory = "Compute" | "Storage" | "Database" | "Networking" | "Application integration" | "Analytics" | "Security and identity" | "Management";
@@ -255,6 +256,26 @@ export const SERVICES: Record<TServiceId, TService> = {
     href: "/lambda/functions",
     sections: [{ links: [{ label: "Functions", href: "/lambda/functions" }] }],
     keywords: "function serverless zip deploy invoke handler node python",
+  },
+  apigateway: {
+    id: "apigateway",
+    name: "API Gateway",
+    title: "API Gateway",
+    description: "HTTP and REST APIs: send a request and see what decided the answer; routes, authorizers, stages, keys and usage plans",
+    category: "Application integration",
+    icon: WebhookIcon,
+    href: "/apigateway",
+    sections: [
+      { links: [{ label: "APIs", href: "/apigateway" }] },
+      {
+        title: "REST APIs",
+        links: [
+          { label: "API keys", href: "/apigateway/api-keys" },
+          { label: "Usage plans", href: "/apigateway/usage-plans" },
+        ],
+      },
+    ],
+    keywords: "api gateway apigateway http rest endpoint route integration lambda proxy authorizer jwt cognito cors stage deployment throttling 429 api key usage plan quota execute-api",
   },
   eventbridge: {
     id: "eventbridge",
